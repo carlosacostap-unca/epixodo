@@ -177,8 +177,10 @@ for (const operation of ["addNutritionFood", "addNutritionRecipe", "copyNutritio
   assert.match(hookSource, new RegExp(operation));
 }
 
-const nutritionViewSource = fs.readFileSync(path.join(__dirname, "..", "app", "components", "nutrition-view.tsx"), "utf8");
-for (const contract of ["role=\"dialog\"", "aria-modal=\"true\"", "window.confirm", "Plan semanal", "Biblioteca", "Compras", "consumeNutritionPlanItem", "generateNutritionShopping", "Artículo manual"]) {
+const nutritionViewSource = ["screen.tsx", "views.tsx", "forms.tsx"].map((filename) =>
+  fs.readFileSync(path.join(__dirname, "..", "app", "modules", "nutrition", filename), "utf8"),
+).join("\n");
+for (const contract of ["<dialog", "showModal\\(", "onCancel", "window.confirm", "Plan semanal", "Biblioteca", "Compras", "consumeNutritionPlanItem", "generateNutritionShopping", "Artículo manual"]) {
   assert.match(nutritionViewSource, new RegExp(contract));
 }
 assert.doesNotMatch(nutritionViewSource, /<button[^>]*>[^<]*<button/);

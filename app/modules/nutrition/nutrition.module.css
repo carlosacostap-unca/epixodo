@@ -1,0 +1,29 @@
+.screen {
+  --accent: #a6d2ae;
+}
+
+.cardLink:hover {
+  border-color: var(--workspace-control-border);
+  background: var(--workspace-hover);
+}
+
+.progress {
+  display: block;
+  inline-size: 100%;
+  block-size: 0.25rem;
+  appearance: none;
+  border: 0;
+  background: var(--workspace-border);
+}
+
+.progress::-webkit-progress-bar {
+  background: var(--workspace-border);
+}
+
+.progress::-webkit-progress-value {
+  background: var(--accent);
+}
+
+.progress::-moz-progress-bar {
+  background: var(--accent);
+}

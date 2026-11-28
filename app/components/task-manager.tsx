@@ -4,7 +4,6 @@ import { type DragEvent, type ReactNode, FormEvent, useEffect, useId, useMemo, u
 import Link from "next/link";
 import { workspaceHref, type LegacyWorkspaceView, type WorkspaceView } from "../lib/module-navigation";
 import { useWorkspace, WorkspaceLoading } from "./workspace-provider";
-import NutritionView from "./nutrition-view";
 import CompanionView from "./companion-view";
 import TodayOverview from "./today-overview";
 import ViewIcon from "./view-icon";
@@ -43,7 +42,7 @@ import {
   type TaskStatus,
 } from "../lib/tasks";
 
-type ViewKey = Exclude<LegacyWorkspaceView, "ideal-day" | "locations" | "expectations">;
+type ViewKey = Exclude<LegacyWorkspaceView, "ideal-day" | "locations" | "expectations" | "nutrition">;
 type SubjectViewMode = "folders" | "horizon";
 const viewLabels: Record<ViewKey, string> = {
   companion: "Compañía",
@@ -54,7 +53,6 @@ const viewLabels: Record<ViewKey, string> = {
   completed: "Completadas",
   calendar: "Calendario",
   subjects: "Asuntos",
-  nutrition: "Nutrición",
 };
 
 const viewDescriptions: Record<Exclude<ViewKey, "today">, string> = {
@@ -65,7 +63,6 @@ const viewDescriptions: Record<Exclude<ViewKey, "today">, string> = {
   completed: "El registro de lo que ya resolviste.",
   calendar: "Tus eventos, hitos y vencimientos, ordenados en el tiempo.",
   subjects: "Explora tus asuntos por carpetas u horizonte y abre su detalle para gestionar las tareas.",
-  nutrition: "Planificá, registrá y prepará tus comidas desde un mismo cuaderno diario.",
 };
 
 const todayDate = new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -1794,8 +1791,7 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
       if (
         event.key.toLowerCase() === "n" &&
         activeView !== "companion" &&
-        activeView !== "subjects" &&
-        activeView !== "nutrition"
+        activeView !== "subjects"
       ) {
         event.preventDefault();
         setIsTaskModalOpen(true);
@@ -1835,10 +1831,6 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
       return [];
     }
 
-    if (activeView === "nutrition") {
-      return [];
-    }
-
     if (selectedSubjectId) {
       return workspace.planning.getTasksForSubject(selectedSubjectId);
     }
@@ -1863,7 +1855,6 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
     { key: "completed", count: workspace.planning.views.completed.length },
     { key: "calendar", count: workspace.subjectEvents.length },
     { key: "subjects", count: workspace.subjects.length },
-    { key: "nutrition", count: workspace.nutritionPlanItems.filter((item) => item.date === workspace.today).length },
   ];
   const localNavigation = tabs.flatMap((view) => navItems.filter(({ key }) => key === view));
 
@@ -1972,8 +1963,8 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
               ref={searchRef}
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder={activeView === "companion" ? "Buscar conversaciones…" : activeView === "nutrition" ? "Buscar alimentos y preparaciones…" : "Buscar en tu espacio…"}
-              aria-label={activeView === "companion" ? "Buscar conversaciones" : activeView === "nutrition" ? "Buscar alimentos y preparaciones" : "Buscar en tu espacio"}
+              placeholder={activeView === "companion" ? "Buscar conversaciones…" : "Buscar en tu espacio…"}
+              aria-label={activeView === "companion" ? "Buscar conversaciones" : "Buscar en tu espacio"}
               className="h-11 w-full rounded-xl border border-[#2b4261] bg-[#0d1a2a] pl-10 pr-14 text-sm font-semibold text-[#eef4ff] outline-none transition placeholder:text-[#667b9a] focus:border-[#82afff] focus:ring-2 focus:ring-[#82afff]/15"
             />
             <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-[#334b6d] bg-[#142338] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#8295b0] sm:block">/</kbd>
@@ -2011,8 +2002,6 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
               <p className="font-mono text-[10px] font-black uppercase tracking-[0.18em] text-[#82afff]">
                 {activeView === "companion"
                   ? `${companionConversationCount} ${companionConversationCount === 1 ? "conversación guardada" : "conversaciones guardadas"}`
-                  : activeView === "nutrition"
-                  ? `${workspace.nutritionPlanItems.filter((item) => item.date === workspace.today).length} comidas planificadas hoy`
                   : hasSearch
                     ? `${filteredTasks.length} de ${visibleTasks.length} resultados`
                     : `${visibleTasks.length} ${visibleTasks.length === 1 ? "tarea" : "tareas"}`}
@@ -2034,7 +2023,7 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
                   Limpiar busqueda
                 </button>
               ) : null}
-              {activeView !== "companion" && activeView !== "nutrition" ? (
+              {activeView !== "companion" ? (
                 <button
                   type="button"
                   onClick={() => setIsTaskModalOpen(true)}
@@ -2052,8 +2041,6 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
               searchQuery={searchQuery}
               onConversationCountChange={setCompanionConversationCount}
             />
-          ) : activeView === "nutrition" ? (
-            <NutritionView workspace={workspace} searchQuery={searchQuery} />
           ) : activeView === "subjects" ? (
             <div ref={subjectDetailRef} tabIndex={-1} className="scroll-mt-24 space-y-6 outline-none">
               {subjectViewMode === "horizon" && selectedSubject ? (
