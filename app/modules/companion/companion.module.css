@@ -1,0 +1,63 @@
+.screen {
+  --accent: #b7a6ff;
+}
+
+.thread {
+  min-block-size: 29rem;
+}
+
+.transcript {
+  max-block-size: clamp(12rem, 37dvh, 32rem);
+  min-block-size: 9rem;
+}
+
+@media (min-width: 64rem) {
+  .transcript {
+    max-block-size: clamp(14rem, 52dvh, 37rem);
+  }
+}
+
+.screen .prompt {
+  justify-content: flex-start;
+  text-align: start;
+}
+
+.turn {
+  position: relative;
+  padding-inline-start: 1rem;
+}
+
+.turn:not(:last-child) {
+  padding-block-end: 0.875rem;
+}
+
+.turn::before {
+  position: absolute;
+  inset-block-start: 1.0625rem;
+  inset-inline-start: 0;
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
+  border-radius: 50%;
+  background: var(--accent);
+  content: "";
+}
+
+.turn:not(:last-child)::after {
+  position: absolute;
+  inset-block: 1.5rem -1.0625rem;
+  inset-inline-start: 0.1875rem;
+  inline-size: 1px;
+  background: color-mix(in srgb, var(--accent) 42%, var(--workspace-border));
+  content: "";
+}
+
+.message {
+  border: 1px solid var(--workspace-border);
+  border-radius: var(--workspace-radius);
+  padding: 0.625rem 0.75rem;
+  background: var(--workspace-inset);
+}
+
+.message[data-role="user"] {
+  background: var(--workspace-selection);
+}

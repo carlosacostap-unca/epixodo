@@ -4,7 +4,6 @@ import { type DragEvent, type ReactNode, FormEvent, useEffect, useId, useMemo, u
 import Link from "next/link";
 import { workspaceHref, type LegacyWorkspaceView, type WorkspaceView } from "../lib/module-navigation";
 import { useWorkspace, WorkspaceLoading } from "./workspace-provider";
-import CompanionView from "./companion-view";
 import TodayOverview from "./today-overview";
 import ViewIcon from "./view-icon";
 import dailyStyles from "./daily-workspace.module.css";
@@ -42,10 +41,9 @@ import {
   type TaskStatus,
 } from "../lib/tasks";
 
-type ViewKey = Exclude<LegacyWorkspaceView, "ideal-day" | "locations" | "expectations" | "nutrition">;
+type ViewKey = Exclude<LegacyWorkspaceView, "ideal-day" | "locations" | "expectations" | "nutrition" | "companion">;
 type SubjectViewMode = "folders" | "horizon";
 const viewLabels: Record<ViewKey, string> = {
-  companion: "Compañía",
   today: "Hoy",
   upcoming: "Próximas",
   unassigned: "Sin asunto",
@@ -56,7 +54,6 @@ const viewLabels: Record<ViewKey, string> = {
 };
 
 const viewDescriptions: Record<Exclude<ViewKey, "today">, string> = {
-  companion: "Un lugar para pensar en voz alta, contar cómo viene el día y retomar cada conversación cuando quieras.",
   upcoming: "El trabajo que se acerca en los próximos días.",
   unassigned: "Tareas revisadas que todavía no tienen asunto.",
   waiting: "Tareas detenidas por una respuesta o condición externa.",
@@ -1733,7 +1730,6 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
   planningReturnHref?: string;
 }) {
   const workspace = useWorkspace();
-  const [companionConversationCount, setCompanionConversationCount] = useState(0);
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(initialSubjectId);
   const [searchQuery, setSearchQuery] = useState("");
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
@@ -1790,7 +1786,6 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
 
       if (
         event.key.toLowerCase() === "n" &&
-        activeView !== "companion" &&
         activeView !== "subjects"
       ) {
         event.preventDefault();
@@ -1803,10 +1798,6 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
   }, [activeView]);
 
   const visibleTasks = useMemo(() => {
-    if (activeView === "companion") {
-      return [];
-    }
-
     if (activeView === "today") {
       return workspace.planning.views.today;
     }
@@ -1848,7 +1839,6 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
   const filteredTaskItems = useMemo(() => taskTreeItems(filteredTasks), [filteredTasks]);
 
   const navItems: { key: ViewKey; count: number }[] = [
-    { key: "companion", count: companionConversationCount },
     { key: "upcoming", count: workspace.planning.views.upcoming.length },
     { key: "unassigned", count: workspace.planning.views.unassigned.length },
     { key: "waiting", count: workspace.planning.views.waiting.length },
@@ -1963,8 +1953,8 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
               ref={searchRef}
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder={activeView === "companion" ? "Buscar conversaciones…" : "Buscar en tu espacio…"}
-              aria-label={activeView === "companion" ? "Buscar conversaciones" : "Buscar en tu espacio"}
+              placeholder="Buscar en tu espacio…"
+              aria-label="Buscar en tu espacio"
               className="h-11 w-full rounded-xl border border-[#2b4261] bg-[#0d1a2a] pl-10 pr-14 text-sm font-semibold text-[#eef4ff] outline-none transition placeholder:text-[#667b9a] focus:border-[#82afff] focus:ring-2 focus:ring-[#82afff]/15"
             />
             <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-[#334b6d] bg-[#142338] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#8295b0] sm:block">/</kbd>
@@ -2000,11 +1990,9 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
           <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#20334d] pb-5">
             <div>
               <p className="font-mono text-[10px] font-black uppercase tracking-[0.18em] text-[#82afff]">
-                {activeView === "companion"
-                  ? `${companionConversationCount} ${companionConversationCount === 1 ? "conversación guardada" : "conversaciones guardadas"}`
-                  : hasSearch
-                    ? `${filteredTasks.length} de ${visibleTasks.length} resultados`
-                    : `${visibleTasks.length} ${visibleTasks.length === 1 ? "tarea" : "tareas"}`}
+                {hasSearch
+                  ? `${filteredTasks.length} de ${visibleTasks.length} resultados`
+                  : `${visibleTasks.length} ${visibleTasks.length === 1 ? "tarea" : "tareas"}`}
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-3">
                 <h1 className="text-3xl font-black tracking-[-0.04em] text-[#f4f7fc] md:text-5xl">
@@ -2023,25 +2011,18 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
                   Limpiar busqueda
                 </button>
               ) : null}
-              {activeView !== "companion" ? (
-                <button
-                  type="button"
-                  onClick={() => setIsTaskModalOpen(true)}
-                  className="inline-flex items-center gap-2 rounded-xl border border-[#82afff] bg-[#82afff] px-4 py-2.5 text-sm font-black text-[#07111f] shadow-[0_10px_24px_rgba(130,175,255,0.18)] transition hover:-translate-y-0.5 hover:bg-[#a8c7ff] focus:outline-none focus:ring-2 focus:ring-[#82afff]/40"
-                >
-                  <span className="text-lg leading-none">+</span> Crear tarea
-                </button>
-              ) : null}
+              <button
+                type="button"
+                onClick={() => setIsTaskModalOpen(true)}
+                className="inline-flex items-center gap-2 rounded-xl border border-[#82afff] bg-[#82afff] px-4 py-2.5 text-sm font-black text-[#07111f] shadow-[0_10px_24px_rgba(130,175,255,0.18)] transition hover:-translate-y-0.5 hover:bg-[#a8c7ff] focus:outline-none focus:ring-2 focus:ring-[#82afff]/40"
+              >
+                <span className="text-lg leading-none">+</span> Crear tarea
+              </button>
             </div>
           </div>
           )}
 
-          {activeView === "companion" ? (
-            <CompanionView
-              searchQuery={searchQuery}
-              onConversationCountChange={setCompanionConversationCount}
-            />
-          ) : activeView === "subjects" ? (
+          {activeView === "subjects" ? (
             <div ref={subjectDetailRef} tabIndex={-1} className="scroll-mt-24 space-y-6 outline-none">
               {subjectViewMode === "horizon" && selectedSubject ? (
                 <button
