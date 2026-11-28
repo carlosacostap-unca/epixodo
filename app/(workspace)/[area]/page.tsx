@@ -2,6 +2,8 @@ import { notFound, redirect } from "next/navigation";
 import TaskManager from "../../components/task-manager";
 import { getPageUser } from "../../lib/auth";
 import { destinations, resolveWorkspaceView } from "../../lib/module-navigation";
+import { isValidDateOnly } from "../../lib/tasks";
+import AgendaScreen from "../../modules/agenda/screen";
 
 export default async function AreaPage({ params, searchParams }: PageProps<"/[area]">) {
   const { area } = await params;
@@ -9,9 +11,13 @@ export default async function AreaPage({ params, searchParams }: PageProps<"/[ar
   if (!destination) notFound();
   if (!(await getPageUser())) redirect("/");
 
-  const { vista, asunto } = await searchParams;
+  const { vista, asunto, fecha } = await searchParams;
   const view = resolveWorkspaceView(destination.views, vista);
   if (view === "finances" || view === "capture" || view === "inbox") notFound();
+  if (view === "ideal-day" || view === "locations") {
+    const date = typeof fecha === "string" && isValidDateOnly(fecha) ? fecha : undefined;
+    return <AgendaScreen key={`${view}:${date ?? ""}`} view={view} initialDate={date} />;
+  }
   const subjectId = view === "subjects" && typeof asunto === "string" ? asunto : null;
 
   return (

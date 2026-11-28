@@ -1,0 +1,49 @@
+.screen {
+  --accent: #91d9e8;
+}
+
+.day {
+  display: grid;
+  min-block-size: 4.25rem;
+  min-inline-size: 0;
+  justify-items: center;
+  align-content: center;
+  gap: 0.25rem;
+  border-radius: 0;
+  background: var(--workspace-surface);
+}
+
+.day:hover {
+  background: var(--workspace-hover);
+}
+
+.day[aria-pressed="true"] {
+  background: var(--workspace-selection);
+  box-shadow: inset 0 -2px var(--accent);
+}
+
+.day:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.progress {
+  display: block;
+  inline-size: 100%;
+  block-size: 0.25rem;
+  appearance: none;
+  border: 0;
+  background: var(--workspace-border);
+}
+
+.progress::-webkit-progress-bar {
+  background: var(--workspace-border);
+}
+
+.progress::-webkit-progress-value {
+  background: var(--accent);
+}
+
+.progress::-moz-progress-bar {
+  background: var(--accent);
+}

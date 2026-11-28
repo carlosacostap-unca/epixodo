@@ -5,9 +5,7 @@ import Link from "next/link";
 import { workspaceHref, type LegacyWorkspaceView, type WorkspaceView } from "../lib/module-navigation";
 import { useWorkspace, WorkspaceLoading } from "./workspace-provider";
 import NutritionView from "./nutrition-view";
-import LocationsView from "./locations-view";
 import ExpectationsView from "./expectations-view";
-import IdealDayView from "./ideal-day-view";
 import CompanionView from "./companion-view";
 import TodayOverview from "./today-overview";
 import ViewIcon from "./view-icon";
@@ -46,12 +44,11 @@ import {
   type TaskStatus,
 } from "../lib/tasks";
 
-type ViewKey = LegacyWorkspaceView;
+type ViewKey = Exclude<LegacyWorkspaceView, "ideal-day" | "locations">;
 type SubjectViewMode = "folders" | "horizon";
 const viewLabels: Record<ViewKey, string> = {
   companion: "Compañía",
   today: "Hoy",
-  "ideal-day": "Mi día ideal",
   upcoming: "Próximas",
   unassigned: "Sin asunto",
   waiting: "Esperando",
@@ -59,13 +56,11 @@ const viewLabels: Record<ViewKey, string> = {
   calendar: "Calendario",
   subjects: "Asuntos",
   nutrition: "Nutrición",
-  locations: "Ubicaciones",
   expectations: "Esperas",
 };
 
 const viewDescriptions: Record<Exclude<ViewKey, "today">, string> = {
   companion: "Un lugar para pensar en voz alta, contar cómo viene el día y retomar cada conversación cuando quieras.",
-  "ideal-day": "Elegí una fecha y definí los objetivos que querés lograr ese día.",
   upcoming: "El trabajo que se acerca en los próximos días.",
   unassigned: "Tareas revisadas que todavía no tienen asunto.",
   waiting: "Tareas detenidas por una respuesta o condición externa.",
@@ -73,7 +68,6 @@ const viewDescriptions: Record<Exclude<ViewKey, "today">, string> = {
   calendar: "Tus eventos, hitos y vencimientos, ordenados en el tiempo.",
   subjects: "Explora tus asuntos por carpetas u horizonte y abre su detalle para gestionar las tareas.",
   nutrition: "Planificá, registrá y prepará tus comidas desde un mismo cuaderno diario.",
-  locations: "Planificá dónde debés estar y registrá tu recorrido real, día a día y por horario.",
   expectations: "Entregas, respuestas y novedades que dependen de otros y querés confirmar cuando llegue el día.",
 };
 
@@ -1805,8 +1799,6 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
         activeView !== "companion" &&
         activeView !== "subjects" &&
         activeView !== "nutrition" &&
-        activeView !== "locations" &&
-        activeView !== "ideal-day" &&
         activeView !== "expectations"
       ) {
         event.preventDefault();
@@ -1851,11 +1843,7 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
       return [];
     }
 
-    if (activeView === "locations") {
-      return [];
-    }
-
-    if (activeView === "expectations" || activeView === "ideal-day") {
+    if (activeView === "expectations") {
       return [];
     }
 
@@ -1877,7 +1865,6 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
 
   const navItems: { key: ViewKey; count: number }[] = [
     { key: "companion", count: companionConversationCount },
-    { key: "ideal-day", count: workspace.idealDayGoals.filter((goal) => goal.date === workspace.today && !goal.completed).length },
     { key: "upcoming", count: workspace.planning.views.upcoming.length },
     { key: "unassigned", count: workspace.planning.views.unassigned.length },
     { key: "waiting", count: workspace.planning.views.waiting.length },
@@ -1886,7 +1873,6 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
     { key: "calendar", count: workspace.subjectEvents.length },
     { key: "subjects", count: workspace.subjects.length },
     { key: "nutrition", count: workspace.nutritionPlanItems.filter((item) => item.date === workspace.today).length },
-    { key: "locations", count: workspace.locationEntries.filter((item) => item.date === workspace.today).length },
   ];
   const localNavigation = tabs.flatMap((view) => navItems.filter(({ key }) => key === view));
 
@@ -1995,8 +1981,8 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
               ref={searchRef}
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder={activeView === "ideal-day" ? "Buscar objetivos del día…" : activeView === "companion" ? "Buscar conversaciones…" : activeView === "nutrition" ? "Buscar alimentos y preparaciones…" : activeView === "locations" ? "Buscar lugares y notas…" : "Buscar en tu espacio…"}
-              aria-label={activeView === "ideal-day" ? "Buscar objetivos del día" : activeView === "companion" ? "Buscar conversaciones" : activeView === "nutrition" ? "Buscar alimentos y preparaciones" : activeView === "locations" ? "Buscar lugares y notas" : "Buscar en tu espacio"}
+              placeholder={activeView === "companion" ? "Buscar conversaciones…" : activeView === "nutrition" ? "Buscar alimentos y preparaciones…" : "Buscar en tu espacio…"}
+              aria-label={activeView === "companion" ? "Buscar conversaciones" : activeView === "nutrition" ? "Buscar alimentos y preparaciones" : "Buscar en tu espacio"}
               className="h-11 w-full rounded-xl border border-[#2b4261] bg-[#0d1a2a] pl-10 pr-14 text-sm font-semibold text-[#eef4ff] outline-none transition placeholder:text-[#667b9a] focus:border-[#82afff] focus:ring-2 focus:ring-[#82afff]/15"
             />
             <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-[#334b6d] bg-[#142338] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#8295b0] sm:block">/</kbd>
@@ -2036,10 +2022,6 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
                   ? `${companionConversationCount} ${companionConversationCount === 1 ? "conversación guardada" : "conversaciones guardadas"}`
                   : activeView === "nutrition"
                   ? `${workspace.nutritionPlanItems.filter((item) => item.date === workspace.today).length} comidas planificadas hoy`
-                  : activeView === "locations"
-                  ? `${workspace.locationEntries.filter((item) => item.date === workspace.today).length} franjas planificadas hoy`
-                  : activeView === "ideal-day"
-                  ? "Objetivos para cada fecha"
                   : activeView === "expectations"
                   ? `${workspace.expectations.filter((item) => item.status === "pending").length} ${workspace.expectations.filter((item) => item.status === "pending").length === 1 ? "espera pendiente" : "esperas pendientes"}`
 
@@ -2064,7 +2046,7 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
                   Limpiar busqueda
                 </button>
               ) : null}
-              {activeView !== "companion" && activeView !== "nutrition" && activeView !== "locations" && activeView !== "expectations" && activeView !== "ideal-day" ? (
+              {activeView !== "companion" && activeView !== "nutrition" && activeView !== "expectations" ? (
                 <button
                   type="button"
                   onClick={() => setIsTaskModalOpen(true)}
@@ -2082,10 +2064,6 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
               searchQuery={searchQuery}
               onConversationCountChange={setCompanionConversationCount}
             />
-          ) : activeView === "locations" ? (
-            <LocationsView workspace={workspace} searchQuery={searchQuery} />
-          ) : activeView === "ideal-day" ? (
-            <IdealDayView workspace={workspace} searchQuery={searchQuery} />
           ) : activeView === "expectations" ? (
             <ExpectationsView workspace={workspace} />
           ) : activeView === "nutrition" ? (

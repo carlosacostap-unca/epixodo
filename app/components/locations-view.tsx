@@ -1,13 +1,11 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { TaskWorkspace } from "../hooks/use-task-workspace";
-import {
-  isValidLocationEntryDraft,
-  locationMatchesQuery,
-  type LocationEntry,
-  type LocationEntryDraft,
-} from "../lib/locations";
+import { isValidLocationEntryDraft, locationMatchesQuery, type LocationEntry, type LocationEntryDraft } from "../lib/locations";
+import styles from "../modules/agenda/agenda.module.css";
+import ViewIcon from "./view-icon";
+import ui from "./workspace-screen.module.css";
 
 const emptyDraft = (date: string): LocationEntryDraft => ({
   date,
@@ -18,58 +16,36 @@ const emptyDraft = (date: string): LocationEntryDraft => ({
   notes: "",
 });
 
-function parseDate(date: string) {
-  const [year, month, day] = date.split("-").map(Number);
-  return new Date(year, month - 1, day);
-}
+const inputClass = `${ui.control} w-full px-3`;
+const primaryClass = `${ui.button} ${ui.primary}`;
+type EditorState = { mode: "new" } | { mode: "edit" | "record"; entry: LocationEntry };
 
-function toDateOnly(date: Date) {
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-  const day = `${date.getDate()}`.padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function addDays(date: string, amount: number) {
-  const next = parseDate(date);
-  next.setDate(next.getDate() + amount);
-  return toDateOnly(next);
-}
-
-function startOfWeek(date: string) {
-  const value = parseDate(date);
-  const day = value.getDay() || 7;
-  value.setDate(value.getDate() - day + 1);
-  return toDateOnly(value);
-}
-
-function dateLabel(date: string, options: Intl.DateTimeFormatOptions) {
-  return new Intl.DateTimeFormat("es-AR", options).format(parseDate(date));
-}
-
-function LocationIcon({ kind }: { kind: "pin" | "route" | "check" }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      {kind === "pin" ? <><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></> : null}
-      {kind === "route" ? <><circle cx="6" cy="18" r="2" /><circle cx="18" cy="6" r="2" /><path d="M8 18h3a3 3 0 0 0 3-3V9a3 3 0 0 1 3-3" /></> : null}
-      {kind === "check" ? <path d="m5 12 4 4L19 6" /> : null}
-    </svg>
-  );
-}
-
-function EntryEditor({
-  initial,
-  onSave,
-  onCancel,
-}: {
-  initial: LocationEntryDraft;
+function EntryEditor({ editor, date, onSave, onCancel }: {
+  editor: EditorState;
+  date: string;
   onSave: (draft: LocationEntryDraft) => void;
   onCancel: () => void;
 }) {
-  const [draft, setDraft] = useState(initial);
+  const [draft, setDraft] = useState<LocationEntryDraft>(() => editor.mode === "new" ? emptyDraft(date) : editor.entry);
   const [showError, setShowError] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const firstFieldRef = useRef<HTMLInputElement>(null);
+  const titleId = useId();
+  const title = editor.mode === "new" ? "Añadir horario" : editor.mode === "record" ? "Registrar dónde estuve" : "Editar horario";
 
-  function submit(event: FormEvent) {
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const trigger = document.activeElement;
+    dialog.showModal();
+    firstFieldRef.current?.focus();
+    return () => {
+      dialog.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+    };
+  }, []);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!isValidLocationEntryDraft(draft)) {
       setShowError(true);
@@ -78,170 +54,143 @@ function EntryEditor({
     onSave(draft);
   }
 
-  const inputClass = "h-11 w-full rounded-xl border border-[#314966] bg-[#0a1625] px-3 text-sm font-semibold text-[#edf4ff] outline-none transition placeholder:text-[#607794] focus:border-[#8eb8ff] focus:ring-2 focus:ring-[#82afff]/15";
-
   return (
-    <form onSubmit={submit} className="rounded-2xl border border-[#3b5b83] bg-[#0f2034] p-4 shadow-[0_22px_60px_rgba(0,0,0,0.28)] sm:p-5">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <p className="font-mono text-[10px] font-black uppercase tracking-[0.18em] text-[#82afff]">Franja horaria</p>
-          <h3 className="mt-1 text-lg font-black text-[#f4f7fc]">Plan y registro</h3>
+    <dialog ref={dialogRef} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); onCancel(); }}
+      className={`${ui.dialog} m-auto w-[calc(100%-2rem)] max-w-xl border shadow-2xl backdrop:bg-[#050812]/75`}>
+      <header className="flex items-center justify-between gap-3 border-b border-(--workspace-border) p-4 sm:px-5">
+        <h2 id={titleId} className={ui.panelTitle}>{title}</h2>
+        <button type="button" onClick={onCancel} aria-label="Cerrar" className={`${ui.button} ${ui.iconButton} shrink-0`}>×</button>
+      </header>
+      <form onSubmit={submit} className="grid gap-4 p-4 sm:p-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <label className={`${ui.label} col-span-2 sm:col-span-1`}>Día
+            <input required type="date" value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value })} className={inputClass} />
+          </label>
+          <label className={ui.label}>Desde
+            <input required type="time" value={draft.startTime} onChange={(event) => setDraft({ ...draft, startTime: event.target.value })} className={inputClass} />
+          </label>
+          <label className={ui.label}>Hasta
+            <input required type="time" value={draft.endTime} onChange={(event) => setDraft({ ...draft, endTime: event.target.value })} className={inputClass} />
+          </label>
         </div>
-        <button type="button" onClick={onCancel} className="h-9 rounded-lg px-3 text-sm font-bold text-[#9fb0c9] hover:bg-[#182c45]">Cerrar</button>
-      </div>
-      <div className="mt-5 grid gap-4 sm:grid-cols-3">
-        <label className="grid gap-1.5 text-xs font-bold text-[#9fb0c9]">Día<input required type="date" value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value })} className={inputClass} /></label>
-        <label className="grid gap-1.5 text-xs font-bold text-[#9fb0c9]">Desde<input required type="time" value={draft.startTime} onChange={(event) => setDraft({ ...draft, startTime: event.target.value })} className={inputClass} /></label>
-        <label className="grid gap-1.5 text-xs font-bold text-[#9fb0c9]">Hasta<input required type="time" value={draft.endTime} onChange={(event) => setDraft({ ...draft, endTime: event.target.value })} className={inputClass} /></label>
-      </div>
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        <label className="grid gap-1.5 text-xs font-bold text-[#b9c9de]">
-          <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#82afff]" />Dónde debo estar</span>
-          <input required value={draft.plannedLocation} onChange={(event) => setDraft({ ...draft, plannedLocation: event.target.value })} placeholder="Ej. Oficina, Palermo" className={inputClass} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className={ui.label}>Dónde debo estar
+            <input required ref={editor.mode !== "record" ? firstFieldRef : undefined} value={draft.plannedLocation} onChange={(event) => setDraft({ ...draft, plannedLocation: event.target.value })} placeholder="Ej. Biblioteca" className={inputClass} />
+          </label>
+          <label className={ui.label}>Dónde estuve
+            <input ref={editor.mode === "record" ? firstFieldRef : undefined} value={draft.actualLocation} onChange={(event) => setDraft({ ...draft, actualLocation: event.target.value })} placeholder="Podés completarlo después" className={inputClass} />
+          </label>
+        </div>
+        <label className={ui.label}>Nota opcional
+          <textarea value={draft.notes} onChange={(event) => setDraft({ ...draft, notes: event.target.value })} rows={2} className={`${inputClass} resize-y py-2`} />
         </label>
-        <label className="grid gap-1.5 text-xs font-bold text-[#b9c9de]">
-          <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#63d3a5]" />Dónde estuve</span>
-          <input value={draft.actualLocation} onChange={(event) => setDraft({ ...draft, actualLocation: event.target.value })} placeholder="Podés completarlo después" className={inputClass} />
-        </label>
-      </div>
-      <label className="mt-4 grid gap-1.5 text-xs font-bold text-[#9fb0c9]">Nota opcional<textarea value={draft.notes} onChange={(event) => setDraft({ ...draft, notes: event.target.value })} placeholder="Reunión, traslado, referencia…" rows={2} className="w-full resize-none rounded-xl border border-[#314966] bg-[#0a1625] px-3 py-2.5 text-sm text-[#edf4ff] outline-none placeholder:text-[#607794] focus:border-[#8eb8ff]" /></label>
-      {showError ? <p className="mt-3 text-xs font-bold text-[#ff9d88]">Revisá la fecha, el lugar previsto y que la hora final sea posterior a la inicial.</p> : null}
-      <div className="mt-5 flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="rounded-xl border border-[#314966] px-4 py-2.5 text-sm font-bold text-[#b9c5dd] hover:bg-[#16283f]">Cancelar</button>
-        <button type="submit" className="rounded-xl bg-[#82afff] px-4 py-2.5 text-sm font-black text-[#07111f] shadow-[0_10px_24px_rgba(130,175,255,0.18)] hover:bg-[#a8c7ff]">Guardar franja</button>
-      </div>
-    </form>
+        {showError ? <p role="alert" className="text-sm text-[#ffb5a9]">Revisá la fecha, el lugar previsto y que la hora final sea posterior a la inicial.</p> : null}
+        <div className="flex flex-wrap justify-end gap-2 border-t border-(--workspace-border) pt-4">
+          <button type="button" onClick={onCancel} className={ui.button}>Cancelar</button>
+          <button type="submit" className={primaryClass}>Guardar franja</button>
+        </div>
+      </form>
+    </dialog>
   );
 }
 
-export default function LocationsView({ workspace, searchQuery }: { workspace: TaskWorkspace; searchQuery: string }) {
-  const [selectedDate, setSelectedDate] = useState(workspace.today);
-  const [weekStart, setWeekStart] = useState(startOfWeek(workspace.today));
-  const [editing, setEditing] = useState<LocationEntry | "new" | null>(null);
-  const weekDays = useMemo(() => Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)), [weekStart]);
-  const dayEntries = useMemo(
-    () => workspace.locationEntries
-      .filter((entry) => entry.date === selectedDate && locationMatchesQuery(entry, searchQuery))
-      .sort((a, b) => a.startTime.localeCompare(b.startTime)),
-    [searchQuery, selectedDate, workspace.locationEntries],
-  );
+export default function LocationsView({ workspace, searchQuery, date, onSelectDate }: {
+  workspace: TaskWorkspace;
+  searchQuery: string;
+  date: string;
+  onSelectDate: (date: string) => void;
+}) {
+  const [editing, setEditing] = useState<EditorState | null>(null);
+  const dayEntries = workspace.locationEntries
+    .filter((entry) => entry.date === date && locationMatchesQuery(entry, searchQuery))
+    .sort((a, b) => a.startTime.localeCompare(b.startTime));
   const recorded = dayEntries.filter((entry) => entry.actualLocation).length;
-  const matched = dayEntries.filter((entry) => entry.actualLocation && entry.actualLocation.toLocaleLowerCase("es") === entry.plannedLocation.toLocaleLowerCase("es")).length;
-
-  function moveWeek(amount: number) {
-    const next = addDays(weekStart, amount * 7);
-    setWeekStart(next);
-    setSelectedDate(next);
-    setEditing(null);
-  }
+  const matchesPlan = (entry: LocationEntry) => entry.actualLocation && entry.actualLocation.toLocaleLowerCase("es") === entry.plannedLocation.toLocaleLowerCase("es");
+  const matched = dayEntries.filter(matchesPlan).length;
 
   return (
-    <div className="space-y-5">
-      <section className="overflow-hidden rounded-2xl border border-[#2b4668] bg-[#0d1a2a] shadow-[0_18px_50px_rgba(0,0,0,0.16)]">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#243b5a] px-4 py-4 sm:px-5">
-          <div className="flex items-center gap-3">
-            <button type="button" onClick={() => moveWeek(-1)} aria-label="Semana anterior" className="grid h-9 w-9 place-items-center rounded-xl border border-[#314966] text-lg text-[#b8c8dc] hover:bg-[#16283f]">‹</button>
-            <div className="min-w-[180px] text-center">
-              <p className="font-mono text-[10px] font-black uppercase tracking-[0.16em] text-[#7185a3]">Semana</p>
-              <p className="mt-0.5 text-sm font-black capitalize text-[#eaf1fb]">{dateLabel(weekStart, { day: "numeric", month: "short" })} — {dateLabel(addDays(weekStart, 6), { day: "numeric", month: "short", year: "numeric" })}</p>
-            </div>
-            <button type="button" onClick={() => moveWeek(1)} aria-label="Semana siguiente" className="grid h-9 w-9 place-items-center rounded-xl border border-[#314966] text-lg text-[#b8c8dc] hover:bg-[#16283f]">›</button>
-          </div>
-          <button type="button" onClick={() => { setWeekStart(startOfWeek(workspace.today)); setSelectedDate(workspace.today); setEditing(null); }} className="rounded-xl border border-[#34547a] px-3 py-2 text-xs font-black text-[#aecaef] hover:bg-[#16283f]">Volver a hoy</button>
-        </div>
-        <div className="grid grid-cols-7 gap-px bg-[#203650]">
-          {weekDays.map((date) => {
-            const isSelected = date === selectedDate;
-            const isToday = date === workspace.today;
-            const count = workspace.locationEntries.filter((entry) => entry.date === date).length;
-            return (
-              <button key={date} type="button" onClick={() => { setSelectedDate(date); setEditing(null); }} className={`relative min-w-0 bg-[#0d1a2a] px-1 py-3 text-center transition sm:px-3 sm:py-4 ${isSelected ? "!bg-[#17345a]" : "hover:!bg-[#13263d]"}`}>
-                <span className={`block text-[9px] font-black uppercase tracking-[0.08em] sm:text-[10px] ${isSelected ? "text-[#a8c7ff]" : "text-[#7185a3]"}`}>{dateLabel(date, { weekday: "short" }).replace(".", "")}</span>
-                <span className={`mx-auto mt-1 grid h-8 w-8 place-items-center rounded-full font-mono text-sm font-black ${isToday ? "bg-[#82afff] text-[#07111f]" : "text-[#dce7f7]"}`}>{parseDate(date).getDate()}</span>
-                <span className={`mx-auto mt-2 block h-1 w-1 rounded-full ${count ? "bg-[#63d3a5]" : "bg-transparent"}`} />
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_280px]">
-        <section className="min-w-0 rounded-2xl border border-[#293f5e] bg-[#0b1828] p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="font-mono text-[10px] font-black uppercase tracking-[0.17em] text-[#82afff]">{selectedDate === workspace.today ? "Hoy" : dateLabel(selectedDate, { weekday: "long" })}</p>
-              <h3 className="mt-1 text-xl font-black capitalize tracking-[-0.02em] text-[#f4f7fc]">{dateLabel(selectedDate, { day: "numeric", month: "long" })}</h3>
-            </div>
-            <button type="button" onClick={() => setEditing("new")} className="inline-flex items-center gap-2 rounded-xl bg-[#82afff] px-4 py-2.5 text-sm font-black text-[#07111f] shadow-[0_10px_24px_rgba(130,175,255,0.18)] hover:-translate-y-0.5 hover:bg-[#a8c7ff]"><span className="text-lg leading-none">+</span> Añadir horario</button>
-          </div>
-
-          {editing ? (
-            <div className="mt-5">
-              <EntryEditor
-                initial={editing === "new" ? emptyDraft(selectedDate) : editing}
-                onCancel={() => setEditing(null)}
-                onSave={(draft) => {
-                  if (editing === "new") workspace.addLocationEntry(draft);
-                  else workspace.updateLocationEntry(editing.id, draft);
-                  setSelectedDate(draft.date);
-                  setWeekStart(startOfWeek(draft.date));
-                  setEditing(null);
-                }}
-              />
-            </div>
-          ) : null}
-
-          <div className="relative mt-6 space-y-3 before:absolute before:bottom-4 before:left-[68px] before:top-4 before:w-px before:bg-[#29415f] sm:before:left-[84px]">
-            {dayEntries.length ? dayEntries.map((entry) => {
-              const isMatch = Boolean(entry.actualLocation) && entry.actualLocation.toLocaleLowerCase("es") === entry.plannedLocation.toLocaleLowerCase("es");
-              return (
-                <article key={entry.id} className="group relative grid grid-cols-[56px_minmax(0,1fr)] gap-4 sm:grid-cols-[68px_minmax(0,1fr)]">
-                  <div className="pt-3 text-right font-mono text-xs font-black text-[#a7b7cc]">{entry.startTime}<span className="block mt-0.5 text-[9px] font-bold text-[#5f7593]">{entry.endTime}</span></div>
-                  <span className={`absolute left-[64px] top-4 z-10 h-2.5 w-2.5 rounded-full ring-4 ring-[#0b1828] sm:left-[80px] ${entry.actualLocation ? "bg-[#63d3a5]" : "bg-[#82afff]"}`} />
-                  <div className="ml-2 rounded-2xl border border-[#2a4261] bg-[#0f1e30] p-4 transition hover:border-[#3a5a82] sm:ml-3">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1 space-y-3">
-                        <div className="flex gap-3"><span className="mt-0.5 text-[#82afff]"><LocationIcon kind="pin" /></span><div><p className="text-[10px] font-black uppercase tracking-[0.14em] text-[#6681a3]">Previsto</p><p className="mt-0.5 font-black text-[#edf4ff]">{entry.plannedLocation}</p></div></div>
-                        {entry.actualLocation ? <div className="flex gap-3"><span className="mt-0.5 text-[#63d3a5]"><LocationIcon kind="check" /></span><div><p className="text-[10px] font-black uppercase tracking-[0.14em] text-[#668f81]">Estuve</p><p className="mt-0.5 font-black text-[#d9f7eb]">{entry.actualLocation}</p></div></div> : <button type="button" onClick={() => setEditing(entry)} className="ml-8 text-left text-xs font-bold text-[#82afff] hover:text-[#b6d0ff]">+ Registrar dónde estuve</button>}
-                        {entry.notes ? <p className="ml-8 text-xs leading-5 text-[#879ab5]">{entry.notes}</p> : null}
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,0.38fr)]">
+      <section aria-labelledby="agenda-route" className={ui.panel}>
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-(--workspace-border) p-4 sm:px-5">
+          <h2 id="agenda-route" className={ui.panelTitle}>Recorrido del día</h2>
+          <button type="button" onClick={() => setEditing({ mode: "new" })} className={primaryClass}><span aria-hidden="true">+</span> Añadir horario</button>
+        </header>
+        {dayEntries.length ? (
+          <ol className="divide-y divide-(--workspace-border)">
+            {dayEntries.map((entry) => (
+              <li key={entry.id} className="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-2 p-3 sm:grid-cols-[4.5rem_minmax(0,1fr)] sm:gap-4 sm:p-4">
+                <div className="flex min-w-0 flex-col items-center pt-3 font-mono text-xs tabular-nums">
+                  <time dateTime={entry.startTime} className="font-semibold text-(--workspace-ink)">{entry.startTime}</time>
+                  <span aria-hidden="true" className={`my-1 h-4 w-px ${entry.actualLocation ? "bg-(--success)" : "bg-(--accent)"}`} />
+                  <time dateTime={entry.endTime} className="text-(--workspace-muted)">{entry.endTime}</time>
+                </div>
+                <article className={`${ui.inset} min-w-0 space-y-3 border p-3 sm:p-4`}>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="flex min-w-0 gap-2">
+                      <ViewIcon view="locations" className="mt-0.5 size-4 shrink-0 text-(--accent)" />
+                      <div className="min-w-0">
+                        <p className="text-xs text-(--workspace-muted)">Previsto</p>
+                        <p className="mt-1 wrap-anywhere text-sm font-semibold">{entry.plannedLocation}</p>
                       </div>
-                      <div className="flex items-center gap-1">
-                        {entry.actualLocation ? <span className={`mr-1 rounded-full border px-2 py-1 text-[9px] font-black uppercase tracking-[0.1em] ${isMatch ? "border-[#2d674f] bg-[#102b23] text-[#63d3a5]" : "border-[#6a552e] bg-[#292216] text-[#f2be67]"}`}>{isMatch ? "Coincide" : "Cambio"}</span> : null}
-                        <button type="button" onClick={() => setEditing(entry)} aria-label="Editar horario" className="rounded-lg px-2 py-1.5 text-xs font-bold text-[#8fa3be] opacity-70 hover:bg-[#1b304b] hover:text-white group-hover:opacity-100">Editar</button>
-                        <button type="button" onClick={() => workspace.deleteLocationEntry(entry.id)} aria-label="Eliminar horario" className="rounded-lg px-2 py-1.5 text-xs font-bold text-[#8fa3be] opacity-70 hover:bg-[#371d20] hover:text-[#ff9d88] group-hover:opacity-100">×</button>
+                    </div>
+                    <div className="flex min-w-0 gap-2">
+                      <ViewIcon view="completed" className={`mt-0.5 size-4 shrink-0 ${entry.actualLocation ? "text-(--success)" : "text-(--workspace-muted)"}`} />
+                      <div className="min-w-0">
+                        <p className="text-xs text-(--workspace-muted)">Estuve en</p>
+                        {entry.actualLocation ? (
+                          <p className="mt-1 wrap-anywhere text-sm font-semibold">{entry.actualLocation}</p>
+                        ) : (
+                          <button type="button" onClick={() => setEditing({ mode: "record", entry })} className={`${ui.backLink} inline-flex text-left`}>Registrar dónde estuve</button>
+                        )}
                       </div>
                     </div>
                   </div>
+                  {entry.notes ? <p className="wrap-anywhere whitespace-pre-wrap text-sm text-(--workspace-muted)">{entry.notes}</p> : null}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {entry.actualLocation ? (
+                      <span className={`rounded-md border px-2 py-1 text-xs font-semibold ${matchesPlan(entry) ? "border-[#366c58] text-(--success)" : "border-[#8a682f] text-(--warning)"}`}>
+                        {matchesPlan(entry) ? "Coincide" : "Cambio"}
+                      </span>
+                    ) : null}
+                    <div className="flex flex-wrap gap-2 sm:ml-auto">
+                      <button type="button" onClick={() => setEditing({ mode: "edit", entry })} aria-label="Editar horario" className={ui.button}>Editar</button>
+                      <button type="button" onClick={() => workspace.deleteLocationEntry(entry.id)} aria-label="Eliminar horario" className={`${ui.button} ${ui.danger}`}>Eliminar</button>
+                    </div>
+                  </div>
                 </article>
-              );
-            }) : (
-              <div className="relative ml-[72px] rounded-2xl border border-dashed border-[#304965] px-5 py-12 text-center sm:ml-[96px]">
-                <span className="mx-auto grid h-11 w-11 place-items-center rounded-full bg-[#13263d] text-[#82afff]"><LocationIcon kind="route" /></span>
-                <p className="mt-3 text-sm font-black text-[#dce7f7]">Este día todavía no tiene recorrido</p>
-                <p className="mt-1 text-xs text-[#7185a3]">Añadí el primer horario para empezar a planificarlo.</p>
-              </div>
-            )}
-          </div>
-        </section>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="p-5 text-sm text-(--workspace-muted)" role="status">{searchQuery.trim() ? "No hay horarios que coincidan con la búsqueda." : "Todavía no hay horarios para esta fecha."}</p>
+        )}
+      </section>
 
-        <aside className="space-y-4">
-          <div className="rounded-2xl border border-[#2b4668] bg-[linear-gradient(145deg,#11263d,#0d1a2a)] p-5">
-            <p className="font-mono text-[10px] font-black uppercase tracking-[0.16em] text-[#7185a3]">Balance del día</p>
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <div><p className="font-mono text-3xl font-black text-[#f4f7fc]">{dayEntries.length}</p><p className="mt-1 text-xs font-bold text-[#8293ad]">franjas</p></div>
-              <div><p className="font-mono text-3xl font-black text-[#63d3a5]">{recorded}</p><p className="mt-1 text-xs font-bold text-[#8293ad]">registradas</p></div>
-            </div>
-            <div className="mt-5 border-t border-[#29415f] pt-4">
-              <div className="flex items-center justify-between text-xs font-bold"><span className="text-[#8fa3be]">Plan cumplido</span><span className="font-mono text-[#dce7f7]">{recorded ? Math.round((matched / recorded) * 100) : 0}%</span></div>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#1c3049]"><span className="block h-full rounded-full bg-[#63d3a5] transition-all" style={{ width: `${recorded ? (matched / recorded) * 100 : 0}%` }} /></div>
-            </div>
+      <aside aria-labelledby="agenda-balance" className={`${ui.panel} overflow-hidden`}>
+        <h2 id="agenda-balance" className={`${ui.panelTitle} border-b border-(--workspace-border) p-4`}>Balance del día</h2>
+        <dl className="grid grid-cols-2 gap-4 p-4">
+          <div><dt className="text-sm text-(--workspace-muted)">Franjas</dt><dd className="mt-1 font-mono text-2xl font-semibold tabular-nums">{dayEntries.length}</dd></div>
+          <div><dt className="text-sm text-(--workspace-muted)">Registradas</dt><dd className="mt-1 font-mono text-2xl font-semibold text-(--accent) tabular-nums">{recorded}</dd></div>
+        </dl>
+        {recorded > 0 ? (
+          <div className="mx-4 border-t border-(--workspace-border) pb-4 pt-3">
+            <p className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span className="text-(--workspace-muted)">Coinciden con el plan</span>
+              <span className="font-mono tabular-nums">{matched} de {recorded}</span>
+            </p>
+            <progress aria-label="Franjas registradas que coinciden con el plan" value={matched} max={recorded} className={`${styles.progress} mt-2`} />
           </div>
-          <div className="rounded-2xl border border-[#293f5e] bg-[#0d1a2a] p-4 text-xs leading-5 text-[#8293ad]">
-            <p className="font-black text-[#c9d7ea]">Cómo usar la bitácora</p>
-            <p className="mt-2">Planificá primero dónde debés estar. Cuando termine la franja, registrá dónde estuviste para distinguir coincidencias y cambios.</p>
-          </div>
-        </aside>
-      </div>
+        ) : null}
+      </aside>
+
+      {editing ? (
+        <EntryEditor editor={editing} date={date} onCancel={() => setEditing(null)} onSave={(draft) => {
+          if (editing.mode === "new") workspace.addLocationEntry(draft);
+          else workspace.updateLocationEntry(editing.entry.id, draft);
+          onSelectDate(draft.date);
+          setEditing(null);
+        }} />
+      ) : null}
     </div>
   );
 }
