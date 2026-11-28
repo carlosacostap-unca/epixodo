@@ -4,6 +4,7 @@ import { getPageUser } from "../../lib/auth";
 import { destinations, resolveWorkspaceView } from "../../lib/module-navigation";
 import { isValidDateOnly } from "../../lib/tasks";
 import AgendaScreen from "../../modules/agenda/screen";
+import ExpectationsScreen from "../../modules/expectations/screen";
 
 export default async function AreaPage({ params, searchParams }: PageProps<"/[area]">) {
   const { area } = await params;
@@ -14,6 +15,7 @@ export default async function AreaPage({ params, searchParams }: PageProps<"/[ar
   const { vista, asunto, fecha } = await searchParams;
   const view = resolveWorkspaceView(destination.views, vista);
   if (view === "finances" || view === "capture" || view === "inbox") notFound();
+  if (view === "expectations") return <ExpectationsScreen />;
   if (view === "ideal-day" || view === "locations") {
     const date = typeof fecha === "string" && isValidDateOnly(fecha) ? fecha : undefined;
     return <AgendaScreen key={`${view}:${date ?? ""}`} view={view} initialDate={date} />;

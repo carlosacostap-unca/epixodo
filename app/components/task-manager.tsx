@@ -5,7 +5,6 @@ import Link from "next/link";
 import { workspaceHref, type LegacyWorkspaceView, type WorkspaceView } from "../lib/module-navigation";
 import { useWorkspace, WorkspaceLoading } from "./workspace-provider";
 import NutritionView from "./nutrition-view";
-import ExpectationsView from "./expectations-view";
 import CompanionView from "./companion-view";
 import TodayOverview from "./today-overview";
 import ViewIcon from "./view-icon";
@@ -44,7 +43,7 @@ import {
   type TaskStatus,
 } from "../lib/tasks";
 
-type ViewKey = Exclude<LegacyWorkspaceView, "ideal-day" | "locations">;
+type ViewKey = Exclude<LegacyWorkspaceView, "ideal-day" | "locations" | "expectations">;
 type SubjectViewMode = "folders" | "horizon";
 const viewLabels: Record<ViewKey, string> = {
   companion: "Compañía",
@@ -56,7 +55,6 @@ const viewLabels: Record<ViewKey, string> = {
   calendar: "Calendario",
   subjects: "Asuntos",
   nutrition: "Nutrición",
-  expectations: "Esperas",
 };
 
 const viewDescriptions: Record<Exclude<ViewKey, "today">, string> = {
@@ -68,7 +66,6 @@ const viewDescriptions: Record<Exclude<ViewKey, "today">, string> = {
   calendar: "Tus eventos, hitos y vencimientos, ordenados en el tiempo.",
   subjects: "Explora tus asuntos por carpetas u horizonte y abre su detalle para gestionar las tareas.",
   nutrition: "Planificá, registrá y prepará tus comidas desde un mismo cuaderno diario.",
-  expectations: "Entregas, respuestas y novedades que dependen de otros y querés confirmar cuando llegue el día.",
 };
 
 const todayDate = new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -1798,8 +1795,7 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
         event.key.toLowerCase() === "n" &&
         activeView !== "companion" &&
         activeView !== "subjects" &&
-        activeView !== "nutrition" &&
-        activeView !== "expectations"
+        activeView !== "nutrition"
       ) {
         event.preventDefault();
         setIsTaskModalOpen(true);
@@ -1843,10 +1839,6 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
       return [];
     }
 
-    if (activeView === "expectations") {
-      return [];
-    }
-
     if (selectedSubjectId) {
       return workspace.planning.getTasksForSubject(selectedSubjectId);
     }
@@ -1868,7 +1860,6 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
     { key: "upcoming", count: workspace.planning.views.upcoming.length },
     { key: "unassigned", count: workspace.planning.views.unassigned.length },
     { key: "waiting", count: workspace.planning.views.waiting.length },
-    { key: "expectations", count: workspace.expectations.filter((item) => item.status === "pending").length },
     { key: "completed", count: workspace.planning.views.completed.length },
     { key: "calendar", count: workspace.subjectEvents.length },
     { key: "subjects", count: workspace.subjects.length },
@@ -2022,9 +2013,6 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
                   ? `${companionConversationCount} ${companionConversationCount === 1 ? "conversación guardada" : "conversaciones guardadas"}`
                   : activeView === "nutrition"
                   ? `${workspace.nutritionPlanItems.filter((item) => item.date === workspace.today).length} comidas planificadas hoy`
-                  : activeView === "expectations"
-                  ? `${workspace.expectations.filter((item) => item.status === "pending").length} ${workspace.expectations.filter((item) => item.status === "pending").length === 1 ? "espera pendiente" : "esperas pendientes"}`
-
                   : hasSearch
                     ? `${filteredTasks.length} de ${visibleTasks.length} resultados`
                     : `${visibleTasks.length} ${visibleTasks.length === 1 ? "tarea" : "tareas"}`}
@@ -2046,7 +2034,7 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
                   Limpiar busqueda
                 </button>
               ) : null}
-              {activeView !== "companion" && activeView !== "nutrition" && activeView !== "expectations" ? (
+              {activeView !== "companion" && activeView !== "nutrition" ? (
                 <button
                   type="button"
                   onClick={() => setIsTaskModalOpen(true)}
@@ -2064,8 +2052,6 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
               searchQuery={searchQuery}
               onConversationCountChange={setCompanionConversationCount}
             />
-          ) : activeView === "expectations" ? (
-            <ExpectationsView workspace={workspace} />
           ) : activeView === "nutrition" ? (
             <NutritionView workspace={workspace} searchQuery={searchQuery} />
           ) : activeView === "subjects" ? (
