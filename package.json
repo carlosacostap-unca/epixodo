@@ -16,11 +16,13 @@
     "schema:subject-events": "node scripts/ensure-subject-events-schema.mjs",
     "schema:finance-due-payments": "node scripts/ensure-finance-due-payments-schema.mjs",
     "schema:ideal-day": "node scripts/ensure-ideal-day-schema.mjs",
+    "schema:task-push": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types --experimental-loader ./scripts/ts-extension-loader.mjs scripts/ensure-task-push-schema.mjs",
     "schema:normalized:validate": "node scripts/validate-normalized-schema.mjs",
     "test:normalized-workspace": "node scripts/smoke-normalized-workspace.mjs",
     "test:normalized-persistence": "node --experimental-strip-types scripts/test-normalized-persistence.mjs",
     "test:phases": "node scripts/test-subject-phases.mjs",
     "test:planning": "node --experimental-strip-types --experimental-loader ./scripts/ts-extension-loader.mjs scripts/test-planning-tasks.mjs",
+    "test:task-push": "node --experimental-strip-types --experimental-test-module-mocks --experimental-loader ./scripts/ts-extension-loader.mjs scripts/test-task-push.mjs",
     "test:subject-events": "node scripts/test-subject-events.mjs",
     "test:deliverables": "node scripts/test-subject-deliverables.mjs",
     "test:finance": "node scripts/test-finance.mjs",
@@ -34,7 +36,8 @@
   "dependencies": {
     "next": "16.2.10",
     "react": "19.2.4",
-    "react-dom": "19.2.4"
+    "react-dom": "19.2.4",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@fission-ai/openspec": "^1.5.0",
@@ -42,6 +45,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/web-push": "^3.6.4",
     "eslint": "^9",
     "eslint-config-next": "16.2.10",
     "tailwindcss": "^4",

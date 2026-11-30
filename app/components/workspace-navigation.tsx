@@ -70,6 +70,15 @@ export default function WorkspaceNavigation() {
             ))}
           </ul>
         </nav>
+        <Link
+          href="/recordatorios"
+          prefetch={false}
+          aria-current={pathname === "/recordatorios" ? "page" : undefined}
+          onClick={() => dialog.current?.close()}
+          className="mt-2 flex min-h-11 items-center justify-between border-t border-[#365258] px-3 text-sm font-semibold hover:bg-[#22383d] aria-[current=page]:text-[#c4f6e0]"
+        >
+          Recordatorios <span aria-hidden="true">↗</span>
+        </Link>
         <div className="mt-3 border-t border-[#365258] pt-3 sm:hidden"><LogoutButton /></div>
       </dialog>
     </header>

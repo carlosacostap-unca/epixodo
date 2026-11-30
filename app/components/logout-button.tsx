@@ -12,6 +12,15 @@ export default function LogoutButton() {
 
     try {
       await fetch("/api/auth/logout", { method: "POST" });
+      if ("serviceWorker" in navigator && "PushManager" in window) {
+        try {
+          const worker = await navigator.serviceWorker.getRegistration();
+          const subscription = await worker?.pushManager.getSubscription();
+          await subscription?.unsubscribe();
+        } catch {
+          // Logout also removes the server's device registration.
+        }
+      }
       router.refresh();
     } finally {
       setIsLoggingOut(false);

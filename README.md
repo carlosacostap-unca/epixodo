@@ -68,6 +68,36 @@ POCKETBASE_LEGACY_FALLBACK=true
 Set `POCKETBASE_LEGACY_FALLBACK=false` after the stabilization period. Do not
 delete the legacy record until a separate archival change has been approved.
 
+## Instalación en Android y recordatorios de tareas
+
+En Chrome para Android, abrí Epixodo por HTTPS y elegí **⋮ → Instalar y crear acceso directo → Instalar**. Iniciá sesión y abrí **Módulos → Recordatorios** para activar o desactivar los avisos de ese dispositivo.
+
+Se envía un aviso diario a partir de las 09:00 de la zona horaria registrada al activar los recordatorios. El aviso incluye las tareas sin completar cuya fecha «Hacer el» o «Vence el» coincide con el día. Si las dos fechas coinciden, la tarea cuenta una sola vez. Al tocar el aviso se abre **Hoy**.
+
+En el despliegue con Nixpacks, Epixodo ejecuta el envío al arrancar y cada cinco minutos. Antes del primer despliegue, ejecutá `npm run schema:task-push -- mailto:admin@example.com` con Node.js 22.9 o posterior y las credenciales de administración de PocketBase del entorno. El comando crea las colecciones privadas y guarda un par de claves Web Push en `task_push_settings`. Volver a ejecutarlo conserva las claves para que sigan funcionando las suscripciones existentes. El campo `last_success_at` registra la última ejecución exitosa.
+
+Para un despliegue con un planificador externo:
+
+1. Ejecutá `npm run schema:task-push` para crear las colecciones privadas.
+2. Generá un par de claves con `npx --no-install web-push generate-vapid-keys` y un secreto aleatorio con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Configurá estas variables en el servidor de Epixodo y conservá el mismo par VAPID entre despliegues. Esta configuración desactiva el envío programado dentro de Epixodo.
+
+   ```dotenv
+   VAPID_SUBJECT=mailto:admin@example.com
+   VAPID_PUBLIC_KEY=<clave pública>
+   VAPID_PRIVATE_KEY=<clave privada>
+   REMINDER_CRON_SECRET=<secreto aleatorio>
+   ```
+
+3. Programá un `POST` cada cinco minutos desde el planificador del servidor. Guardá `EPIXODO_URL` y `REMINDER_CRON_SECRET` en el entorno del planificador.
+
+   ```sh
+   curl --fail-with-body --silent --show-error --request POST \
+     --header "Authorization: Bearer ${REMINDER_CRON_SECRET}" \
+     "${EPIXODO_URL%/}/api/task-reminders/dispatch"
+   ```
+
+   La respuesta contiene los totales `sent`, `skipped`, `expired` y `failed`. Las ejecuciones siguientes reintentan los envíos fallidos del mismo día y omiten los ya registrados.
+
 ## Captura y Bandeja
 
 Captura recibe texto o notas de voz y deja cada entrada en Bandeja para revisar

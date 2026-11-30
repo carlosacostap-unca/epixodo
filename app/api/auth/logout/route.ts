@@ -1,8 +1,16 @@
 import { cookies } from "next/headers";
 import { SESSION_COOKIE_NAME } from "../../../lib/auth";
+import { pushDeviceCookie, pushDeviceCookieOptions, removePushDevice } from "../../../lib/push-reminder-store";
 
 export async function POST() {
   const cookieStore = await cookies();
+  const pushDeviceKey = cookieStore.get(pushDeviceCookie)?.value;
+  if (pushDeviceKey) {
+    await removePushDevice(pushDeviceKey).catch(() => {
+      console.error("No se pudo desvincular el dispositivo al cerrar sesión.");
+    });
+    cookieStore.set(pushDeviceCookie, "", { ...pushDeviceCookieOptions, maxAge: 0 });
+  }
   cookieStore.set(SESSION_COOKIE_NAME, "", {
     httpOnly: true,
     sameSite: "lax",

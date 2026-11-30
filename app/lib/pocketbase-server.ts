@@ -1,4 +1,4 @@
-import { emptyWorkspace, type WorkspaceData } from "./tasks";
+import { emptyWorkspace, isActiveTask, type WorkspaceData } from "./tasks";
 import {
   getNormalizedWorkspace,
   hasVerifiedMigration,
@@ -215,6 +215,21 @@ export async function getPocketBaseWorkspace(ownerId: string): Promise<Workspace
   }
 
   return emptyWorkspace();
+}
+
+export async function countTasksForReminder(ownerId: string, date: string) {
+  if (normalizedReadsEnabled()) {
+    // Expectations share the tasks collection, with both task dates left empty.
+    const owner = quoteFilterValue(ownerId);
+    const day = quoteFilterValue(date);
+    const filter = `owner = "${owner}" && status != "completed" && (do_on = "${day}" || due_on = "${day}")`;
+    const query = new URLSearchParams({ perPage: "1", fields: "id", filter });
+    const { totalItems } = await pocketBaseRequest<{ totalItems: number }>(`/api/collections/tasks/records?${query}`);
+    return totalItems;
+  }
+
+  const { tasks } = await getPocketBaseWorkspace(ownerId);
+  return tasks.filter((task) => isActiveTask(task) && (task.hacerEl === date || task.venceEl === date)).length;
 }
 
 export async function savePocketBaseWorkspace(
