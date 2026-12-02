@@ -4,6 +4,8 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import ui from "../../components/workspace-screen.module.css";
 import { useWorkspace, WorkspaceLoading } from "../../components/workspace-provider";
 import { isValidDateOnly, type Expectation, type ExpectationDraft, type ExpectationStatus } from "../../lib/tasks";
+import { reminderForDates, type ItemReminder } from "../../lib/item-reminders";
+import ItemReminderField, { ItemReminderTime } from "../../components/item-reminder-field";
 import styles from "./expectations.module.css";
 
 const fieldClass = `${ui.control} w-full px-3`;
@@ -29,9 +31,9 @@ function statusFor(item: Expectation, today: string) {
   return statuses.pending;
 }
 
-export default function ExpectationsScreen() {
+export default function ExpectationsScreen({ initialExpectationId }: { initialExpectationId?: string }) {
   const workspace = useWorkspace();
-  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState(initialExpectationId ?? null);
   const [filter, setFilter] = useState<"pending" | "resolved">("pending");
   const [search, setSearch] = useState("");
   const [announcement, setAnnouncement] = useState("");
@@ -51,6 +53,8 @@ export default function ExpectationsScreen() {
   }, []);
 
   if (!workspace.isLoaded) return <WorkspaceLoading />;
+
+  const edited = workspace.expectations.find((item) => item.id === editingId);
 
   const pending = workspace.expectations.filter((item) => item.status === "pending");
   const summary = [
@@ -75,7 +79,7 @@ export default function ExpectationsScreen() {
         <header className={`${ui.header} pb-4`}>
           <div className={ui.heading}>
             <h1 className={ui.title}>Esperas</h1>
-            <button type="button" onClick={() => setShowForm(true)} className={primaryClass}>
+            <button type="button" onClick={() => setEditingId("new")} className={primaryClass}>
               <span aria-hidden="true">+</span> Nueva espera
             </button>
           </div>
@@ -125,6 +129,7 @@ export default function ExpectationsScreen() {
                       </div>
                       <div className="min-w-0">
                         <h2 className="wrap-anywhere font-semibold tracking-tight">{item.title}</h2>
+                        {item.status === "pending" && item.reminder ? <p className="mt-1 text-xs text-(--workspace-muted)">Recordatorio <ItemReminderTime value={item.reminder} dates={{ date: item.expectedDate }} /></p> : null}
                         {item.source || item.quantity ? (
                           <p className="mt-1 wrap-anywhere text-xs text-(--workspace-muted)">
                             {item.source}{item.source && item.quantity ? " · " : ""}
@@ -134,6 +139,7 @@ export default function ExpectationsScreen() {
                         {item.notes ? <p className="mt-2 wrap-anywhere whitespace-pre-wrap text-sm text-(--workspace-muted)">{item.notes}</p> : null}
                       </div>
                       <div className="flex flex-wrap gap-2 lg:justify-end">
+                        <button type="button" onClick={() => setEditingId(item.id)} className={ui.button}>Editar</button>
                         {item.status === "pending" ? (
                           <>
                             <button type="button" onClick={() => changeStatus(item, "occurred")} className={ui.button}>Ocurrió</button>
@@ -159,13 +165,14 @@ export default function ExpectationsScreen() {
             )}
           </section>
         </div>
-        {showForm ? (
-          <ExpectationForm today={workspace.today} onClose={() => setShowForm(false)} onSave={(draft) => {
-            workspace.addExpectation(draft);
-            setFilter("pending");
+        {edited || editingId === "new" ? (
+          <ExpectationForm key={editingId} expectation={edited} today={workspace.today} onClose={() => setEditingId(null)} onSave={(draft) => {
+            if (edited) workspace.updateExpectation(edited.id, draft);
+            else workspace.addExpectation(draft);
+            setFilter(edited && edited.status !== "pending" ? "resolved" : "pending");
             setSearch("");
-            setAnnouncement(`«${draft.title.trim()}» se agregó a pendientes.`);
-            setShowForm(false);
+            setAnnouncement(edited ? `«${draft.title.trim()}» se actualizó.` : `«${draft.title.trim()}» se agregó a pendientes.`);
+            setEditingId(null);
           }} />
         ) : null}
       </div>
@@ -173,12 +180,15 @@ export default function ExpectationsScreen() {
   );
 }
 
-function ExpectationForm({ today, onSave, onClose }: {
+function ExpectationForm({ expectation, today, onSave, onClose }: {
+  expectation?: Expectation;
   today: string;
   onSave: (draft: ExpectationDraft) => void;
   onClose: () => void;
 }) {
   const [error, setError] = useState("");
+  const [expectedDate, setExpectedDate] = useState(expectation?.expectedDate ?? today);
+  const [reminder, setReminder] = useState<ItemReminder | null>(expectation?.reminder ?? null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const firstFieldRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
@@ -199,7 +209,6 @@ function ExpectationForm({ today, onSave, onClose }: {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const title = String(data.get("title") ?? "").trim();
-    const expectedDate = String(data.get("expectedDate") ?? "");
     const quantityText = String(data.get("quantity") ?? "").trim();
     const quantity = quantityText ? Number(quantityText) : null;
     if (!title || !isValidDateOnly(expectedDate)) {
@@ -210,34 +219,36 @@ function ExpectationForm({ today, onSave, onClose }: {
       setError("Ingresá una cantidad entera mayor que cero o dejá el campo vacío.");
       return;
     }
-    onSave({ title, expectedDate, quantity, source: String(data.get("source") ?? ""), notes: String(data.get("notes") ?? "") });
+    onSave({ title, expectedDate, quantity, source: String(data.get("source") ?? ""), notes: String(data.get("notes") ?? ""),
+      reminder: reminderForDates(reminder, { date: expectedDate }) });
   }
 
   return (
     <dialog ref={dialogRef} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); onClose(); }}
       className={`${ui.dialog} m-auto w-[calc(100%-2rem)] max-w-xl border shadow-2xl backdrop:bg-[#050812]/75`}>
       <header className="flex items-center justify-between gap-3 border-b border-(--workspace-border) p-4 sm:px-5">
-        <h2 id={titleId} className={ui.panelTitle}>Nueva espera</h2>
+        <h2 id={titleId} className={ui.panelTitle}>{expectation ? "Editar espera" : "Nueva espera"}</h2>
         <button type="button" onClick={onClose} aria-label="Cerrar" className={`${ui.button} ${ui.iconButton} shrink-0`}>×</button>
       </header>
       <form onSubmit={submit} onChange={() => { if (error) setError(""); }} className="grid gap-4 p-4 sm:p-5">
         <label className={ui.label}>Qué esperás
-          <input ref={firstFieldRef} name="title" placeholder="Ej. Entrega del informe" className={fieldClass} required />
+          <input ref={firstFieldRef} name="title" defaultValue={expectation?.title} placeholder="Ej. Entrega del informe" className={fieldClass} required />
         </label>
         <div className="grid grid-cols-2 gap-3">
           <label className={ui.label}>Fecha esperada
-            <input type="date" name="expectedDate" defaultValue={today} className={fieldClass} required />
+            <input type="date" value={expectedDate} onChange={(event) => setExpectedDate(event.target.value)} className={fieldClass} required />
           </label>
           <label className={ui.label}>Cantidad
-            <input inputMode="numeric" name="quantity" placeholder="Opcional" className={fieldClass} />
+            <input inputMode="numeric" name="quantity" defaultValue={expectation?.quantity ?? ""} placeholder="Opcional" className={fieldClass} />
           </label>
         </div>
         <label className={ui.label}>Origen
-          <input name="source" placeholder="Ej. Equipo de investigación" className={fieldClass} />
+          <input name="source" defaultValue={expectation?.source} placeholder="Ej. Equipo de investigación" className={fieldClass} />
         </label>
         <label className={ui.label}>Notas
-          <textarea name="notes" rows={2} className={`${fieldClass} resize-y py-2`} />
+          <textarea name="notes" defaultValue={expectation?.notes} rows={2} className={`${fieldClass} resize-y py-2`} />
         </label>
+        {!expectation || expectation.status === "pending" ? <ItemReminderField kind="expectation" value={reminder} dates={{ date: expectedDate }} onChange={setReminder} /> : null}
         {error ? <p role="alert" className="text-sm text-[#ffb5a9]">{error}</p> : null}
         <div className="flex flex-wrap justify-end gap-2 border-t border-(--workspace-border) pt-4">
           <button type="button" onClick={onClose} className={ui.button}>Cancelar</button>

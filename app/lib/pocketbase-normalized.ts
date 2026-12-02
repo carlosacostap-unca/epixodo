@@ -1,4 +1,8 @@
 import type { Expectation, Task, TaskAiSuggestion, WorkspaceData } from "./tasks";
+import {
+  eventReminderDates, isDueItemReminder, itemReminderProperty, parseItemReminder,
+  reminderGraceMs, reminderSchedule, taskReminderDates, type DueItemReminder, type ReminderDates,
+} from "./item-reminders";
 
 type RequestOptions = { method?: string; body?: unknown; auth?: boolean };
 export type PocketBaseRequester = <T>(path: string, options?: RequestOptions) => Promise<T>;
@@ -143,6 +147,7 @@ function decodeExpectation(record: RecordData): Expectation | null {
     if (typeof value.expectedDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.expectedDate) ||
         !["pending", "occurred", "not_occurred"].includes(String(value.status))) return null;
     return { id: record.client_id, title: text(record, "title"),
+      ...itemReminderProperty(record.reminder),
       notes: typeof value.notes === "string" ? value.notes : "", expectedDate: value.expectedDate,
       quantity: typeof value.quantity === "number" && Number.isSafeInteger(value.quantity) && value.quantity > 0 ? value.quantity : null,
       source: typeof value.source === "string" ? value.source : "", status: value.status as Expectation["status"],
@@ -155,21 +160,70 @@ async function listOwnedRecords(
   request: PocketBaseRequester,
   collection: string,
   ownerId: string,
+  where = "",
+  fields = "",
 ) {
   if (!ownerId) throw new Error("An authenticated owner id is required.");
   const items: RecordData[] = [];
   let page = 1;
   let totalPages = 1;
   do {
-    const filter = encodeURIComponent(`owner = "${quoteFilter(ownerId)}"`);
+    const filter = `owner = "${quoteFilter(ownerId)}"${where ? ` && ${where}` : ""}`;
+    const query = new URLSearchParams({ page: String(page), perPage: "200", filter });
+    if (fields) query.set("fields", fields);
     const result = await request<RecordList>(
-      `/api/collections/${encodeURIComponent(collection)}/records?page=${page}&perPage=200&filter=${filter}`,
+      `/api/collections/${encodeURIComponent(collection)}/records?${query}`,
     );
     items.push(...result.items);
     totalPages = result.totalPages || 1;
     page += 1;
   } while (page <= totalPages);
   return items;
+}
+
+const reminderSources = [collections.tasks, collections.events, collections.financeDuePayments] as const;
+type ReminderSource = (typeof reminderSources)[number];
+export type StoredDueReminder = DueItemReminder & { source: ReminderSource; recordId: string };
+
+const reminderFieldsBySource = {
+  tasks: "id,client_id,title,notes,remind_at",
+  subject_events: "id,client_id,description,remind_at,kind,event_date,start_time,reminder",
+  finance_due_payments: "id,client_id,description,remind_at",
+};
+
+export async function getNormalizedDueReminders(request: PocketBaseRequester, ownerId: string, now: Date): Promise<StoredDueReminder[]> {
+  const asPocketBaseDate = (epoch: number) => new Date(epoch).toISOString().replace("T", " ");
+  const time = now.getTime();
+  const filter = `remind_at > "${asPocketBaseDate(time - reminderGraceMs)}" && remind_at <= "${asPocketBaseDate(time)}"`;
+  const result = await Promise.all(reminderSources.map(async (source) => {
+    const records = await listOwnedRecords(request, source, ownerId, filter, reminderFieldsBySource[source]);
+    return records.flatMap((record) => {
+      const kind: DueItemReminder["kind"] = source === collections.tasks ? (decodeExpectation(record) ? "expectation" : "task")
+        : source === collections.events ? "event" : "payment";
+      const scheduledAt = Date.parse(text(record, "remind_at").replace(" ", "T"));
+      const eventSchedule = kind === "event" ? reminderSchedule(parseItemReminder(record.reminder), eventReminderDates({
+        kind: text(record, "kind"), date: text(record, "event_date"), startTime: optionalText(record, "start_time"),
+      })) : null;
+      if (kind === "event" && !eventSchedule) return [];
+      const endsAt = eventSchedule?.endsAt ?? null;
+      if (!isDueItemReminder({ scheduledAt, endsAt }, time)) return [];
+      const title = text(record, source === collections.tasks ? "title" : "description");
+      return [{ source, recordId: record.id, kind, itemId: record.client_id, title, scheduledAt, endsAt }];
+    });
+  }));
+  return result.flat();
+}
+
+export async function isNormalizedReminderCurrent(request: PocketBaseRequester, ownerId: string, reminder: StoredDueReminder) {
+  const path = `/api/collections/${reminder.source}/records/${encodeURIComponent(reminder.recordId)}?fields=owner,remind_at`;
+  try {
+    const record = await request<{ owner: string; remind_at: string }>(path);
+    return record.owner === ownerId && typeof record.remind_at === "string" &&
+      Date.parse(record.remind_at.replace(" ", "T")) === reminder.scheduledAt;
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("PocketBase 404:")) return false;
+    throw error;
+  }
 }
 
 async function loadAll(request: PocketBaseRequester, ownerId: string) {
@@ -282,6 +336,7 @@ export async function getNormalizedWorkspace(
       date: text(record, "event_date"),
       startTime: text(record, "start_time") || null,
       endTime: text(record, "end_time") || null,
+      ...itemReminderProperty(record.reminder),
       createdAt: clientCreatedAt(record),
       updatedAt: clientUpdatedAt(record),
     })),
@@ -298,6 +353,7 @@ export async function getNormalizedWorkspace(
       parentTaskId: clientIdByRecordId.get(relation(record, "parent")) ?? null,
       hacerEl: optionalText(record, "do_on"),
       venceEl: optionalText(record, "due_on"),
+      ...itemReminderProperty(record.reminder),
       priority: text(record, "priority") as WorkspaceData["tasks"][number]["priority"],
       completedAt: optionalText(record, "completed_at")
         ? toIso(text(record, "completed_at"))
@@ -334,6 +390,7 @@ export async function getNormalizedWorkspace(
       amountMinor: integer(record, "amount_minor"),
       currency: text(record, "currency"),
       dueDate: text(record, "due_date"),
+      ...itemReminderProperty(record.reminder),
       category: text(record, "category"),
       status: text(record, "payment_status") as WorkspaceData["financeDuePayments"][number]["status"],
       paidAt: optionalText(record, "paid_at") ? toIso(text(record, "paid_at")) : null,
@@ -498,6 +555,12 @@ function stamps(value: { createdAt?: string; updatedAt: string }) {
   };
 }
 
+function reminderFields(value: unknown, dates: ReminderDates, isPending = true) {
+  const reminder = parseItemReminder(value);
+  const schedule = isPending ? reminderSchedule(reminder, dates) : null;
+  return { reminder, remind_at: schedule ? new Date(schedule.scheduledAt).toISOString() : "" };
+}
+
 function nutrientRow(value: {
   energyKcalMilli: number;
   proteinGramsMilli: number;
@@ -583,8 +646,9 @@ export async function saveNormalizedWorkspace(
     client_id: expectation.id, title: expectation.title, notes: encodeExpectationNotes(expectation),
     status: expectation.status === "pending" ? "waiting" : "completed", phase: "", deliverable: "", parent: "",
     do_on: "", due_on: "", priority: "normal", completed_at: expectation.resolvedAt ?? "", ...stamps(expectation),
+    ...reminderFields(expectation.reminder, { date: expectation.expectedDate }, expectation.status === "pending"),
   }));
-  result = await upsertRows(request, collections.tasks, ownerId, [...workspace.tasks.map((task) => ({
+  const taskRows = workspace.tasks.map((task) => ({
     client_id: task.id,
     title: task.title,
     notes: encodeTaskNotes(task),
@@ -597,26 +661,18 @@ export async function saveNormalizedWorkspace(
     due_on: task.venceEl ?? "",
     priority: task.priority,
     completed_at: task.completedAt ?? "",
+    ...reminderFields(task.reminder, taskReminderDates(task), task.status !== "completed"),
     ...stamps(task),
-  })), ...expectationRows]);
+  }));
+  result = await upsertRows(request, collections.tasks, ownerId, [...taskRows, ...expectationRows]);
   remember(collections.tasks, result.stale);
   let tasks = recordMap(result.records);
-  result = await upsertRows(request, collections.tasks, ownerId, [...workspace.tasks.map((task) => ({
-    client_id: task.id,
-    title: task.title,
-    notes: encodeTaskNotes(task),
-    status: task.status,
-    phase: task.phaseId ? requireRelation(phases, task.phaseId) : "",
-    deliverable: task.deliverableId
-      ? requireRelation(deliverables, task.deliverableId)
-      : "",
+  result = await upsertRows(request, collections.tasks, ownerId, [...taskRows.map((row, index) => {
+    const task = workspace.tasks[index];
+    return { ...row,
     parent: task.parentTaskId ? requireRelation(tasks, task.parentTaskId) : "",
-    do_on: task.hacerEl ?? "",
-    due_on: task.venceEl ?? "",
-    priority: task.priority,
-    completed_at: task.completedAt ?? "",
-    ...stamps(task),
-  })), ...expectationRows]);
+    };
+  }), ...expectationRows]);
   tasks = recordMap(result.records);
 
   result = await upsertRows(request, collections.taskSubjects, ownerId, workspace.tasks.flatMap((task) =>
@@ -638,6 +694,7 @@ export async function saveNormalizedWorkspace(
     event_date: event.date,
     start_time: event.startTime ?? "",
     end_time: event.endTime ?? "",
+    ...reminderFields(event.reminder, eventReminderDates(event)),
     ...stamps(event),
   })));
   remember(collections.events, result.stale);
@@ -675,6 +732,7 @@ export async function saveNormalizedWorkspace(
     category: payment.category,
     payment_status: payment.status,
     paid_at: payment.paidAt ?? "",
+    ...reminderFields(payment.reminder, { date: payment.dueDate }, payment.status === "pending"),
     ...stamps(payment),
   })));
   remember(collections.financeDuePayments, result.stale);

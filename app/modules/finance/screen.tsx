@@ -8,7 +8,7 @@ import { useWorkspace, WorkspaceLoading } from "../../components/workspace-provi
 import ui from "../../components/workspace-screen.module.css";
 import styles from "./finance.module.css";
 
-export default function FinanceScreen({ returnEntryId }: { returnEntryId?: string }) {
+export default function FinanceScreen({ returnEntryId, initialPaymentId }: { returnEntryId?: string; initialPaymentId?: string }) {
   const workspace = useWorkspace();
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -31,7 +31,7 @@ export default function FinanceScreen({ returnEntryId }: { returnEntryId?: strin
             {workspace.finance.accounts.length ? <a href="#finance-entries-title" className={ui.tab}>Movimientos <span aria-hidden="true">↓</span></a> : null}
           </nav>
         </header>
-        <FinanceView finance={workspace.finance} searchQuery={searchQuery} />
+        <FinanceView key={initialPaymentId} finance={workspace.finance} searchQuery={searchQuery} initialPaymentId={initialPaymentId} />
       </div>
     </main>
   );

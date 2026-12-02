@@ -1,10 +1,12 @@
-import { createECDH, ECDH, timingSafeEqual } from "node:crypto";
+import { createECDH, createHash, ECDH, timingSafeEqual } from "node:crypto";
 import { sendNotification, WebPushError } from "web-push";
-import { countTasksForReminder } from "./pocketbase-server";
+import { countTasksForReminder, getDueItemReminders, isItemReminderCurrent } from "./pocketbase-server";
+import { itemReminderHref, reminderGraceMs } from "./item-reminders";
 import {
-  claimDelivery, deleteExpiredDevice, findDelivery, isDeliveryClaimed, listPushDevices, loadPushSettings,
-  markDeliverySent, releaseDelivery, type BrowserPushSubscription, type PushDevice,
+  dailyDeliveryClaims, deleteExpiredDevice, isDeliveryClaimed, itemDeliveryClaims, listPushDevices, loadPushSettings,
+  type BrowserPushSubscription, type PushDevice,
 } from "./push-reminder-store";
+export { parseReminderZone } from "./item-reminders";
 
 export const reminderHour = 9;
 const endpointPattern = /^https:\/\/fcm\.googleapis\.com\/fcm\/send\/[A-Za-z0-9_.:-]{1,1024}$/;
@@ -27,15 +29,6 @@ export function parseBrowserSubscription(value: unknown): BrowserPushSubscriptio
     return null;
   }
   return { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } };
-}
-
-export function parseReminderZone(value: unknown) {
-  if (typeof value !== "string" || !/^[A-Za-z][A-Za-z0-9_+/-]{0,79}$/.test(value)) return null;
-  try {
-    return new Intl.DateTimeFormat("es-AR", { timeZone: value }).resolvedOptions().timeZone;
-  } catch {
-    return null;
-  }
 }
 
 function validateVapidDetails(subject?: string, publicKey?: string, privateKey?: string) {
@@ -92,16 +85,20 @@ function localReminderTime(date: Date, timeZone: string) {
 }
 
 type PushConfig = { vapidDetails: NonNullable<ReturnType<typeof validateVapidDetails>> };
+type Outcome = "sent" | "skipped" | "expired";
+
+const itemTitles = { task: "Recordatorio de tarea", event: "Recordatorio del calendario", payment: "Pago pendiente", expectation: "Seguimiento pendiente" };
 
 export async function dispatchTaskReminders(config: PushConfig, now = new Date()) {
   const summary = { sent: 0, skipped: 0, expired: 0, failed: 0 };
   const counts = new Map<string, Promise<number>>();
+  const dueByOwner = new Map<string, ReturnType<typeof getDueItemReminders>>();
   let cursor = "";
 
-  async function sendReminder(device: PushDevice): Promise<"sent" | "skipped" | "expired"> {
+  async function sendDailyReminder(device: PushDevice, subscription: BrowserPushSubscription): Promise<Outcome> {
     const { day, hour, minute } = localReminderTime(now, device.time_zone);
     if (hour < reminderHour) return "skipped";
-    const previous = await findDelivery(device.id, day);
+    const previous = await dailyDeliveryClaims.find(device.id, day);
     if (isDeliveryClaimed(previous, now)) return "skipped";
 
     const countKey = `${device.owner}/${day}`;
@@ -110,35 +107,87 @@ export async function dispatchTaskReminders(config: PushConfig, now = new Date()
     const count = await pending;
     if (!count) return "skipped";
 
+    return sendClaimed(device.id, subscription, dailyDeliveryClaims, day, previous, { count, date: day },
+      `epixodo-${day}`, Math.min(6 * 3600, (1440 - hour * 60 - minute) * 60));
+  }
+
+  async function sendClaimed(
+    deviceId: string,
+    subscription: BrowserPushSubscription,
+    claims: typeof dailyDeliveryClaims,
+    key: string,
+    previous: Awaited<ReturnType<typeof dailyDeliveryClaims.find>>,
+    payload: object,
+    topic: string,
+    ttl: number,
+    stillDue?: () => Promise<boolean>,
+  ): Promise<Outcome> {
+    const claim = await claims.claim(deviceId, key, previous);
+    if (!claim) return "skipped";
+
+    try {
+      if (stillDue && !await stillDue()) {
+        await claims.release(claim.id);
+        return "skipped";
+      }
+      await sendNotification(subscription, JSON.stringify(payload), {
+        vapidDetails: config.vapidDetails,
+        timeout: 10_000,
+        TTL: ttl,
+        topic,
+      });
+    } catch (error) {
+      if (error instanceof WebPushError && (error.statusCode === 404 || error.statusCode === 410)) {
+        await deleteExpiredDevice(deviceId);
+        return "expired";
+      }
+      await claims.release(claim.id);
+      throw error;
+    }
+
+    await claims.markSent(claim.id);
+    return "sent";
+  }
+
+  async function track(send: () => Promise<Outcome>) {
+    try {
+      const outcome = await send();
+      summary[outcome] += 1;
+      return outcome;
+    } catch {
+      summary.failed += 1;
+      return "failed";
+    }
+  }
+
+  async function sendDeviceReminders(device: PushDevice) {
     const subscription = parseBrowserSubscription({
       endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth_secret },
     });
     if (!subscription) {
-      await deleteExpiredDevice(device.id);
-      return "expired";
+      await track(async () => { await deleteExpiredDevice(device.id); return "expired"; });
+      return;
     }
 
-    const claim = await claimDelivery(device.id, day, previous);
-    if (!claim) return "skipped";
+    if (await track(() => sendDailyReminder(device, subscription)) === "expired") return;
+    const pending = dueByOwner.get(device.owner) ?? getDueItemReminders(device.owner, now);
+    dueByOwner.set(device.owner, pending);
 
-    try {
-      await sendNotification(subscription, JSON.stringify({ count, date: day }), {
-        vapidDetails: config.vapidDetails,
-        timeout: 10_000,
-        TTL: Math.min(6 * 3600, (1440 - hour * 60 - minute) * 60),
-        topic: `epixodo-${day}`,
+    for (const item of await pending) {
+      const ttl = Math.floor((Math.min(item.scheduledAt + reminderGraceMs, item.endsAt ?? Infinity) - now.getTime()) / 1000);
+      if (ttl < 1) continue;
+      const key = createHash("sha256").update(JSON.stringify([device.owner, item.kind, item.itemId, item.scheduledAt])).digest("hex");
+      const outcome = await track(async () => {
+        const previous = await itemDeliveryClaims.find(device.id, key);
+        if (isDeliveryClaimed(previous, now)) return "skipped";
+        const payload = {
+          title: itemTitles[item.kind], body: item.title.slice(0, 180), href: itemReminderHref(item.kind, item.itemId), tag: key,
+        };
+        return sendClaimed(device.id, subscription, itemDeliveryClaims, key, previous, payload, key.slice(0, 32), ttl,
+          () => isItemReminderCurrent(device.owner, item, now));
       });
-    } catch (error) {
-      if (error instanceof WebPushError && (error.statusCode === 404 || error.statusCode === 410)) {
-        await deleteExpiredDevice(device.id);
-        return "expired";
-      }
-      await releaseDelivery(claim.id);
-      throw error;
+      if (outcome === "expired") return;
     }
-
-    await markDeliverySent(claim.id);
-    return "sent";
   }
 
   while (true) {
@@ -147,10 +196,9 @@ export async function dispatchTaskReminders(config: PushConfig, now = new Date()
     cursor = devices[devices.length - 1].id;
 
     for (let offset = 0; offset < devices.length; offset += 8) {
-      const results = await Promise.allSettled(devices.slice(offset, offset + 8).map(sendReminder));
+      const results = await Promise.allSettled(devices.slice(offset, offset + 8).map(sendDeviceReminders));
       for (const result of results) {
-        if (result.status === "fulfilled") summary[result.value] += 1;
-        else summary.failed += 1;
+        if (result.status === "rejected") summary.failed += 1;
       }
     }
     if (devices.length < 100) return summary;

@@ -100,7 +100,8 @@ export default function PlanningScreen({ view, explorer, taskFilter = "activas",
   const visibleTasks = isSubjects && taskFilter !== "todas"
     ? allTasks.filter((task) => taskFilter === "completadas" ? task.status === "completed" : task.status !== "completed")
     : allTasks;
-  const selectedTask = allTasks.find(({ id }) => id === taskId);
+  const selectedTask = allTasks.find(({ id }) => id === taskId) ??
+    (!isSubjects && taskId ? tasks.find(({ id }) => id === taskId) : undefined);
   const assignedTask = visibleTasks.find(({ id }) => id === highlightedId);
   const filtered = taskTreeItems(visibleTasks.filter((task) => taskMatchesQuery(task, tasks, subjects, phases, search)));
   const heading = subject?.name ?? labels[view];

@@ -3,6 +3,7 @@ import TaskManager from "../../components/task-manager";
 import { getPageUser } from "../../lib/auth";
 import { destinations, resolveWorkspaceView } from "../../lib/module-navigation";
 import { isValidDateOnly } from "../../lib/tasks";
+import { reminderSignInHref } from "../../lib/item-reminders";
 import AgendaScreen from "../../modules/agenda/screen";
 import CompanionScreen from "../../modules/companion/screen";
 import ExpectationsScreen from "../../modules/expectations/screen";
@@ -12,12 +13,13 @@ export default async function AreaPage({ params, searchParams }: PageProps<"/[ar
   const { area } = await params;
   const destination = destinations.find(({ id }) => id === area);
   if (!destination) notFound();
-  if (!(await getPageUser())) redirect("/");
+  const { vista, asunto, fecha, espera } = await searchParams;
+  const expectationId = typeof espera === "string" ? espera : undefined;
+  if (!(await getPageUser())) redirect(area === "esperas" ? reminderSignInHref("expectation", expectationId) : "/");
 
-  const { vista, asunto, fecha } = await searchParams;
   const view = resolveWorkspaceView(destination.views, vista);
   if (view === "finances" || view === "capture" || view === "inbox") notFound();
-  if (view === "expectations") return <ExpectationsScreen />;
+  if (view === "expectations") return <ExpectationsScreen key={expectationId} initialExpectationId={expectationId} />;
   if (view === "nutrition") return <NutritionScreen />;
   if (view === "companion") return <CompanionScreen />;
   if (view === "ideal-day" || view === "locations") {

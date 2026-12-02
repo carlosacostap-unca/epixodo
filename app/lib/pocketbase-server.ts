@@ -1,10 +1,14 @@
 import { emptyWorkspace, isActiveTask, type WorkspaceData } from "./tasks";
 import {
   getNormalizedWorkspace,
+  getNormalizedDueReminders,
   hasVerifiedMigration,
+  isNormalizedReminderCurrent,
   saveNormalizedWorkspace,
+  type StoredDueReminder,
 } from "./pocketbase-normalized";
 import { normalizeWorkspaceData } from "./workspace-codec";
+import { eventReminderDates, isDueItemReminder, reminderSchedule, taskReminderDates, type DueItemReminder, type ReminderDates } from "./item-reminders";
 
 type PocketBaseAuth = {
   token: string;
@@ -230,6 +234,31 @@ export async function countTasksForReminder(ownerId: string, date: string) {
 
   const { tasks } = await getPocketBaseWorkspace(ownerId);
   return tasks.filter((task) => isActiveTask(task) && (task.hacerEl === date || task.venceEl === date)).length;
+}
+
+export async function getDueItemReminders(ownerId: string, now: Date): Promise<(DueItemReminder | StoredDueReminder)[]> {
+  if (normalizedReadsEnabled()) return getNormalizedDueReminders(pocketBaseRequest, ownerId, now);
+
+  const { tasks, subjectEvents, financeDuePayments, expectations } = await getPocketBaseWorkspace(ownerId);
+  const due: DueItemReminder[] = [];
+  function add(kind: DueItemReminder["kind"], item: { id: string; reminder?: Parameters<typeof reminderSchedule>[0] }, title: string, dates: ReminderDates) {
+    const schedule = reminderSchedule(item.reminder, dates);
+    if (schedule && isDueItemReminder(schedule, now.getTime())) due.push({ ...schedule, kind, title, itemId: item.id });
+  }
+  for (const task of tasks) if (isActiveTask(task)) add("task", task, task.title, taskReminderDates(task));
+  for (const event of subjectEvents) add("event", event, event.description, eventReminderDates(event));
+  for (const payment of financeDuePayments) if (payment.status === "pending") add("payment", payment, payment.description, { date: payment.dueDate });
+  for (const expectation of expectations) if (expectation.status === "pending") add("expectation", expectation, expectation.title, { date: expectation.expectedDate });
+  return due;
+}
+
+export async function isItemReminderCurrent(ownerId: string, reminder: DueItemReminder | StoredDueReminder, now: Date) {
+  if ("source" in reminder) {
+    return isNormalizedReminderCurrent(pocketBaseRequest, ownerId, reminder);
+  }
+  const due = await getDueItemReminders(ownerId, now);
+  return due.some(({ itemId, kind, scheduledAt }) =>
+    itemId === reminder.itemId && kind === reminder.kind && scheduledAt === reminder.scheduledAt);
 }
 
 export async function savePocketBaseWorkspace(

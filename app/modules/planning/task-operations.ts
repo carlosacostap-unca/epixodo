@@ -12,7 +12,7 @@ import {
 
 export type TaskPatch = Partial<Pick<Task,
   "title" | "notes" | "subjectIds" | "phaseId" | "deliverableId" | "parentTaskId" |
-  "hacerEl" | "venceEl" | "priority" | "status" | "aiSuggestion"
+  "hacerEl" | "venceEl" | "reminder" | "priority" | "status" | "aiSuggestion"
 >>;
 
 type PlanningData = Pick<WorkspaceData, "tasks" | "subjects" | "phases" | "deliverables">;

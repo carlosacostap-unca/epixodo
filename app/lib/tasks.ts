@@ -1,6 +1,7 @@
 import type { FinanceAccount, FinanceDuePayment, FinanceEntry } from "./finance";
 import type { LocationEntry } from "./locations";
 import type { IdealDayGoal } from "./ideal-day";
+import type { ItemReminder } from "./item-reminders";
 import type {
   NutritionFood,
   NutritionHydrationEntry,
@@ -164,6 +165,7 @@ export type SubjectEvent = {
   date: DateOnly;
   startTime: string | null;
   endTime: string | null;
+  reminder?: ItemReminder | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -172,6 +174,7 @@ export type SubjectEventDraft = Pick<SubjectEvent, "kind" | "description" | "dat
   phaseId?: string | null;
   startTime?: string | null;
   endTime?: string | null;
+  reminder?: ItemReminder | null;
 };
 
 export type Task = {
@@ -185,6 +188,7 @@ export type Task = {
   parentTaskId: string | null;
   hacerEl: DateOnly | null;
   venceEl: DateOnly | null;
+  reminder?: ItemReminder | null;
   priority: TaskPriority;
   aiSuggestion: TaskAiSuggestion | null;
   inboxReviewed?: true;
@@ -203,6 +207,7 @@ export type TaskDraft = {
   parentTaskId?: string | null;
   hacerEl?: DateOnly | null;
   venceEl?: DateOnly | null;
+  reminder?: ItemReminder | null;
   priority?: TaskPriority;
   aiSuggestion?: TaskAiSuggestion | null;
 };
@@ -235,6 +240,7 @@ export type Expectation = {
   title: string;
   notes: string;
   expectedDate: DateOnly;
+  reminder?: ItemReminder | null;
   quantity: number | null;
   source: string;
   status: ExpectationStatus;
@@ -244,7 +250,7 @@ export type Expectation = {
 };
 
 export type ExpectationDraft = Pick<Expectation, "title" | "expectedDate"> &
-  Partial<Pick<Expectation, "notes" | "quantity" | "source">>;
+  Partial<Pick<Expectation, "notes" | "quantity" | "source" | "reminder">>;
 
 export type TaskTreeItem = {
   task: Task;
@@ -399,6 +405,7 @@ export function createExpectation(draft: ExpectationDraft, now = new Date()): Ex
   const timestamp = now.toISOString();
   return { id: createId("expectation"), title: draft.title.trim(), notes: draft.notes?.trim() ?? "",
     expectedDate: draft.expectedDate, quantity: draft.quantity ?? null, source: draft.source?.trim() ?? "",
+    ...(draft.reminder ? { reminder: draft.reminder } : {}),
     status: "pending", resolvedAt: null, createdAt: timestamp, updatedAt: timestamp };
 }
 
@@ -475,6 +482,7 @@ export function normalizeTaskDraft(draft: TaskDraft, now = new Date()): Task {
     parentTaskId: draft.parentTaskId || null,
     hacerEl: draft.hacerEl || null,
     venceEl: draft.venceEl || null,
+    ...(draft.reminder ? { reminder: draft.reminder } : {}),
     priority: draft.priority ?? "normal",
     aiSuggestion: draft.aiSuggestion ?? null,
     createdAt: timestamp,
@@ -607,6 +615,7 @@ export function createSubjectEvent(
     date: draft.date,
     startTime: draft.kind === "event" ? draft.startTime ?? null : null,
     endTime: draft.kind === "event" ? draft.endTime ?? null : null,
+    ...(draft.reminder ? { reminder: draft.reminder } : {}),
     createdAt: timestamp,
     updatedAt: timestamp,
   };

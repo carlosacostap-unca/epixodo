@@ -187,4 +187,34 @@ delete db.get("subject_events")[0].start_time;
 delete db.get("subject_events")[0].end_time;
 assert.equal((await getNormalizedWorkspace(request, owner)).subjectEvents[0].startTime, null, "legacy records load without time fields");
 
+const datesReminder = { anchor: "date", time: "09:00", daysOffset: -1, timeZone: "UTC" };
+const eventReminder = { anchor: "start", minutesBefore: 15, timeZone: "UTC" };
+nextWorkspace.tasks[0].reminder = { ...datesReminder, anchor: "due" };
+nextWorkspace.subjectEvents.push({ ...workspace.subjectEvents[1], reminder: eventReminder });
+nextWorkspace.financeDuePayments[0].reminder = datesReminder;
+nextWorkspace.expectations[0].reminder = { ...datesReminder, daysOffset: 1 };
+await saveNormalizedWorkspace(request, owner, nextWorkspace);
+
+const reminders = await getNormalizedWorkspace(request, owner);
+assert.deepEqual(reminders.tasks.find(({ id }) => id === "task-1").reminder, nextWorkspace.tasks[0].reminder);
+assert.deepEqual(reminders.subjectEvents.find(({ id }) => id === "event-2").reminder, eventReminder);
+assert.deepEqual(reminders.financeDuePayments[0].reminder, datesReminder);
+assert.deepEqual(reminders.expectations[0].reminder, nextWorkspace.expectations[0].reminder);
+const sendAt = (collection, id) => db.get(collection).find((record) => record.client_id === id)?.remind_at;
+assert.equal(sendAt("tasks", "task-1"), "2026-07-30T09:00:00.000Z");
+assert.equal(sendAt("subject_events", "event-2"), "2026-07-31T09:15:00.000Z");
+assert.equal(sendAt("finance_due_payments", "due-1"), "2026-07-29T09:00:00.000Z");
+assert.equal(sendAt("tasks", "expectation-1"), "2026-07-29T09:00:00.000Z");
+
+nextWorkspace.tasks[0].status = "completed";
+nextWorkspace.financeDuePayments[0].status = "paid";
+nextWorkspace.expectations[0].status = "occurred";
+const moved = nextWorkspace.subjectEvents.find(({ id }) => id === "event-2");
+moved.startTime = "10:00";
+await saveNormalizedWorkspace(request, owner, nextWorkspace);
+assert.equal(sendAt("tasks", "task-1"), "");
+assert.equal(sendAt("finance_due_payments", "due-1"), "");
+assert.equal(sendAt("tasks", "expectation-1"), "");
+assert.equal(sendAt("subject_events", "event-2"), "2026-07-31T09:45:00.000Z");
+
 console.log("Normalized persistence tests passed");

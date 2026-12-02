@@ -3,6 +3,7 @@ import { pocketBaseRequest } from "./pocketbase-server";
 
 export const pushDevicesCollection = "task_push_devices";
 export const pushDeliveriesCollection = "task_push_deliveries";
+export const itemPushDeliveriesCollection = "item_push_deliveries";
 export const pushSettingsCollection = "task_push_settings";
 export const pushSettingsId = "taskpushconfig1";
 export const pushDeviceCookie = "epixodo_push_device";
@@ -32,7 +33,6 @@ type Delivery = { id: string; sent: boolean; claimed_at: string };
 type PushSettings = { vapid_subject: string; vapid_public_key: string; vapid_private_key: string };
 
 const devicesPath = `/api/collections/${pushDevicesCollection}/records`;
-const deliveriesPath = `/api/collections/${pushDeliveriesCollection}/records`;
 const settingsPath = `/api/collections/${pushSettingsCollection}/records/${pushSettingsId}`;
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -125,35 +125,36 @@ export async function listPushDevices(afterId: string) {
   return items;
 }
 
-export function findDelivery(deviceId: string, date: string) {
-  return findRecord<Delivery>(deliveriesPath, `device = "${deviceId}" && reminder_date = "${date}"`);
-}
-
 export function isDeliveryClaimed(delivery: Delivery | null, now: Date) {
   if (!delivery) return false;
   const claimedAt = Date.parse(delivery.claimed_at.replace(" ", "T"));
   return delivery.sent || claimedAt > now.getTime() - 5 * 60_000;
 }
 
-export async function claimDelivery(deviceId: string, date: string, stale: Delivery | null) {
-  if (stale) await releaseDelivery(stale.id);
+function deliveryClaims(collection: string, field: string) {
+  const path = `/api/collections/${collection}/records`;
+  const find = (deviceId: string, key: string) => findRecord<Delivery>(path, `device = "${deviceId}" && ${field} = "${key}"`);
+  const release = (id: string) => deleteRecord(path, id);
 
-  // The unique index elects one sender across concurrent cron requests.
-  try {
-    return await pocketBaseRequest<Delivery>(deliveriesPath, {
-      method: "POST", body: { device: deviceId, reminder_date: date },
-    });
-  } catch (error) {
-    if (!isPocketBaseError(error, 400)) throw error;
-    if (await findDelivery(deviceId, date)) return null;
-    throw error;
-  }
+  return {
+    find,
+    release,
+    async claim(deviceId: string, key: string, stale: Delivery | null) {
+      if (stale) await release(stale.id);
+      // The unique index elects one sender across concurrent cron requests.
+      try {
+        return await pocketBaseRequest<Delivery>(path, { method: "POST", body: { device: deviceId, [field]: key } });
+      } catch (error) {
+        if (!isPocketBaseError(error, 400)) throw error;
+        if (await find(deviceId, key)) return null;
+        throw error;
+      }
+    },
+    markSent(id: string) {
+      return pocketBaseRequest(`${path}/${encodeURIComponent(id)}`, { method: "PATCH", body: { sent: true } });
+    },
+  };
 }
 
-export function markDeliverySent(id: string) {
-  return pocketBaseRequest(`${deliveriesPath}/${encodeURIComponent(id)}`, { method: "PATCH", body: { sent: true } });
-}
-
-export function releaseDelivery(id: string) {
-  return deleteRecord(deliveriesPath, id);
-}
+export const dailyDeliveryClaims = deliveryClaims(pushDeliveriesCollection, "reminder_date");
+export const itemDeliveryClaims = deliveryClaims(itemPushDeliveriesCollection, "dispatch_key");

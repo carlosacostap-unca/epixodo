@@ -21,7 +21,7 @@ function LockIcon() {
   );
 }
 
-export default function LoginForm() {
+export default function LoginForm({ returnHref }: { returnHref?: string }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -54,7 +54,8 @@ export default function LoginForm() {
         return;
       }
 
-      router.refresh();
+      if (returnHref) window.location.replace(returnHref);
+      else router.refresh();
     } catch {
       setError("No se pudo conectar. Revisá tu conexión e intentá nuevamente.");
     } finally {

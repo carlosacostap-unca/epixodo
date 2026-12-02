@@ -1,5 +1,8 @@
 "use client";
 
+import ItemReminderField, { ItemReminderTime } from "../../components/item-reminder-field";
+import { reminderForDates, type ItemReminder } from "../../lib/item-reminders";
+
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import ui from "../../components/workspace-screen.module.css";
 import styles from "./finance.module.css";
@@ -269,6 +272,7 @@ function DuePaymentForm({
   const [description, setDescription] = useState(payment?.description ?? "");
   const [amount, setAmount] = useState(payment ? minorAmountToInput(payment.amountMinor) : "");
   const [dueDate, setDueDate] = useState(payment?.dueDate ?? today);
+  const [reminder, setReminder] = useState<ItemReminder | null>(payment?.reminder ?? null);
   const [category, setCategory] = useState(payment?.category ?? "");
   const [error, setError] = useState("");
 
@@ -300,6 +304,7 @@ function DuePaymentForm({
       amountMinor,
       currency: normalizedCurrency,
       dueDate,
+      reminder: reminderForDates(reminder, { date: dueDate }),
       category: category.trim(),
     });
     onClose();
@@ -341,6 +346,7 @@ function DuePaymentForm({
       <FinanceField label="Categoría" hint="Opcional">
         <input value={category} onChange={(event) => setCategory(event.target.value)} placeholder="Vivienda, servicios, impuestos…" className={financeControlClass} />
       </FinanceField>
+      {payment?.status !== "paid" ? <ItemReminderField kind="payment" value={reminder} dates={{ date: dueDate }} onChange={setReminder} /> : null}
       {error ? <p role="alert" className="rounded-lg border border-[#7a3d32] bg-[#2e1716] px-3 py-2 text-sm text-(--finance-expense)">{error}</p> : null}
       <div className="flex flex-wrap justify-end gap-2 border-t border-(--workspace-border) pt-4">
         <button type="button" onClick={onClose} className={ui.button}>Cancelar</button>
@@ -353,13 +359,16 @@ function DuePaymentForm({
 export default function FinanceView({
   finance,
   searchQuery,
+  initialPaymentId,
 }: {
   finance: FinanceWorkspace;
   searchQuery: string;
+  initialPaymentId?: string;
 }) {
   const [accountModalId, setAccountModalId] = useState<string | "new" | null>(null);
   const [entryModal, setEntryModal] = useState<{ id: string | null; kind: FinanceEntryKind; payment?: FinanceDuePayment } | null>(null);
-  const [duePaymentModalId, setDuePaymentModalId] = useState<string | "new" | null>(null);
+  const [duePaymentModalId, setDuePaymentModalId] = useState<string | "new" | null>(() =>
+    finance.duePayments.some((payment) => payment.id === initialPaymentId) ? initialPaymentId ?? null : null);
   const selectedAccount = accountModalId && accountModalId !== "new"
     ? finance.accounts.find((account) => account.id === accountModalId) ?? null
     : null;
@@ -487,6 +496,7 @@ export default function FinanceView({
                         {payment.category ? <span className="wrap-anywhere text-xs text-(--workspace-muted)">{payment.category}</span> : null}
                       </div>
                       <p className="mt-2 wrap-anywhere text-sm font-semibold">{payment.description}</p>
+                      {payment.status === "pending" && payment.reminder ? <p className="mt-1 text-xs text-(--workspace-muted)">Recordatorio <ItemReminderTime value={payment.reminder} dates={{ date: payment.dueDate }} /></p> : null}
                       <p className="mt-1 wrap-anywhere text-xs text-(--workspace-muted)">{account?.name ?? "Sin cuenta definida"} · <time dateTime={payment.dueDate}>{payment.dueDate.split("-").reverse().join("/")}</time></p>
                     </div>
                     <p className="wrap-anywhere font-mono text-base font-semibold tabular-nums sm:text-right">{formatMoney(payment.amountMinor, payment.currency)}</p>

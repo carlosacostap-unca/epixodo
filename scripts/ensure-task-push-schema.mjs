@@ -1,6 +1,6 @@
 import { generateVAPIDKeys } from "web-push";
 import { pocketBaseRequest } from "../app/lib/pocketbase-server.ts";
-import { pushDeliveriesCollection, pushDevicesCollection, pushSettingsCollection, pushSettingsId } from "../app/lib/push-reminder-store.ts";
+import { itemPushDeliveriesCollection, pushDeliveriesCollection, pushDevicesCollection, pushSettingsCollection, pushSettingsId } from "../app/lib/push-reminder-store.ts";
 
 const usersName = process.env.POCKETBASE_USERS_COLLECTION || "users";
 const users = await pocketBaseRequest(`/api/collections/${encodeURIComponent(usersName)}`);
@@ -27,6 +27,17 @@ await ensureCollection(pushDeliveriesCollection, [
   "CREATE UNIQUE INDEX `idx_task_push_deliveries_date` ON `task_push_deliveries` (`device`, `reminder_date`)",
 ]);
 
+await ensureCollection(itemPushDeliveriesCollection, [
+  relation("device", devices.id),
+  text("dispatch_key", 64),
+  { name: "claimed_at", type: "autodate", onCreate: true, onUpdate: false },
+  { name: "sent", type: "bool" },
+], [
+  "CREATE UNIQUE INDEX `idx_item_push_deliveries_key` ON `item_push_deliveries` (`device`, `dispatch_key`)",
+]);
+
+for (const name of ["tasks", "subject_events", "finance_due_payments"]) await ensureItemFields(name);
+
 await ensureCollection(pushSettingsCollection, [
   text("vapid_subject", 200), text("vapid_public_key", 87), text("vapid_private_key", 43),
   { name: "last_success_at", type: "date", required: false },
@@ -36,6 +47,32 @@ console.log("Colecciones de recordatorios listas en PocketBase.");
 
 const subject = process.argv[2];
 if (subject) await configureScheduler(subject);
+
+function normalizeIndex(index) {
+  return index.toLowerCase().replace(/[\s`";]+/g, "");
+}
+
+async function ensureItemFields(name) {
+  const path = `/api/collections/${name}`;
+  const collection = await pocketBaseRequest(path);
+  const desired = [
+    { name: "reminder", type: "json", required: false },
+    { name: "remind_at", type: "date", required: false },
+  ];
+  const missing = desired.filter((definition) => {
+    const field = collection.fields.find(({ name }) => name === definition.name);
+    if (!field) return true;
+    if (field.type !== definition.type || field.required) throw new Error(`Campo incompatible en ${name}.${field.name}.`);
+    return false;
+  });
+  const index = `CREATE INDEX \`idx_${name}_owner_remind_at\` ON \`${name}\` (\`owner\`, \`remind_at\`)`;
+  const hasIndex = collection.indexes.some((existing) => normalizeIndex(existing) === normalizeIndex(index));
+  if (!missing.length && hasIndex) return;
+  await pocketBaseRequest(path, {
+    method: "PATCH",
+    body: { fields: [...collection.fields, ...missing], indexes: hasIndex ? collection.indexes : [...collection.indexes, index] },
+  });
+}
 
 async function configureScheduler(contact) {
   const url = new URL(contact);
@@ -73,7 +110,6 @@ async function ensureCollection(name, fields, indexes) {
   const hasFields = fields.every((field) => existing.fields.some((saved) => (
     saved.name === field.name && Object.entries(field).every(([key, value]) => saved[key] === value)
   )));
-  const normalizeIndex = (index) => index.toLowerCase().replace(/[\s`";]+/g, "");
   const hasIndexes = indexes.every((index) => existing.indexes.some((saved) => normalizeIndex(saved) === normalizeIndex(index)));
   const hasRules = Object.keys(rules).every((rule) => existing[rule] === null);
   if (!hasFields || !hasIndexes || !hasRules) throw new Error(`La colección ${name} tiene una definición incompatible.`);

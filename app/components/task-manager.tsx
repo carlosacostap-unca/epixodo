@@ -1,5 +1,8 @@
 "use client";
 
+import ItemReminderField, { ItemReminderTime } from "./item-reminder-field";
+import { eventReminderDates, reminderForDates, type ItemReminder } from "../lib/item-reminders";
+
 import { type DragEvent, type ReactNode, FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { workspaceHref, type LegacyWorkspaceView, type WorkspaceView } from "../lib/module-navigation";
@@ -478,6 +481,10 @@ function SubjectEventFormModal({
 }) {
   const [formError, setFormError] = useState<string | null>(null);
   const [kind, setKind] = useState<SubjectEventKind>(event?.kind ?? defaultKind);
+  const [date, setDate] = useState(event?.date ?? defaultDate ?? "");
+  const [startTime, setStartTime] = useState(event?.startTime ?? "");
+  const [reminder, setReminder] = useState<ItemReminder | null>(event?.reminder ?? null);
+  const reminderDates = eventReminderDates({ kind, date, startTime });
   const [selectedSubjectId, setSelectedSubjectId] = useState(event?.subjectId ?? subjects?.[0]?.id ?? "");
   const availablePhases = subjects ? phases.filter((phase) => phase.subjectId === selectedSubjectId) : phases;
 
@@ -493,6 +500,7 @@ function SubjectEventFormModal({
       phaseId: String(data.get("phaseId") ?? "") || null,
       startTime: kind === "event" ? String(data.get("startTime") ?? "") : null,
       endTime: kind === "event" ? String(data.get("endTime") ?? "") : null,
+      reminder: reminderForDates(reminder, reminderDates),
     };
 
     if (!isValidSubjectEventDraft(draft)) {
@@ -574,7 +582,8 @@ function SubjectEventFormModal({
           <input
             type="date"
             name="date"
-            defaultValue={event?.date ?? defaultDate ?? ""}
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
             required
             className={planningControlClass}
           />
@@ -583,13 +592,15 @@ function SubjectEventFormModal({
         {kind === "event" ? (
           <div className="grid grid-cols-2 gap-3">
             <FieldLabel label="Hora de inicio">
-              <input type="time" name="startTime" defaultValue={event?.startTime ?? ""} required step={60} className={planningControlClass} />
+              <input type="time" name="startTime" value={startTime} onChange={(event) => setStartTime(event.target.value)} required step={60} className={planningControlClass} />
             </FieldLabel>
             <FieldLabel label="Hora de finalización">
               <input type="time" name="endTime" defaultValue={event?.endTime ?? ""} required step={60} className={planningControlClass} />
             </FieldLabel>
           </div>
         ) : null}
+
+        <ItemReminderField kind="event" value={reminder} dates={reminderDates} onChange={setReminder} />
 
         <FieldLabel label="Fase (opcional)">
           <select
@@ -822,6 +833,7 @@ function CalendarEventCard({
       </div>
       {event.kind === "event" ? <p className="mt-2 font-mono text-xs text-(--accent)">{event.startTime} – {event.endTime}</p> : null}
       <p className="mt-1 wrap-anywhere text-sm font-semibold">{event.description}</p>
+      {event.reminder ? <p className="mt-1 text-xs text-(--workspace-muted)">Recordatorio <ItemReminderTime value={event.reminder} dates={eventReminderDates(event)} /></p> : null}
       {phase ? <p className="mt-1 wrap-anywhere text-xs text-(--workspace-muted)">Fase · {phase.name}</p> : null}
       <Link href={workspaceHref("subjects", event.subjectId)} className={`${ui.backLink} inline-flex wrap-anywhere`}>
         {subjectPath || "Abrir asunto"} <span aria-hidden="true">→</span>
@@ -843,6 +855,7 @@ function CalendarView({
   onAddEvent,
   onPatchEvent,
   onDeleteEvent,
+  initialEventId,
 }: {
   events: SubjectEvent[];
   subjects: Subject[];
@@ -852,12 +865,14 @@ function CalendarView({
   onAddEvent: (subjectId: string, draft: SubjectEventDraft) => void;
   onPatchEvent: (eventId: string, patch: Partial<SubjectEventDraft>) => void;
   onDeleteEvent: (eventId: string) => void;
+  initialEventId?: string;
 }) {
-  const [monthKey, setMonthKey] = useState(today.slice(0, 7));
-  const [selectedDate, setSelectedDate] = useState(today);
+  const linkedEvent = events.find((event) => event.id === initialEventId) ?? null;
+  const [monthKey, setMonthKey] = useState((linkedEvent?.date ?? today).slice(0, 7));
+  const [selectedDate, setSelectedDate] = useState(linkedEvent?.date ?? today);
   const [filter, setFilter] = useState<"all" | SubjectEventKind>("all");
-  const [isFormOpen, setIsFormOpen] = useState(false);
-  const [editingEvent, setEditingEvent] = useState<SubjectEvent | null>(null);
+  const [isFormOpen, setIsFormOpen] = useState(Boolean(linkedEvent));
+  const [editingEvent, setEditingEvent] = useState<SubjectEvent | null>(linkedEvent);
   const query = searchQuery.trim().toLocaleLowerCase("es");
   const matchingEvents = useMemo(
     () =>
@@ -1723,11 +1738,12 @@ function SubjectHorizonBoard({
   );
 }
 
-export default function TaskManager({ activeView, tabs, initialSubjectId, planningReturnHref }: {
+export default function TaskManager({ activeView, tabs, initialSubjectId, planningReturnHref, initialEventId }: {
   activeView: ViewKey;
   tabs: readonly WorkspaceView[];
   initialSubjectId: string | null;
   planningReturnHref?: string;
+  initialEventId?: string;
 }) {
   const workspace = useWorkspace();
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(initialSubjectId);
@@ -2163,6 +2179,7 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
               onAddEvent={workspace.addSubjectEvent}
               onPatchEvent={workspace.updateSubjectEvent}
               onDeleteEvent={workspace.deleteSubjectEvent}
+              initialEventId={initialEventId}
             />
           ) : (
             <div className="space-y-3">

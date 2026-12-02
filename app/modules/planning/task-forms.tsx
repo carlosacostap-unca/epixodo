@@ -6,6 +6,8 @@ import { controlClass, FieldLabel, formatDate, getPhaseLabel, getPriorityLabel, 
 import ui from "../../components/workspace-screen.module.css";
 import styles from "./planning.module.css";
 import type { TaskPatch } from "./task-operations";
+import ItemReminderField, { ItemReminderTime } from "../../components/item-reminder-field";
+import { reminderForDates, taskReminderDates, type ItemReminder } from "../../lib/item-reminders";
 
 const buttonClass = `${ui.button} h-10 rounded-md border border-[#344562] px-4 text-sm font-bold text-[#b9c5dd] transition hover:bg-[#182238] focus:outline-none focus:ring-2 focus:ring-[#8ab4f8]/30`;
 const primaryButtonClass = `${ui.button} ${ui.primary} h-10 rounded-md border border-[#8ab4f8] bg-[#8ab4f8] px-4 text-sm font-black text-[#07111f] transition hover:bg-[#a6c8ff] focus:outline-none focus:ring-2 focus:ring-[#8ab4f8]/40`;
@@ -49,6 +51,7 @@ export function TaskEditModal({
   }
 
   const edited = { ...task, ...draft };
+  const reminderDates = taskReminderDates(edited);
   const patchDraft = (updates: TaskPatch) => {
     setError("");
     setDraft((current) => ({ ...current, ...updates }));
@@ -90,6 +93,12 @@ export function TaskEditModal({
           {task.venceEl ? formatDate(task.venceEl) : "Sin fecha"}
         </p>
       </div>
+      {task.reminder && !isCompleted && reminderForDates(task.reminder, reminderDates) ? (
+        <div className={readOnlyFieldClass}>
+          <p className="text-[11px] font-bold uppercase text-[#8090ad]">Recordatorio</p>
+          <ItemReminderTime value={task.reminder} dates={reminderDates} />
+        </div>
+      ) : null}
     </>
   );
   const readOnlyNotes = (
@@ -242,6 +251,10 @@ export function TaskEditModal({
                   />
                 </FieldLabel>
 
+                <div className="col-span-2">
+                  <ItemReminderField kind="task" value={edited.reminder} dates={reminderDates} onChange={(reminder) => patchDraft({ reminder })} />
+                </div>
+
                 <FieldLabel label="Prioridad">
                   <select
                     value={edited.priority}
@@ -374,13 +387,15 @@ export function TaskEditModal({
               <button type="button" onClick={() => { setDraft(null); setError(""); }} className={`${ui.button} min-h-10 px-3 text-sm font-semibold text-[#c9d6e8] hover:bg-[#182238]`}>Cancelar</button>
               <button
                 type="button"
-                disabled={!edited.title.trim()}
+                disabled={!edited.title.trim() || Boolean(edited.reminder && edited.reminder.anchor !== "start" && !edited.reminder.time)}
                 onClick={() => {
                   if (draft?.subjectIds?.some((id) => !subjects.some((subject) => subject.id === id))) {
                     setError("Uno de los asuntos elegidos ya no está disponible.");
                     return;
                   }
-                  if (draft && Object.keys(draft).length) onPatch(task.id, draft);
+                  if (draft && Object.keys(draft).length) onPatch(task.id, {
+                    ...draft, reminder: reminderForDates(edited.reminder, reminderDates),
+                  });
                   setDraft(null);
                 }}
                 className={primaryButtonClass}
@@ -615,6 +630,10 @@ export function TaskCreateModal({
     defaultDeliverableId,
   );
   const [isSubjectPickerOpen, setIsSubjectPickerOpen] = useState(false);
+  const [hacerEl, setHacerEl] = useState("");
+  const [venceEl, setVenceEl] = useState("");
+  const [reminder, setReminder] = useState<ItemReminder | null>(null);
+  const reminderDates = taskReminderDates({ hacerEl, venceEl });
 
   if (!isOpen) {
     return null;
@@ -624,6 +643,9 @@ export function TaskCreateModal({
     setSelectedSubjectIds(defaultSubjectIds);
     setSelectedPhaseId(null);
     setSelectedDeliverableId(defaultDeliverableId);
+    setHacerEl("");
+    setVenceEl("");
+    setReminder(null);
     onClose();
   }
 
@@ -634,8 +656,6 @@ export function TaskCreateModal({
     const title = String(data.get("title") ?? "");
     const notes = String(data.get("notes") ?? "");
     const parentTaskId = String(data.get("parentTaskId") ?? "");
-    const hacerEl = String(data.get("hacerEl") ?? "");
-    const venceEl = String(data.get("venceEl") ?? "");
     const priority = String(data.get("priority") ?? "normal") as TaskPriority;
 
     if (!title.trim()) {
@@ -651,6 +671,7 @@ export function TaskCreateModal({
       parentTaskId: parentTaskId || null,
       hacerEl: hacerEl || null,
       venceEl: venceEl || null,
+      reminder: reminderForDates(reminder, reminderDates),
       priority,
     });
     form.reset();
@@ -664,7 +685,7 @@ export function TaskCreateModal({
       aria-modal="true"
       aria-labelledby="new-task-title"
     >
-      <div className={`${ui.dialog} w-full max-w-3xl rounded-lg border border-[#31415e] bg-[#111a2b] shadow-[0_24px_90px_rgba(0,0,0,0.46)]`}>
+      <div className={`${ui.dialog} max-h-[calc(100dvh-3rem)] w-full max-w-3xl overflow-y-auto overscroll-contain rounded-lg border border-[#31415e] bg-[#111a2b] shadow-[0_24px_90px_rgba(0,0,0,0.46)]`}>
         <div className="flex items-center justify-between gap-4 border-b border-[#263852] px-4 py-4 sm:px-5">
           <div>
             <p className="text-xs font-black uppercase text-[#8ab4f8]">Nueva tarea</p>
@@ -719,6 +740,8 @@ export function TaskCreateModal({
               <input
                 type="date"
                 name="hacerEl"
+                value={hacerEl}
+                onChange={(event) => setHacerEl(event.target.value)}
                 aria-label="Hacer el"
                 className={controlClass}
               />
@@ -728,10 +751,16 @@ export function TaskCreateModal({
               <input
                 type="date"
                 name="venceEl"
+                value={venceEl}
+                onChange={(event) => setVenceEl(event.target.value)}
                 aria-label="Vence el"
                 className={controlClass}
               />
             </FieldLabel>
+
+            <div className="md:col-span-2">
+              <ItemReminderField kind="task" value={reminder} dates={reminderDates} onChange={setReminder} />
+            </div>
 
             <FieldLabel label="Prioridad">
               <select

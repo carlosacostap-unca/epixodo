@@ -74,7 +74,11 @@ En Chrome para Android, abrí Epixodo por HTTPS y elegí **⋮ → Instalar y cr
 
 Se envía un aviso diario a partir de las 09:00 de la zona horaria registrada al activar los recordatorios. El aviso incluye las tareas sin completar cuya fecha «Hacer el» o «Vence el» coincide con el día. Si las dos fechas coinciden, la tarea cuenta una sola vez. Al tocar el aviso se abre **Hoy**.
 
+También podés activar **Recordarme** al crear o editar tareas, fechas del calendario, vencimientos de Finanzas y seguimientos en Esperas. Cada elemento tiene un aviso opcional que usa la zona horaria del dispositivo al configurarlo. Si movés la fecha o el inicio, el aviso se reprograma. Al tocar la notificación se abre el elemento correspondiente.
+
 En el despliegue con Nixpacks, Epixodo ejecuta el envío al arrancar y cada cinco minutos. Antes del primer despliegue, ejecutá `npm run schema:task-push -- mailto:admin@example.com` con Node.js 22.9 o posterior y las credenciales de administración de PocketBase del entorno. El comando crea las colecciones privadas y guarda un par de claves Web Push en `task_push_settings`. Volver a ejecutarlo conserva las claves para que sigan funcionando las suscripciones existentes. El campo `last_success_at` registra la última ejecución exitosa.
+
+Para actualizar un despliegue existente, ejecutá `npm run schema:task-push` antes de publicar esta versión. El comando agrega los campos de programación a `tasks`, `subject_events` y `finance_due_payments`, y crea la colección privada `item_push_deliveries`.
 
 Para un despliegue con un planificador externo:
 

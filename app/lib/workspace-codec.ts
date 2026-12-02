@@ -14,6 +14,7 @@ import {
   type WorkspaceData,
 } from "./tasks";
 import { normalizePhaseOrder } from "./tasks";
+import { itemReminderProperty } from "./item-reminders";
 import {
   isCurrencyCode,
   isFinanceAccountType,
@@ -188,6 +189,7 @@ function toTask(value: unknown): Task | null {
         : null,
     priority: legacy.priority as Task["priority"],
     aiSuggestion: normalizeTaskAiSuggestion(legacy.aiSuggestion),
+    ...itemReminderProperty(value.reminder),
     ...(legacy.inboxReviewed === true ? { inboxReviewed: true } as const : {}),
     createdAt: legacy.createdAt,
     updatedAt: legacy.updatedAt,
@@ -213,6 +215,7 @@ function toExpectation(value: unknown): Expectation | null {
   return { id: value.id, title: repairMojibake(value.title.trim()),
     notes: typeof value.notes === "string" ? repairMojibake(value.notes.trim()) : "",
     expectedDate: value.expectedDate, quantity: value.quantity as number | null,
+    ...itemReminderProperty(value.reminder),
     source: typeof value.source === "string" ? repairMojibake(value.source.trim()) : "",
     status: value.status as Expectation["status"],
     resolvedAt: typeof value.resolvedAt === "string" ? value.resolvedAt : null,
@@ -247,6 +250,7 @@ function toSubjectEvent(value: unknown): SubjectEvent | null {
     date: value.date,
     startTime: value.kind === "event" ? value.startTime as string : null,
     endTime: value.kind === "event" ? value.endTime as string : null,
+    ...itemReminderProperty(value.reminder),
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
   };
@@ -645,6 +649,7 @@ function toFinanceDuePayment(
     amountMinor: value.amountMinor as number,
     currency,
     dueDate: value.dueDate,
+    ...itemReminderProperty(value.reminder),
     category: typeof value.category === "string" ? repairMojibake(value.category.trim()) : "",
     status: value.status,
     paidAt: value.paidAt,

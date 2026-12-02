@@ -27,6 +27,7 @@ export default async function RemindersPage() {
             </div>
           </div>
           <div className="border-t border-(--workspace-border) pt-4">
+            <p className="mb-3 text-sm text-(--workspace-muted)">Al activar los avisos, también vas a recibir los recordatorios que programes en tareas, eventos, pagos y esperas.</p>
             <PushReminderSettings owner={user.id} />
           </div>
         </section>

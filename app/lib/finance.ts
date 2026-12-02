@@ -1,4 +1,5 @@
 import { createId, isValidDateOnly } from "./tasks";
+import type { ItemReminder } from "./item-reminders";
 
 export type FinanceAccountType =
   | "cash"
@@ -41,6 +42,7 @@ export type FinanceDuePayment = {
   amountMinor: number;
   currency: string;
   dueDate: string;
+  reminder?: ItemReminder | null;
   category: string;
   status: FinanceDuePaymentStatus;
   paidAt: string | null;
@@ -65,6 +67,7 @@ export type FinanceDuePaymentDraft = Pick<
   "accountId" | "description" | "amountMinor" | "currency" | "dueDate"
 > & {
   category?: string;
+  reminder?: ItemReminder | null;
 };
 
 export type FinanceCurrencySummary = {
