@@ -2,6 +2,7 @@ import type { WorkspaceView } from "../lib/module-navigation";
 
 export default function ViewIcon({ view, className = "size-4" }: { view: WorkspaceView; className?: string }) {
   const paths: Record<WorkspaceView, React.ReactNode> = {
+    "daily-review": <><path d="M20 14a8.5 8.5 0 0 1-10-11A9 9 0 1 0 20 14Z" /></>,
     "ideal-day": <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></>,
     capture: <><path d="M12 3v11" /><path d="M8 7a4 4 0 0 1 8 0v4a4 4 0 0 1-8 0V7Z" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" /></>,
     companion: <><path d="M5 5.5h14v10H9l-4 3v-13Z" /><path d="M9 9h6M9 12h4" /></>,

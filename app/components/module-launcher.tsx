@@ -30,7 +30,7 @@ export default function ModuleLauncher() {
           <nav aria-label="Módulos de Epixodo" className={`${ui.panel} overflow-hidden`}>
             <ul className="grid h-full gap-px bg-(--workspace-border) sm:grid-cols-2">
               {modules.map(({ id, label, description, views }) => (
-                <li key={id} className="last:sm:col-span-2">
+                <li key={id} className="sm:last:odd:col-span-2">
                   <Link
                     href={`/${id}`}
                     prefetch={false}

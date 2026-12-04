@@ -8,12 +8,13 @@ export const modules = [
   { id: "finanzas", label: "Finanzas", description: "Consultá tus saldos, movimientos y pagos pendientes.", views: ["finances"] },
   { id: "nutricion", label: "Nutrición", description: "Planificá comidas, registrá consumos y prepará compras.", views: ["nutrition"] },
   { id: "compania", label: "Compañía", description: "Conversá con la IA y retomá tus charlas.", views: ["companion"] },
+  { id: "cierre-del-dia", label: "Cierre del día", description: "Revisá tu día con tres preguntas estoicas y volvé a tus respuestas.", views: ["daily-review"] },
 ] as const;
 
 export const todayDestination = { id: "hoy", label: "Hoy", views: ["today"] } as const;
 export const destinations = [todayDestination, ...modules];
 export type WorkspaceView = (typeof destinations)[number]["views"][number];
-export type LegacyWorkspaceView = Exclude<WorkspaceView, "finances" | "capture" | "inbox">;
+export type LegacyWorkspaceView = Exclude<WorkspaceView, "finances" | "capture" | "inbox" | "daily-review">;
 
 const viewSlugs: Partial<Record<WorkspaceView, string>> = {
   inbox: "bandeja",

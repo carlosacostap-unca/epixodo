@@ -6,6 +6,7 @@ import { isValidDateOnly } from "../../lib/tasks";
 import { reminderSignInHref } from "../../lib/item-reminders";
 import AgendaScreen from "../../modules/agenda/screen";
 import CompanionScreen from "../../modules/companion/screen";
+import DailyReviewScreen from "../../modules/daily-review/screen";
 import ExpectationsScreen from "../../modules/expectations/screen";
 import NutritionScreen from "../../modules/nutrition/screen";
 
@@ -22,6 +23,7 @@ export default async function AreaPage({ params, searchParams }: PageProps<"/[ar
   if (view === "expectations") return <ExpectationsScreen key={expectationId} initialExpectationId={expectationId} />;
   if (view === "nutrition") return <NutritionScreen />;
   if (view === "companion") return <CompanionScreen />;
+  if (view === "daily-review") return <DailyReviewScreen />;
   if (view === "ideal-day" || view === "locations") {
     const date = typeof fecha === "string" && isValidDateOnly(fecha) ? fecha : undefined;
     return <AgendaScreen key={`${view}:${date ?? ""}`} view={view} initialDate={date} />;

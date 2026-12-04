@@ -36,6 +36,7 @@ npm run schema:deliverables
 npm run schema:subject-events
 npm run schema:finance-due-payments
 npm run schema:ideal-day
+npm run schema:daily-review
 npm run schema:normalized:validate
 ```
 
