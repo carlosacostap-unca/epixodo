@@ -120,7 +120,8 @@ export async function savePushDevice(owner: string, sub: BrowserPushSubscription
 
 export async function listPushDevices(afterId: string) {
   const query = new URLSearchParams({ perPage: "100", skipTotal: "true", sort: "id" });
-  if (afterId) query.set("filter", `id > "${afterId}"`);
+  const allowed = "owner.block_workspace = false";
+  query.set("filter", afterId ? `id > "${afterId}" && ${allowed}` : allowed);
   const { items } = await pocketBaseRequest<{ items: PushDevice[] }>(`${devicesPath}?${query}`);
   return items;
 }

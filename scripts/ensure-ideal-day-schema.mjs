@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { createRule, ownerRule } from "./normalized-schema-manifest.mjs";
+import { normalizedAccessRules } from "./normalized-schema-manifest.mjs";
 
 const env = loadEnv([path.join(process.cwd(), ".env.local"), path.join(process.cwd(), ".env")]);
 const baseUrl = (env.POCKETBASE_URL || env.NEXT_PUBLIC_POCKETBASE_URL || "").replace(/\/+$/, "");
@@ -11,8 +11,7 @@ const users = await request(`/api/collections/${encodeURIComponent(env.POCKETBAS
 const definition = {
   name: "ideal_day_goals",
   type: "base",
-  listRule: ownerRule, viewRule: ownerRule, createRule,
-  updateRule: ownerRule, deleteRule: ownerRule,
+  ...normalizedAccessRules("ideal_day_goals", users),
   fields: [
     { name: "owner", type: "relation", required: true, collectionId: users.id, cascadeDelete: false, minSelect: 1, maxSelect: 1 },
     { name: "client_id", type: "text", required: true, min: 1, max: 160 },

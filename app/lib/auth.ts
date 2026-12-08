@@ -1,3 +1,4 @@
+import { policyFromRecord } from "./access";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import {
@@ -17,6 +18,7 @@ export type { AuthenticatedUser } from "./auth-core";
 type PocketBaseAuthResponse = {
   token?: unknown;
   record?: {
+    access_admin?: unknown;
     id?: unknown;
     email?: unknown;
     name?: unknown;
@@ -84,6 +86,8 @@ async function requestPocketBaseAuth(
   return {
     token: payload.token,
     user: {
+      admin: payload.record.access_admin === true,
+      policy: policyFromRecord(payload.record),
       id: payload.record.id,
       email: payload.record.email,
       name: typeof payload.record.name === "string" ? payload.record.name : "",

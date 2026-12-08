@@ -28,13 +28,17 @@ export function useWorkspaceDraft<T>(key: string, initial: () => T) {
   return [value, update] as const;
 }
 
-export default function WorkspaceProvider({ children, owner }: { children: ReactNode; owner: string }) {
-  const workspace = useTaskWorkspace(owner);
+export default function WorkspaceProvider({ children, owner, enabled }: { children: ReactNode; owner: string; enabled: boolean }) {
   const [memory] = useState(() => new Map<string, unknown>());
+  return <WorkspaceMemory.Provider value={memory}>
+    {enabled ? <SyncedWorkspace owner={owner}>{children}</SyncedWorkspace> : children}
+  </WorkspaceMemory.Provider>;
+}
 
+function SyncedWorkspace({ owner, children }: { owner: string; children: ReactNode }) {
+  const workspace = useTaskWorkspace(owner);
   return (
     <WorkspaceContext.Provider value={workspace}>
-      <WorkspaceMemory.Provider value={memory}>
         {workspace.syncError ? (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-[#7a3d32] bg-[#2e1716] px-5 py-2 text-sm text-[#ffafa5]">
             <p role="alert">{workspace.syncPending ? "Cambios pendientes de sincronizar. " : ""}{workspace.syncError}</p>
@@ -42,7 +46,6 @@ export default function WorkspaceProvider({ children, owner }: { children: React
           </div>
         ) : null}
         {children}
-      </WorkspaceMemory.Provider>
     </WorkspaceContext.Provider>
   );
 }

@@ -1,3 +1,4 @@
+import { forbidden } from "../../../lib/access";
 import { getAuthenticatedUser } from "../../../lib/auth";
 import { MAX_COMPANION_MESSAGE_LENGTH, normalizeCompanionMessage } from "../../../lib/companion";
 import { companionSafetyIdentifier, requestCompanionReply } from "../../../lib/ai-companion";
@@ -14,6 +15,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const user = await getAuthenticatedUser();
   if (!user) return Response.json({ error: "Necesitás iniciar sesión." }, { status: 401 });
+  if (!user.policy.areas.includes("companion")) return forbidden();
   const payload = (await request.json().catch(() => null)) as { conversationId?: unknown; content?: unknown } | null;
   const rawContent = typeof payload?.content === "string" ? payload.content : "";
   if (rawContent.trim().length > MAX_COMPANION_MESSAGE_LENGTH) {

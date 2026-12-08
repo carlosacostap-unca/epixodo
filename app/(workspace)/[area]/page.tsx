@@ -1,3 +1,4 @@
+import { destinationArea } from "../../lib/access";
 import { notFound, redirect } from "next/navigation";
 import TaskManager from "../../components/task-manager";
 import { getPageUser } from "../../lib/auth";
@@ -16,7 +17,9 @@ export default async function AreaPage({ params, searchParams }: PageProps<"/[ar
   if (!destination) notFound();
   const { vista, asunto, fecha, espera } = await searchParams;
   const expectationId = typeof espera === "string" ? espera : undefined;
-  if (!(await getPageUser())) redirect(area === "esperas" ? reminderSignInHref("expectation", expectationId) : "/");
+  const user = await getPageUser();
+  if (!user) redirect(area === "esperas" ? reminderSignInHref("expectation", expectationId) : "/");
+  if (!user.policy.areas.includes(destinationArea(area))) redirect("/");
 
   const view = resolveWorkspaceView(destination.views, vista);
   if (view === "finances" || view === "capture" || view === "inbox") notFound();

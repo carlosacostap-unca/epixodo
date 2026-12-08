@@ -1,19 +1,20 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { useWorkspace, useWorkspaceMemory, WorkspaceLoading } from "../../components/workspace-provider";
+import { useWorkspaceMemory } from "../../components/workspace-provider";
+import { useBrowserValue } from "../../hooks/use-browser-value";
 import ui from "../../components/workspace-screen.module.css";
 import { answerLimit, emptyAnswers, parseReviewAnswers, reviewQuestions, type ReviewAnswers } from "../../lib/daily-review";
-import { isValidDateOnly } from "../../lib/tasks";
+import { getTodayDateOnly, isValidDateOnly } from "../../lib/tasks";
 
 const dateFormat = new Intl.DateTimeFormat("es-AR", { dateStyle: "long", timeZone: "UTC" });
 const formatDate = (date: string) => dateFormat.format(new Date(date + "T12:00:00Z"));
 
 export default function DailyReviewScreen() {
-  const { today, isLoaded } = useWorkspace();
+  const today = useBrowserValue(getTodayDateOnly);
   const [selection, setSelection] = useState<string>();
   const date = selection ?? today;
-  if (!isLoaded) return <WorkspaceLoading />;
+  if (!date) return null;
   return <ReviewDay key={date} date={date} today={today} onSelect={setSelection} />;
 }
 

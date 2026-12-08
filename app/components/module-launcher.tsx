@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { destinationArea, type AccessArea } from "../lib/access";
 import { modules, workspaceHref } from "../lib/module-navigation";
 import ViewIcon from "./view-icon";
 import styles from "./daily-workspace.module.css";
 import ui from "./workspace-screen.module.css";
 
-export default function ModuleLauncher() {
+export default function ModuleLauncher({ areas, admin }: { areas: AccessArea[]; admin: boolean }) {
   return (
     <main className={`${ui.screen} ${styles.screen}`}>
       <div className={ui.frame}>
@@ -12,7 +13,7 @@ export default function ModuleLauncher() {
           <div className={ui.heading}><h1 className={ui.title}>Inicio</h1></div>
         </header>
         <div className="grid items-stretch gap-5 lg:grid-cols-[minmax(15rem,0.85fr)_minmax(0,2fr)]">
-          <Link
+          {areas.includes("workspace") && <Link
             href={workspaceHref("today")}
             prefetch={false}
             className={`${ui.panel} ${styles.dayLink} group flex flex-col items-start justify-center gap-4 p-5 sm:p-6 lg:gap-5`}
@@ -26,10 +27,10 @@ export default function ModuleLauncher() {
               </span>
               <span className="text-sm leading-snug text-(--workspace-muted)">Lo que requiere tu atención hoy.</span>
             </span>
-          </Link>
+          </Link>}
           <nav aria-label="Módulos de Epixodo" className={`${ui.panel} overflow-hidden`}>
             <ul className="grid h-full gap-px bg-(--workspace-border) sm:grid-cols-2">
-              {modules.map(({ id, label, description, views }) => (
+              {modules.filter(({id}) => areas.includes(destinationArea(id))).map(({ id, label, description, views }) => (
                 <li key={id} className="sm:last:odd:col-span-2">
                   <Link
                     href={`/${id}`}
@@ -45,6 +46,12 @@ export default function ModuleLauncher() {
                   </Link>
                 </li>
               ))}
+              <li className="sm:last:odd:col-span-2">
+                <Link href="/usuarios" prefetch={false} className="grid h-full gap-1 bg-(--workspace-surface) p-5 hover:bg-(--workspace-hover)">
+                  <span className={ui.panelTitle}>{admin ? "Usuarios y agentes" : "Mi agente MCP"}</span>
+                  <span className="text-sm text-(--workspace-muted)">{admin ? "Gestioná las cuentas y las herramientas de cada agente." : "Consultá tus permisos y conectá tu agente."}</span>
+                </Link>
+              </li>
             </ul>
           </nav>
         </div>

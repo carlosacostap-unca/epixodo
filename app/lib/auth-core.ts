@@ -1,3 +1,5 @@
+import type { AccessPolicy } from "./access";
+
 export const SESSION_COOKIE_NAME = "epixodo_session";
 const DEFAULT_SESSION_LIFETIME_MS = 60 * 60 * 1000;
 
@@ -5,6 +7,8 @@ export type AuthenticatedUser = {
   id: string;
   email: string;
   name: string;
+  admin: boolean;
+  policy: AccessPolicy;
 };
 
 export class AuthenticationError extends Error {

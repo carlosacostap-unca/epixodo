@@ -18,8 +18,37 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 ## Authentication and PocketBase
 
+### Usuarios y agentes MCP
+
+En un despliegue existente, aplicá el esquema con las credenciales de servidor de
+PocketBase antes de publicar la aplicación. El correo opcional debe pertenecer a
+una cuenta existente y le concede administración:
+
+```sh
+npm run schema:access -- persona@ejemplo.com
+```
+
+Las cuentas existentes conservan el acceso a sus módulos. Cada agente empieza
+sin herramientas ni clave. En **Inicio → Usuarios y agentes**, quien administra
+puede crear cuentas y asignar las áreas Espacio personal, Compañía y Cierre del
+día. Espacio personal reúne los módulos que se sincronizan juntos. Al quitar un
+área se quitan también las herramientas del agente que dependen de ella.
+
+Cada titular abre **Inicio → Mi agente MCP** (o **Usuarios y agentes** si
+administra), genera su clave y copia la URL que muestra la aplicación. En el
+cliente MCP configurá el transporte **Streamable HTTP**, la URL
+`https://<tu-dominio>/api/mcp` y el encabezado
+`Authorization: Bearer <tu-clave>`. La clave se muestra una vez. Reemplazarla o
+revocarla invalida la anterior. El servidor consulta los permisos actuales en
+cada petición y ejecuta las herramientas sobre los datos del titular.
+
+Podés verificar el acceso y la revocación con `npm run test:access`, que usa un
+cliente MCP del SDK oficial y datos de prueba locales.
+
 Epixodo requires an authenticated PocketBase user before showing or synchronizing
-the workspace. Create the user from the PocketBase administration UI and configure:
+the workspace. Create the first account from the PocketBase administration UI.
+After granting it administration with `schema:access`, you can create subsequent
+accounts in Epixodo. Configure the connection with:
 
 ```bash
 POCKETBASE_URL=https://your-pocketbase.example
@@ -37,6 +66,7 @@ npm run schema:subject-events
 npm run schema:finance-due-payments
 npm run schema:ideal-day
 npm run schema:daily-review
+npm run schema:access
 npm run schema:normalized:validate
 ```
 

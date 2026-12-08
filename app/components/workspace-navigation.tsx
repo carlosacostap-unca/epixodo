@@ -4,10 +4,11 @@ import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { destinations } from "../lib/module-navigation";
+import { destinationArea, type AccessArea } from "../lib/access";
 import LogoutButton from "./logout-button";
 import { useWorkspaceMemory } from "./workspace-provider";
 
-export default function WorkspaceNavigation() {
+export default function WorkspaceNavigation({ areas, admin }: { areas: AccessArea[]; admin: boolean }) {
   const pathname = usePathname();
   const search = useSearchParams().toString();
   const memory = useWorkspaceMemory();
@@ -39,7 +40,7 @@ export default function WorkspaceNavigation() {
             aria-label={active ? `Módulos · ${active.label}` : "Módulos"}
             className="inline-flex min-h-11 items-center gap-2 border border-[#3c565b] px-3 text-sm font-semibold hover:bg-[#22353b]"
           >
-            {active?.label ?? "Módulos"} <span aria-hidden="true" className="text-[#bcefd9]">▾</span>
+            {pathname === "/usuarios" ? (admin ? "Usuarios y agentes" : "Mi agente MCP") : active?.label ?? "Módulos"} <span aria-hidden="true" className="text-[#bcefd9]">▾</span>
           </button>
           <div className="hidden sm:block"><LogoutButton /></div>
         </div>
@@ -55,12 +56,12 @@ export default function WorkspaceNavigation() {
         </div>
         <nav aria-label="Destinos">
           <ul className="grid gap-0.5">
-            {[{ id: "", label: "Inicio" }, ...destinations].map(({ id, label }) => (
+            {[{ id: "", label: "Inicio" }, ...destinations.filter(({id}) => areas.includes(destinationArea(id))), { id: "usuarios", label: admin ? "Usuarios y agentes" : "Mi agente MCP" }].map(({ id, label }) => (
               <li key={id}>
                 <Link
                   href={links[id] ?? `/${id}`}
                   prefetch={false}
-                  aria-current={(active?.id ?? "") === id ? "page" : undefined}
+                  aria-current={pathname === (id ? `/${id}` : "/") ? "page" : undefined}
                   onClick={() => dialog.current?.close()}
                   className="flex min-h-11 items-center justify-between rounded px-3 text-sm font-semibold hover:bg-[#22383d] aria-[current=page]:bg-[#294641] aria-[current=page]:text-[#c4f6e0]"
                 >
@@ -70,7 +71,7 @@ export default function WorkspaceNavigation() {
             ))}
           </ul>
         </nav>
-        <Link
+        {areas.includes("workspace") && <Link
           href="/recordatorios"
           prefetch={false}
           aria-current={pathname === "/recordatorios" ? "page" : undefined}
@@ -78,7 +79,7 @@ export default function WorkspaceNavigation() {
           className="mt-2 flex min-h-11 items-center justify-between border-t border-[#365258] px-3 text-sm font-semibold hover:bg-[#22383d] aria-[current=page]:text-[#c4f6e0]"
         >
           Recordatorios <span aria-hidden="true">↗</span>
-        </Link>
+        </Link>}
         <div className="mt-3 border-t border-[#365258] pt-3 sm:hidden"><LogoutButton /></div>
       </dialog>
     </header>

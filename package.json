@@ -7,6 +7,8 @@
   },
   "scripts": {
     "dev": "next dev",
+    "schema:access": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types --experimental-loader ./scripts/ts-extension-loader.mjs scripts/ensure-access-schema.mjs",
+    "test:access": "node --experimental-strip-types --experimental-loader ./scripts/ts-extension-loader.mjs scripts/test-access-mcp.mjs && node --experimental-strip-types --experimental-test-module-mocks --experimental-loader ./scripts/ts-extension-loader.mjs scripts/test-access-routes.mjs",
     "build": "next build",
     "start": "next start",
     "openspec": "openspec",
@@ -36,10 +38,17 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "next": "16.2.10",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "web-push": "^4.0.0"
+    "web-push": "^4.0.0",
+    "zod": "^4.6.7"
+  },
+  "overrides": {
+    "@modelcontextprotocol/sdk": {
+      "cross-spawn": "^7.1.1"
+    }
   },
   "devDependencies": {
     "@fission-ai/openspec": "^1.5.0",

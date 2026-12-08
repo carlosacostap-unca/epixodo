@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { createRule, ownerRule } from "./normalized-schema-manifest.mjs";
+import { normalizedAccessRules } from "./normalized-schema-manifest.mjs";
 
 const env = loadEnv([
   path.join(process.cwd(), ".env.local"),
@@ -24,11 +24,7 @@ if (!deliverables) {
     body: {
       name: "subject_deliverables",
       type: "base",
-      listRule: ownerRule,
-      viewRule: ownerRule,
-      createRule,
-      updateRule: ownerRule,
-      deleteRule: ownerRule,
+      ...normalizedAccessRules("subject_deliverables", users),
       fields: [
         relationField("owner", users.id, true),
         textField("client_id", true, 160),

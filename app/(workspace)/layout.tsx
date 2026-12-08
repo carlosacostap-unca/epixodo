@@ -8,8 +8,8 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
   if (!user) return children;
 
   return (
-    <WorkspaceProvider key={user.id} owner={user.id}>
-      <Suspense><WorkspaceNavigation /></Suspense>
+    <WorkspaceProvider key={user.id} owner={user.id} enabled={user.policy.areas.includes("workspace")}>
+      <Suspense><WorkspaceNavigation areas={user.policy.areas} admin={user.admin} /></Suspense>
       {children}
     </WorkspaceProvider>
   );

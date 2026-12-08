@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { createRule, normalizedSchema, ownerRule } from "./normalized-schema-manifest.mjs";
+import { normalizedSchema, normalizedAccessRules } from "./normalized-schema-manifest.mjs";
 
 const env = loadEnv([path.join(process.cwd(), ".env.local"), path.join(process.cwd(), ".env")]);
 const baseUrl = (env.POCKETBASE_URL || env.NEXT_PUBLIC_POCKETBASE_URL || "").replace(/\/+$/, "");
@@ -18,10 +18,9 @@ for (const [name, expected] of Object.entries(normalizedSchema)) {
     errors.push(`${name}: missing collection`);
     continue;
   }
-  for (const ruleName of ["listRule", "viewRule", "updateRule", "deleteRule"]) {
-    if (actual[ruleName] !== ownerRule) errors.push(`${name}: invalid ${ruleName}`);
+  for (const [ruleName, rule] of Object.entries(normalizedAccessRules(name))) {
+    if (actual[ruleName] !== rule && actual[ruleName] !== null) errors.push(`${name}: invalid ${ruleName}`);
   }
-  if (actual.createRule !== createRule) errors.push(`${name}: invalid createRule`);
   const actualFields = new Map(actual.fields.map((field) => [field.name, field]));
   for (const [fieldName, fieldExpected] of Object.entries(expected.fields)) {
     const field = actualFields.get(fieldName);

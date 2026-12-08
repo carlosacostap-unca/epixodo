@@ -13,7 +13,9 @@ export default async function PlanningPage({ searchParams }: PageProps<"/planifi
   const view = resolveWorkspaceView(planningViews, vista);
   const taskId = typeof tarea === "string" ? tarea : undefined;
   const eventId = view === "calendar" && typeof evento === "string" ? evento : undefined;
-  if (!(await getPageUser())) redirect(eventId ? reminderSignInHref("event", eventId) : reminderSignInHref("task", taskId));
+  const user = await getPageUser();
+  if (!user) redirect(eventId ? reminderSignInHref("event", eventId) : reminderSignInHref("task", taskId));
+  if (!user.policy.areas.includes("workspace")) redirect("/");
   const subjectId = typeof asunto === "string" ? asunto : undefined;
   const returnEntryId = typeof desdeEntrada === "string" ? desdeEntrada : undefined;
   const subjectOptions = { explorer: resolveSubjectExplorer(explorador), taskFilter: resolveSubjectTaskFilter(filtro), returnEntryId };

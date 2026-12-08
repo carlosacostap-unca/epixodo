@@ -1,3 +1,4 @@
+import { forbidden } from "../../../lib/access";
 import { cookies } from "next/headers";
 import { getAuthenticatedUser } from "../../../lib/auth";
 import {
@@ -14,6 +15,7 @@ function reply(data: unknown, status = 200) {
 async function manageSubscription(request: Request) {
   const user = await getAuthenticatedUser();
   if (!user) return reply({ error: "Necesitás iniciar sesión." }, 401);
+  if (!user.policy.areas.includes("workspace")) return forbidden();
   if (request.headers.get("X-Workspace-Owner") !== user.id) {
     return reply({ error: "La sesión cambió. Volvé a abrir la pantalla de recordatorios." }, 409);
   }

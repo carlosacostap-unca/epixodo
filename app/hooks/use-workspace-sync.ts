@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from "react";
 import { emptyWorkspace, type WorkspaceData } from "../lib/tasks";
-import { loadRemoteWorkspace, loadWorkspaceCheckpoint, saveRemoteWorkspace, saveWorkspaceCheckpoint } from "../lib/task-storage";
+import { loadRemoteWorkspace, loadWorkspaceCheckpoint, saveRemoteWorkspace, saveWorkspaceCheckpoint, WorkspaceAccessError } from "../lib/task-storage";
 import { reconcileWorkspace } from "../lib/workspace-reconciliation";
 
 export function useWorkspaceSync(owner: string, workspace: WorkspaceData, setWorkspace: (update: SetStateAction<WorkspaceData>) => void) {
@@ -30,7 +30,7 @@ export function useWorkspaceSync(owner: string, workspace: WorkspaceData, setWor
         base = await loadRemoteWorkspace(owner, signal);
         next = cached?.pending ? reconcileWorkspace(cached.confirmed, cached.pending, base) : base;
       } catch (error) {
-        if (signal.aborted) return;
+        if (signal.aborted || error instanceof WorkspaceAccessError) return;
         base = cached?.confirmed ?? emptyWorkspace();
         next = cached?.pending ?? base;
         setSyncError(error instanceof Error ? error.message : "No se pudo cargar tu espacio.");

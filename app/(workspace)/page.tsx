@@ -7,9 +7,10 @@ import { reminderReturnHref } from "../lib/item-reminders";
 export default async function Home({ searchParams }: PageProps<"/">) {
   const { recordatorio, elemento } = await searchParams;
   const returnHref = reminderReturnHref(recordatorio, elemento);
-  if (await getPageUser()) {
+  const user = await getPageUser();
+  if (user) {
     if (returnHref) redirect(returnHref);
-    return <ModuleLauncher />;
+    return <ModuleLauncher areas={user.policy.areas} admin={user.admin} />;
   }
   return <LoginForm returnHref={returnHref} />;
 }

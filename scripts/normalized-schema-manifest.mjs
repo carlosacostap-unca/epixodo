@@ -1,6 +1,22 @@
 export const ownerRule = '@request.auth.id != "" && owner = @request.auth.id';
 export const createRule = '@request.auth.id != "" && @request.body.owner = @request.auth.id';
 
+export function normalizedAccessRules(name, users) {
+  if (users && !users.fields.some((field) => field.name === "block_workspace")) {
+    return { listRule: ownerRule, viewRule: ownerRule, createRule, updateRule: ownerRule, deleteRule: ownerRule };
+  }
+  const area = name.startsWith("companion_") ? "companion" : "workspace";
+  const allowed = `@request.auth.block_${area} = false`;
+  const read = `${ownerRule} && ${allowed}`;
+  const migration = name === "workspace_migrations";
+  return {
+    listRule: read, viewRule: read,
+    createRule: migration ? null : `${createRule} && ${allowed}`,
+    updateRule: migration ? null : `${read} && @request.body.owner:changed = false`,
+    deleteRule: migration ? null : read,
+  };
+}
+
 const common = {
   owner: { type: "relation", required: true, target: "users" },
   client_id: { type: "text", required: true },

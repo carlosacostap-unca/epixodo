@@ -1,3 +1,4 @@
+import { forbidden } from "../../lib/access";
 import { getAuthenticatedUser } from "../../lib/auth";
 import {
   MAX_CAPTURE_AUDIO_BYTES,
@@ -15,9 +16,11 @@ function errorResponse(error: unknown) {
 }
 
 export async function POST(request: Request) {
-  if (!(await getAuthenticatedUser())) {
+  const user = await getAuthenticatedUser();
+  if (!user) {
     return Response.json({ error: "Necesitás iniciar sesión." }, { status: 401 });
   }
+  if (!user.policy.areas.includes("workspace")) return forbidden();
 
   try {
     const contentType = request.headers.get("content-type") ?? "";

@@ -104,6 +104,10 @@ async function requestWorkspace(method: "GET" | "PUT", workspace?: WorkspaceData
   });
 
   if (!response.ok) {
+    if (owner && [401, 403, 409].includes(response.status)) {
+      window.location.replace("/");
+      throw new WorkspaceAccessError("Tu acceso al espacio cambió.");
+    }
     const payload = await response.json().catch(() => null);
     throw new Error(
       typeof payload?.error === "string"
@@ -118,6 +122,8 @@ async function requestWorkspace(method: "GET" | "PUT", workspace?: WorkspaceData
 export function loadRemoteWorkspace(owner?: string, signal?: AbortSignal) {
   return requestWorkspace("GET", undefined, owner, signal);
 }
+
+export class WorkspaceAccessError extends Error {}
 
 export function saveRemoteWorkspace(workspace: WorkspaceData, owner?: string, signal?: AbortSignal) {
   return requestWorkspace("PUT", workspace, owner, signal);

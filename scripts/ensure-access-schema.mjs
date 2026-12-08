@@ -1,0 +1,83 @@
+import { pocketBaseRequest as request } from "../app/lib/pocketbase-server.ts";
+import { areaIds, toolIds } from "../app/lib/access.ts";
+import { normalizedSchema, normalizedAccessRules, createRule, ownerRule } from "./normalized-schema-manifest.mjs";
+
+const usersName = process.env.POCKETBASE_USERS_COLLECTION || "users";
+const users = await request(`/api/collections/${encodeURIComponent(usersName)}`);
+const protectedFields = [
+  ...[...areaIds.map((id) => "block_" + id), "access_admin"].map((name) => ({ name, type: "bool" })),
+  { name: "agent_tools", type: "select", maxSelect: toolIds.length, values: toolIds },
+];
+function extend(rule, restriction) {
+  if (rule === null || rule.includes(restriction)) return rule;
+  return rule ? `(${rule}) && ${restriction}` : restriction;
+}
+const protectedUpdate = protectedFields.map(({ name }) => `@request.body.${name}:changed = false`).join(" && ");
+const protectedCreate = [
+  "@request.body.id:isset = false",
+  "@request.body.access_admin:isset = false",
+  "@request.body.agent_tools:isset = false",
+  ...areaIds.map((id) => `@request.body.block_${id} = true`),
+].join(" && ");
+const fields = [...users.fields];
+for (const wanted of protectedFields) {
+  const existing = fields.find((f) => f.name === wanted.name);
+  if (!existing) fields.push(wanted);
+  else if (Object.entries(wanted).some(([k,v]) => JSON.stringify(existing[k]) !== JSON.stringify(v))) {
+    throw new Error(`Campo incompatible: ${usersName}.${wanted.name}`);
+  }
+}
+const userRules = {
+  createRule: extend(users.createRule, protectedCreate),
+  updateRule: extend(users.updateRule, protectedUpdate),
+  manageRule: extend(users.manageRule, protectedUpdate),
+};
+if (fields.length !== users.fields.length || Object.entries(userRules).some(([k,v]) => users[k] !== v)) {
+  await request(`/api/collections/${users.id}`, { method: "PATCH", body: { fields, ...userRules } });
+}
+
+const name = "agent_credentials";
+const rules = Object.fromEntries(["listRule","viewRule","createRule","updateRule","deleteRule"].map((key) => [key, null]));
+const keyFields = [
+  { name: "owner", type: "relation", collectionId: users.id, maxSelect: 1, required: true, cascadeDelete: true },
+  { name: "digest", type: "text", required: true, min: 64, max: 64, pattern: "^[a-f0-9]{64}$" },
+];
+const indexes = ["owner", "digest"].map((field) => `CREATE UNIQUE INDEX idx_agent_key_${field} ON ${name} (${field})`);
+let keys;
+try {
+  keys = await request(`/api/collections/${name}`);
+} catch (error) {
+  if (!error.message.startsWith("PocketBase 404:")) throw error;
+  keys = await request("/api/collections", { method: "POST", body: { name, type: "base", fields: keyFields, indexes, ...rules } });
+}
+const indexText = (s) => s.toLowerCase().replace(/[\s`";]/g, "");
+if (Object.keys(rules).some((k) => keys[k] !== null) ||
+    keyFields.some((f) => Object.entries(f).some(([k,v]) => keys.fields.find(({name}) => name === f.name)?.[k] !== v)) ||
+    indexes.some((s) => !keys.indexes.some((i) => indexText(i) === indexText(s)))) {
+  throw new Error("Esquema incompatible para las credenciales MCP.");
+}
+
+for (const name of Object.keys(normalizedSchema)) {
+  const collection = await request(`/api/collections/${name}`);
+  const next = normalizedAccessRules(name);
+  const patch = {};
+  for (const [field, expected] of Object.entries(next)) {
+    if (collection[field] === expected || collection[field] === null) continue;
+    if (collection[field] !== (field === "createRule" ? createRule : ownerRule)) {
+      throw new Error(`Revisá la regla personalizada ${name}.${field} antes de migrar.`);
+    }
+    patch[field] = expected;
+  }
+  if (Object.keys(patch).length) await request(`/api/collections/${collection.id}`, { method: "PATCH", body: patch });
+}
+
+const email = process.argv[2];
+if (email) {
+  const records = `/api/collections/${users.id}/records`;
+  const params = new URLSearchParams({ filter: `email = ${JSON.stringify(email.trim().toLowerCase())}`, fields: "id,access_admin" });
+  const { items } = await request(`${records}?${params}`);
+  if (items.length !== 1) throw new Error("No se encontró la cuenta administradora indicada.");
+  if (!items[0].access_admin) await request(`${records}/${items[0].id}`, { method: "PATCH", body: { access_admin: true } });
+  console.log("Cuenta administradora verificada.");
+}
+console.log("Permisos de Epixodo y credenciales MCP preparados.");

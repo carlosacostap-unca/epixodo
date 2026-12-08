@@ -7,6 +7,7 @@ import { reminderHour } from "../../lib/task-push";
 export default async function RemindersPage() {
   const user = await getPageUser();
   if (!user) redirect("/");
+  if (!user.policy.areas.includes("workspace")) redirect("/");
 
   return (
     <main className={ui.screen}>

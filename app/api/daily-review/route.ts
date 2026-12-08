@@ -1,3 +1,4 @@
+import { forbidden } from "../../lib/access";
 import { getAuthenticatedUser } from "../../lib/auth";
 import { parseReviewAnswers } from "../../lib/daily-review";
 import { listReviewDates, readReview, saveReview } from "../../lib/daily-review-store";
@@ -10,6 +11,7 @@ function error(message: string, status: number) {
 export async function GET(request: Request) {
   const user = await getAuthenticatedUser();
   if (!user) return error("Iniciá sesión para leer tus cierres.", 401);
+  if (!user.policy.areas.includes("journal")) return forbidden();
   const date = new URL(request.url).searchParams.get("date");
   if (!isValidDateOnly(date)) return error("Elegí una fecha válida.", 400);
   try {
@@ -23,6 +25,7 @@ export async function GET(request: Request) {
 export async function PUT(request: Request) {
   const user = await getAuthenticatedUser();
   if (!user) return error("Iniciá sesión para guardar tu cierre.", 401);
+  if (!user.policy.areas.includes("journal")) return forbidden();
   const date = new URL(request.url).searchParams.get("date");
   if (!isValidDateOnly(date)) return error("Elegí una fecha válida.", 400);
   const answers = parseReviewAnswers(await request.json().catch(() => null));

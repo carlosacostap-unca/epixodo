@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { createRule, ownerRule } from "./normalized-schema-manifest.mjs";
+import { normalizedAccessRules } from "./normalized-schema-manifest.mjs";
 
 const env = loadEnv([path.join(process.cwd(), ".env.local"), path.join(process.cwd(), ".env")]);
 const baseUrl = (env.POCKETBASE_URL || env.NEXT_PUBLIC_POCKETBASE_URL || "").replace(/\/+$/, "");
@@ -57,11 +57,7 @@ async function ensureCollection(name, definition, ids) {
     body: {
       name,
       type: "base",
-      listRule: ownerRule,
-      viewRule: ownerRule,
-      createRule,
-      updateRule: ownerRule,
-      deleteRule: ownerRule,
+      ...normalizedAccessRules(name, users),
       fields: detail.fields,
       indexes: detail.indexes,
     },

@@ -1,3 +1,4 @@
+import { forbidden } from "../../../../lib/access";
 import { getAuthenticatedUser } from "../../../../lib/auth";
 import { deleteCompanionConversation, renameCompanionConversation } from "../../../../lib/companion-persistence";
 import { normalizeCompanionTitle } from "../../../../lib/companion";
@@ -7,6 +8,7 @@ export const dynamic = "force-dynamic";
 export async function PATCH(request: Request, context: RouteContext<"/api/companion/conversations/[conversationId]">) {
   const user = await getAuthenticatedUser();
   if (!user) return Response.json({ error: "Necesitás iniciar sesión." }, { status: 401 });
+  if (!user.policy.areas.includes("companion")) return forbidden();
   const { conversationId } = await context.params;
   const payload = (await request.json().catch(() => null)) as { title?: unknown } | null;
   const title = normalizeCompanionTitle(payload?.title);
@@ -25,6 +27,7 @@ export async function PATCH(request: Request, context: RouteContext<"/api/compan
 export async function DELETE(_request: Request, context: RouteContext<"/api/companion/conversations/[conversationId]">) {
   const user = await getAuthenticatedUser();
   if (!user) return Response.json({ error: "Necesitás iniciar sesión." }, { status: 401 });
+  if (!user.policy.areas.includes("companion")) return forbidden();
   const { conversationId } = await context.params;
   try {
     return await deleteCompanionConversation(user.id, conversationId)

@@ -1,3 +1,4 @@
+import { forbidden } from "../../lib/access";
 import { getPocketBaseWorkspace, savePocketBaseWorkspace } from "../../lib/pocketbase-server";
 import { normalizeWorkspaceData } from "../../lib/workspace-codec";
 import { getAuthenticatedUser } from "../../lib/auth";
@@ -15,6 +16,7 @@ export async function GET(request: Request) {
     if (!user) {
       return Response.json({ error: "Necesitás iniciar sesión." }, { status: 401 });
     }
+    if (!user.policy.areas.includes("workspace")) return forbidden();
     const owner = request.headers.get("X-Workspace-Owner");
     if (owner && owner !== user.id) {
       return Response.json({ error: "La sesión del espacio cambió." }, { status: 409 });
@@ -33,6 +35,7 @@ export async function PUT(request: Request) {
     if (!user) {
       return Response.json({ error: "Necesitás iniciar sesión." }, { status: 401 });
     }
+    if (!user.policy.areas.includes("workspace")) return forbidden();
     const owner = request.headers.get("X-Workspace-Owner");
     if (owner && owner !== user.id) {
       return Response.json({ error: "La sesión del espacio cambió." }, { status: 409 });
