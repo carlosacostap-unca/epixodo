@@ -3,20 +3,29 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { handleMcp } from "../app/lib/mcp-server.ts";
 import { ownerKey, revokeKey, rotateKey } from "../app/lib/access-store.ts";
-import { policyFromRecord, validPolicy } from "../app/lib/access.ts";
+import { areaIds, delegateAll, policyFromRecord, toolIds, validPolicy } from "../app/lib/access.ts";
+import { emptyWorkspace } from "../app/lib/tasks.ts";
 
 process.env.POCKETBASE_URL = "https://pb.test";
 process.env.POCKETBASE_ADMIN_TOKEN = "test-only";
+process.env.OPENAI_API_KEY = "fake-test-only";
 const owner = "testowner0000001";
 const user = { id: owner, block_workspace: false, block_journal: false, block_companion: true, agent_tools: ["create_task", "read_review", "list_conversations"] };
 let key;
 const tasks = [];
+const collections = new Map([["tasks", tasks]]);
 assert.equal(validPolicy({ areas: ["journal"], tools: ["create_task"] }), false);
 assert.equal(validPolicy({ areas: ["workspace"], tools: ["admin"] }), false);
 assert.equal(validPolicy({ areas: ["workspace"], tools: ["create_task"] }), true);
 assert.deepEqual(policyFromRecord({}).tools, []);
 
 globalThis.fetch = async (url, options) => {
+  if (url === "https://api.openai.com/v1/responses") {
+    const input = JSON.parse(options.body);
+    return Response.json({ output_text: Array.isArray(input.input) ? "Respuesta local" : JSON.stringify({
+      title: "Planificar el lunes", notes: "Revisar agenda", suggestion: null,
+    }) });
+  }
   assert.equal(url.origin, "https://pb.test");
   assert.equal(options.headers.Authorization, "Bearer test-only");
   const [, , , collection, , id] = url.pathname.split("/");
@@ -32,14 +41,26 @@ globalThis.fetch = async (url, options) => {
     else key = { ...key, id: "credential", ...data };
     return Response.json({});
   }
-  if (collection === "tasks" && options.method === "POST") {
-    assert.equal(data.owner, owner);
-    tasks.push(data);
-    return Response.json(data);
+  const rows = collections.get(collection) ?? [];
+  collections.set(collection, rows);
+  if (options.method === "GET" && !id) {
+    const filter = url.searchParams.get("filter");
+    assert.ok(filter.includes('owner = "' + owner + '"'));
+    const conditions = [...filter.matchAll(/(\w+) = "([^"]+)"/g)];
+    return Response.json({ items: rows.filter((row) => conditions.every(([, field, value]) => row[field] === value)), totalPages: 1 });
   }
-  if (collection === "daily_reviews") {
-    assert.ok(url.searchParams.get("filter").includes('owner = "' + owner + '"'));
-    return Response.json({ items: [] });
+  if (options.method === "POST") {
+    assert.equal(data.owner, owner);
+    const row = { ...data, id: crypto.randomUUID() };
+    rows.push(row);
+    return Response.json(row);
+  }
+  const row = rows.find((r) => r.id === id);
+  assert.equal(row?.owner, owner);
+  if (options.method === "PATCH") return Response.json(Object.assign(row, data));
+  if (options.method === "DELETE") {
+    rows.splice(rows.indexOf(row), 1);
+    return new Response(null, { status: 204 });
   }
   throw new Error("Unexpected collection " + collection);
 };
@@ -66,6 +87,52 @@ assert.equal(tasks[0].title, "Tarea MCP");
 assert.equal(tasks[0].owner, owner);
 const review = await client.callTool({ name: "read_review", arguments: { date: "2026-12-08", owner: "other-user" } });
 assert.equal(review.isError, undefined);
+assert.deepEqual(delegateAll(["journal"]).tools.sort(), ["delete_review", "list_reviews", "read_review", "save_review"]);
+user.block_companion = false;
+user.agent_tools = delegateAll(areaIds).tools;
+assert.deepEqual(await names(), [...toolIds].sort());
+async function operate(action, section, args = {}) {
+  const result = await client.callTool({ name: "manage_workspace", arguments: { action, section, ...args } });
+  assert.ok(!result.isError, result.content[0].text);
+  return JSON.parse(result.content[0].text);
+}
+for (const section of Object.keys(emptyWorkspace())) {
+  assert.equal((await operate("describe", section)).type, "object", section);
+}
+const foreign = { owner: "other-user", client_id: "foreign-account", id: "foreign-record" };
+collections.set("finance_accounts", [foreign]);
+const account = await operate("create", "financeAccounts", { fields: { name: "Banco", type: "bank", currency: "ARS" } });
+assert.equal((await operate("list", "financeAccounts")).total, 1);
+assert.equal(await operate("get", "financeAccounts", { id: foreign.client_id }), null);
+const entry = await operate("create", "financeEntries", { fields: { accountId: account.id, kind: "expense", date: "2026-12-08", description: "Compra", amountMinor: 200 } });
+assert.equal((await operate("update", "financeEntries", { id: entry.id, fields: { amountMinor: 350 } })).amountMinor, 350);
+const blockedDelete = await client.callTool({ name: "manage_workspace", arguments: { action: "delete", section: "financeAccounts", id: account.id } });
+assert.equal(blockedDelete.isError, true);
+await operate("delete", "financeEntries", { id: entry.id });
+await operate("delete", "financeAccounts", { id: account.id });
+assert.deepEqual(collections.get("finance_accounts"), [foreign]);
+const history = await client.callTool({ name: "list_reviews", arguments: {} });
+assert.deepEqual(JSON.parse(history.content[0].text), []);
+async function call(name, args) {
+  const result = await client.callTool({ name, arguments: args });
+  assert.ok(!result.isError, result.content[0].text);
+  return JSON.parse(result.content[0].text);
+}
+const date = "2026-12-08";
+await call("save_review", { date, strength: "Logro", mistake: "", next_step: "" });
+assert.deepEqual(await call("list_reviews", {}), [date]);
+assert.deepEqual(await call("delete_review", { date }), { deleted: true });
+const sent = await call("send_message", { content: "Una idea" });
+const conversationId = sent.conversation.id;
+assert.equal(sent.assistantMessage.content, "Respuesta local");
+assert.equal((await call("rename_conversation", { conversationId, title: "Mi charla" })).title, "Mi charla");
+assert.deepEqual(await call("delete_conversation", { conversationId }), { deleted: true });
+assert.deepEqual(await call("list_conversations", {}), []);
+assert.equal((await call("process_capture", { input: { text: "Revisar agenda" } })).title, "Planificar el lunes");
+assert.equal((await call("reminder_subscription", { input: { action: "status" } })).enabled, false);
+const deniedArea = await client.callTool({ name: "manage_workspace", arguments: { section: "users", action: "list" } }).catch(() => null);
+assert.ok(deniedArea === null || deniedArea.isError);
+user.agent_tools = ["create_task", "read_review", "manage_workspace"];
 user.block_workspace = true;
 assert.deepEqual(await names(), ["read_review"]);
 async function denied(name, args) {
@@ -77,6 +144,7 @@ async function denied(name, args) {
   }
 }
 await denied("create_task", { title: "Sin permiso" });
+await denied("manage_workspace", { action: "list", section: "tasks" });
 assert.equal(tasks.length, 1);
 user.agent_tools = [];
 assert.deepEqual(await names(), []);

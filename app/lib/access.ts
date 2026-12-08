@@ -16,10 +16,22 @@ export const agentTools = {
   read_review: { area: "journal", label: "Leer cierres del día" },
   save_review: { area: "journal", label: "Guardar cierres del día" },
   list_conversations: { area: "companion", label: "Consultar conversaciones" },
+  manage_workspace: { area: "workspace", label: "Consultar, crear, editar y eliminar datos del espacio personal" },
+  process_capture: { area: "workspace", label: "Procesar capturas de texto o audio con IA" },
+  reminder_subscription: { area: "workspace", label: "Gestionar avisos en un dispositivo autorizado" },
+  list_reviews: { area: "journal", label: "Consultar el historial de cierres" },
+  delete_review: { area: "journal", label: "Eliminar cierres del día" },
+  send_message: { area: "companion", label: "Iniciar o continuar conversaciones con la IA" },
+  rename_conversation: { area: "companion", label: "Renombrar conversaciones" },
+  delete_conversation: { area: "companion", label: "Eliminar conversaciones" },
 } as const;
 export type AgentTool = keyof typeof agentTools;
 export const toolIds = Object.keys(agentTools) as AgentTool[];
 export type AccessPolicy = { areas: AccessArea[]; tools: AgentTool[] };
+
+export function delegateAll(selected: AccessArea[]): AccessPolicy {
+  return { areas: [...selected], tools: toolIds.filter((id) => selected.includes(agentTools[id].area)) };
+}
 
 export function policyFromRecord(record: Record<string, unknown>): AccessPolicy {
   const allowed = areaIds.filter((area) => record[`block_${area}`] === false);

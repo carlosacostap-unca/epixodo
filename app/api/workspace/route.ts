@@ -2,6 +2,7 @@ import { forbidden } from "../../lib/access";
 import { getPocketBaseWorkspace, savePocketBaseWorkspace } from "../../lib/pocketbase-server";
 import { normalizeWorkspaceData } from "../../lib/workspace-codec";
 import { getAuthenticatedUser } from "../../lib/auth";
+import { withWorkspaceWrite, workspaceTag } from "../../lib/workspace-write";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,7 @@ export async function GET(request: Request) {
     }
 
     const workspace = await getPocketBaseWorkspace(user.id);
-    return Response.json(workspace);
+    return Response.json(workspace, { headers: { ETag: workspaceTag(workspace) } });
   } catch (error) {
     return errorResponse(error);
   }
@@ -42,8 +43,13 @@ export async function PUT(request: Request) {
     }
 
     const workspace = normalizeWorkspaceData(await request.json());
-    const saved = await savePocketBaseWorkspace(user.id, workspace);
-    return Response.json(saved);
+    const expected = request.headers.get("If-Match");
+    return await withWorkspaceWrite(user.id, async () => {
+      if (expected && expected !== workspaceTag(await getPocketBaseWorkspace(user.id))) {
+        return Response.json({ error: "El espacio cambió. Reintentá la sincronización para combinar los cambios." }, { status: 412 });
+      }
+      return Response.json(await savePocketBaseWorkspace(user.id, workspace));
+    });
   } catch (error) {
     return errorResponse(error);
   }

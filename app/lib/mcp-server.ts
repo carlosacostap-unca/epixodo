@@ -4,9 +4,16 @@ import { ListToolsRequestSchema, CallToolRequestSchema, ErrorCode, McpError } fr
 import { z } from "zod";
 import { authenticateAgent } from "./access-store";
 import { agentTools } from "./access";
-import { listCompanionConversations, listCompanionMessages } from "./companion-persistence";
+import { deleteCompanionConversation, listCompanionConversations, listCompanionMessages, renameCompanionConversation } from "./companion-persistence";
+import { MAX_COMPANION_MESSAGE_LENGTH, MAX_COMPANION_TITLE_LENGTH, normalizeCompanionTitle } from "./companion";
+import { sendCompanionMessage } from "./companion-message-service";
+import { MAX_CAPTURE_AUDIO_BYTES, MAX_CAPTURE_TEXT_LENGTH, processCaptureText, transcribeCaptureAudio } from "./ai-capture";
+import { operateWorkspace, workspaceInput, WorkspaceInputError } from "./mcp-workspace";
+import { withWorkspaceWrite } from "./workspace-write";
+import { getPushDevice, removePushDevice, savePushDevice } from "./push-reminder-store";
+import { getSubscriptionVapidDetails, parseBrowserSubscription, parseReminderZone } from "./task-push";
 import { answerLimit, parseReviewAnswers } from "./daily-review";
-import { readReview, saveReview } from "./daily-review-store";
+import { deleteReview, listReviewDates, readReview, saveReview } from "./daily-review-store";
 import { getPocketBaseWorkspace, pocketBaseRequest } from "./pocketbase-server";
 import { isValidDateOnly, normalizeTaskDraft } from "./tasks";
 
@@ -15,8 +22,8 @@ const date = z.string().refine(isValidDateOnly, "Usá una fecha válida AAAA-MM-
 async function toolResult(action: () => Promise<unknown>) {
   try {
     return { content: [{ type: "text" as const, text: JSON.stringify(await action()) }] };
-  } catch {
-    return { isError: true, content: [{ type: "text" as const, text: "No se pudo completar la operación en Epixodo." }] };
+  } catch (error) {
+    return { isError: true, content: [{ type: "text" as const, text: error instanceof WorkspaceInputError ? error.message : "No se pudo completar la operación en Epixodo." }] };
   }
 }
 
@@ -38,6 +45,71 @@ export async function handleMcp(request: Request) {
   for (const id of agent.tools) {
     const description = agentTools[id].label;
     switch (id) {
+      case "manage_workspace":
+        server.registerTool(id, { description: description + ". Usá describe para ver los campos de una sección, list/get para consultarla y create/update/delete para modificar un registro propio. Las tareas incluyen bandeja y recordatorios.", inputSchema: workspaceInput },
+          (input) => toolResult(() => operateWorkspace(owner, input)));
+        break;
+      case "process_capture":
+        server.registerTool(id, { description: description + ". Devuelve el título, notas y sugerencia para revisar o guardar en la bandeja con manage_workspace.",
+          inputSchema: { input: z.union([
+            z.strictObject({ text: z.string().trim().min(1).max(MAX_CAPTURE_TEXT_LENGTH) }),
+            z.strictObject({ base64: z.base64().min(4).max(Math.ceil(MAX_CAPTURE_AUDIO_BYTES / 3) * 4), mimeType: z.enum(["audio/webm", "audio/mpeg", "audio/mp4", "audio/wav", "audio/ogg"]) }),
+          ]) } }, ({ input }) => toolResult(async () => {
+            if ("text" in input) return processCaptureText(input.text);
+            const bytes = Buffer.from(input.base64, "base64");
+            if (bytes.byteLength > MAX_CAPTURE_AUDIO_BYTES) throw new WorkspaceInputError("El audio supera el límite de 15 MB.");
+            const text = await transcribeCaptureAudio(new File([bytes], "captura." + input.mimeType.split("/")[1], { type: input.mimeType }));
+            return processCaptureText(text);
+          }));
+        break;
+      case "list_reviews":
+        server.registerTool(id, { description }, () => toolResult(() => listReviewDates(owner)));
+        break;
+      case "reminder_subscription":
+        server.registerTool(id, { description: description + ". Para registrar avisos, el dispositivo debe conceder permiso y proporcionar su suscripción Web Push.",
+          inputSchema: { input: z.discriminatedUnion("action", [
+            z.strictObject({ action: z.literal("status"), deviceKey: z.string().regex(/^[a-f0-9]{64}$/).optional() }),
+            z.strictObject({ action: z.literal("register"), timeZone: z.string(), subscription: z.strictObject({
+              endpoint: z.string(), keys: z.strictObject({ auth: z.string(), p256dh: z.string() }),
+            }) }),
+            z.strictObject({ action: z.literal("unregister"), deviceKey: z.string().regex(/^[a-f0-9]{64}$/) }),
+          ]) } }, ({ input }) => toolResult(async () => {
+            if (input.action === "unregister") {
+              await removePushDevice(input.deviceKey, owner);
+              return { enabled: false };
+            }
+            const vapid = await getSubscriptionVapidDetails();
+            if (input.action === "status") {
+              const device = await getPushDevice(input.deviceKey);
+              return { publicKey: vapid?.publicKey ?? null, enabled: Boolean(vapid && device?.owner === owner) };
+            }
+            const zone = parseReminderZone(input.timeZone);
+            const subscription = parseBrowserSubscription(input.subscription);
+            if (!vapid || !zone || !subscription) throw new WorkspaceInputError("Revisá la suscripción, la zona horaria y la disponibilidad del servicio.");
+            const deviceKey = await savePushDevice(owner, subscription, zone, undefined, false);
+            if (!deviceKey) throw new WorkspaceInputError("No se pudo vincular el dispositivo a tu cuenta.");
+            return { enabled: true, deviceKey };
+          }));
+        break;
+      case "delete_review":
+        server.registerTool(id, { description, inputSchema: { date } }, ({ date }) => toolResult(async () => ({ deleted: await deleteReview(owner, date) })));
+        break;
+      case "send_message":
+        server.registerTool(id, { description, inputSchema: { content: z.string().trim().min(1).max(MAX_COMPANION_MESSAGE_LENGTH), conversationId: z.string().min(1).max(160).optional() } },
+          (input) => toolResult(async () => {
+            const response = await sendCompanionMessage(owner, input);
+            if (!response.ok) throw new Error("No se pudo completar el mensaje.");
+            return response.json();
+          }));
+        break;
+      case "rename_conversation":
+        server.registerTool(id, { description, inputSchema: { conversationId: z.string().min(1).max(160), title: z.string().trim().min(1).max(MAX_COMPANION_TITLE_LENGTH) } },
+          ({ conversationId, title }) => toolResult(() => renameCompanionConversation(owner, conversationId, normalizeCompanionTitle(title))));
+        break;
+      case "delete_conversation":
+        server.registerTool(id, { description, inputSchema: { conversationId: z.string().min(1).max(160) } },
+          ({ conversationId }) => toolResult(async () => ({ deleted: await deleteCompanionConversation(owner, conversationId) })));
+        break;
       case "list_tasks":
         server.registerTool(id, { description }, () => toolResult(async () =>
           (await workspace()).tasks.map(({ id, title, notes, status, hacerEl, venceEl, priority }) =>
@@ -48,10 +120,10 @@ export async function handleMcp(request: Request) {
           (input) => toolResult(async () => {
             if (process.env.POCKETBASE_NORMALIZED_WRITES === "false" || process.env.POCKETBASE_NORMALIZED_READS === "false") throw new Error("Se requiere almacenamiento normalizado.");
             const task = normalizeTaskDraft(input);
-            await pocketBaseRequest("/api/collections/tasks/records", { method: "POST", body: {
+            await withWorkspaceWrite(owner, () => pocketBaseRequest("/api/collections/tasks/records", { method: "POST", body: {
               owner, client_id: task.id, title: task.title, status: task.status, priority: task.priority,
               do_on: task.hacerEl ?? "", due_on: task.venceEl ?? "", client_created_at: task.createdAt, client_updated_at: task.updatedAt,
-            } });
+            } }));
             return { id: task.id, title: task.title };
           }));
         break;

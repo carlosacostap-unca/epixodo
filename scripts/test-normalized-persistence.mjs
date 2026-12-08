@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { reconcileWorkspace } from "../app/lib/workspace-reconciliation.ts";
+import { changeWorkspace, workspaceInput } from "../app/lib/mcp-workspace.ts";
+import { emptyWorkspace } from "../app/lib/tasks.ts";
 import {
   getNormalizedWorkspace,
   saveNormalizedWorkspace,
@@ -106,6 +108,21 @@ const workspace = {
   locationEntries: [{ id: "location-1", date: "2026-07-26", startTime: "08:00", endTime: "09:00", plannedLocation: "Oficina", actualLocation: "", notes: "", createdAt: timestamp, updatedAt: timestamp }],
 };
 
+let fromAgent = emptyWorkspace();
+const changes = [];
+for (const [section, value] of Object.entries(workspace)) {
+  for (const row of Array.isArray(value) ? value : [value]) {
+    const { id, createdAt, updatedAt, ...fields } = row;
+    const args = workspaceInput.parse({ section, action: "create", id, fields });
+    fromAgent = changeWorkspace(fromAgent, args, createdAt ?? updatedAt).workspace;
+    changes.push(args);
+  }
+}
+assert.deepEqual(fromAgent, workspace, "the agent can populate every personal workspace section");
+for (const args of changes.reverse()) {
+  fromAgent = changeWorkspace(fromAgent, { ...args, action: "delete" }).workspace;
+}
+assert.deepEqual(fromAgent, emptyWorkspace());
 await saveNormalizedWorkspace(request, owner, workspace);
 const loaded = await getNormalizedWorkspace(request, owner);
 assert.deepEqual(loaded, workspace);

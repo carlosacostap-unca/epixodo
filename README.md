@@ -34,6 +34,21 @@ puede crear cuentas y asignar las áreas Espacio personal, Compañía y Cierre d
 día. Espacio personal reúne los módulos que se sincronizan juntos. Al quitar un
 área se quitan también las herramientas del agente que dependen de ella.
 
+**Habilitar acceso personal completo** selecciona las tres áreas y todas las
+herramientas personales. **Delegar todas las áreas habilitadas** respeta las áreas
+que ya tiene la cuenta. Revisá la selección y pulsá **Guardar permisos**.
+Para actualizar una instalación que ya tiene el módulo de usuarios, ejecutá
+`npm run schema:access -- --tools-only` antes de publicar esta versión.
+Las delegaciones guardadas conservan su selección hasta que las edites.
+
+Con acceso completo, el agente puede operar sobre planificación, bandeja, agenda,
+esperas, finanzas, nutrición, recordatorios, cierres y conversaciones del titular.
+En `manage_workspace`, elegí una sección y usá `describe` para consultar sus
+campos, `list` y `get` para leer, o `create`, `update` y `delete` para escribir.
+Las actualizaciones aceptan campos parciales y una versión opcional
+(`expectedUpdatedAt`). Para recibir notificaciones, el dispositivo debe conceder
+permiso al navegador y generar su suscripción Web Push.
+
 Cada titular abre **Inicio → Mi agente MCP** (o **Usuarios y agentes** si
 administra), genera su clave y copia la URL que muestra la aplicación. En el
 cliente MCP configurá el transporte **Streamable HTTP**, la URL

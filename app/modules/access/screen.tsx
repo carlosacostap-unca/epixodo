@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useBrowserValue } from "../../hooks/use-browser-value";
 import { useRouter } from "next/navigation";
-import { agentTools, areaIds, areas, toolIds, type AccessArea, type AccessPolicy, type AgentTool } from "../../lib/access";
+import { agentTools, areaIds, areas, delegateAll, toolIds, type AccessArea, type AccessPolicy, type AgentTool } from "../../lib/access";
 import type { Account } from "../../lib/access-store";
 import type { AuthenticatedUser } from "../../lib/auth-core";
 import ui from "../../components/workspace-screen.module.css";
@@ -78,6 +78,10 @@ function PolicyEditor({ current, onSave, onCancel }: { current?: Account; onSave
     </div>
     <div><h2 className={ui.panelTitle}>Permisos de la cuenta y su agente</h2>
       <p className={muted}>Habilitá las áreas del usuario y elegí qué acciones puede delegar.</p></div>
+    <div className="flex flex-wrap gap-2">
+      <button type="button" className={ui.button} onClick={() => setPolicy(delegateAll(areaIds))}>Habilitar acceso personal completo</button>
+      <button type="button" className={ui.button} disabled={!policy.areas.length} onClick={() => setPolicy(delegateAll(policy.areas))}>Delegar todas las áreas habilitadas</button>
+    </div>
     <div className="divide-y divide-(--workspace-border) border-y border-(--workspace-border)">
       {areaIds.map((area) => {
         const allowed = policy.areas.includes(area);

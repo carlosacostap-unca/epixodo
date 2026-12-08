@@ -30,6 +30,13 @@ export async function listReviewDates(owner: string, request = pocketBaseRequest
   }
 }
 
+export async function deleteReview(owner: string, date: string, request = pocketBaseRequest) {
+  const review = await readReview(owner, date, request);
+  if (!review) return false;
+  await request(`${records}/${review.id}`, { method: "DELETE" });
+  return true;
+}
+
 export async function saveReview(owner: string, date: string, answers: ReviewAnswers, request = pocketBaseRequest) {
   const existing = await readReview(owner, date, request);
   if (existing) {

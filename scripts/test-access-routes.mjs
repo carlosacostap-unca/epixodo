@@ -9,7 +9,7 @@ mock.module("../app/lib/auth.ts", { namedExports: { getAuthenticatedUser: async 
 const { POST, PATCH } = await import("../app/api/users/route.ts");
 const { POST: issueKey } = await import("../app/api/agent-key/route.ts");
 const { GET: workspace, PUT: saveWorkspace } = await import("../app/api/workspace/route.ts");
-const { GET: review, PUT: saveReview } = await import("../app/api/daily-review/route.ts");
+const { GET: review, PUT: saveReview, DELETE: deleteReview } = await import("../app/api/daily-review/route.ts");
 const { GET: conversations } = await import("../app/api/companion/conversations/route.ts");
 
 let writes = 0;
@@ -32,7 +32,7 @@ assert.equal((await POST(req(form))).status, 401);
 session = { id: "admin", admin: false, policy: { areas: [], tools: [] } };
 assert.equal((await POST(req(form))).status, 403);
 assert.equal((await PATCH(req({id: "admin", policy}, "PATCH"))).status, 403);
-for (const route of [workspace, saveWorkspace, review, saveReview, conversations]) {
+for (const route of [workspace, saveWorkspace, review, saveReview, deleteReview, conversations]) {
   assert.equal((await route(req({}))).status, 403);
 }
 assert.equal((await issueKey(req({}, "POST", { "X-Workspace-Owner": "admin" }))).status, 403);

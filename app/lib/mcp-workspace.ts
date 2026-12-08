@@ -1,0 +1,139 @@
+import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
+import { recordSchemas, sections } from "./mcp-workspace-model";
+import { getPocketBaseWorkspace, savePocketBaseWorkspace } from "./pocketbase-server";
+import { normalizeWorkspaceData } from "./workspace-codec";
+import { normalizePhaseOrder, reorderSubjectPhases, sortedSubjectPhases, type WorkspaceData } from "./tasks";
+import { withWorkspaceWrite } from "./workspace-write";
+
+export const workspaceInput = z.strictObject({
+  section: z.enum(sections),
+  action: z.enum(["describe", "list", "get", "create", "update", "delete"]),
+  id: z.string().min(1).max(160).optional().describe("ID obtenido de list. El perfil de nutrición es único y se usa sin ID."),
+  fields: z.record(z.string(), z.json()).optional().describe("Campos de la sección. Consultá describe para conocer los tipos y valores admitidos."),
+  offset: z.int().nonnegative().default(0), limit: z.int().min(1).max(200).default(50),
+  expectedUpdatedAt: z.string().optional().describe("Para actualizar o eliminar solamente la versión leída."),
+});
+type Input = z.output<typeof workspaceInput>;
+export class WorkspaceInputError extends Error {}
+
+function invalid(message: string): never { throw new WorkspaceInputError(message); }
+
+function checkHierarchy(rows: { id: string; parent: string | null }[]) {
+  const parents = new Map(rows.map(({ id, parent }) => [id, parent]));
+  const verified = new Set<string>();
+  for (const { id } of rows) {
+    const path = new Set<string>();
+    let current: string | null = id;
+    while (current && !verified.has(current)) {
+      if (!parents.has(current) || path.has(current)) invalid("La jerarquía contiene una relación inexistente o circular.");
+      path.add(current);
+      current = parents.get(current) ?? null;
+    }
+    for (const seen of path) verified.add(seen);
+  }
+}
+
+function checkRelations(data: WorkspaceData) {
+  checkHierarchy(data.subjects.map((s) => ({ id: s.id, parent: s.parentSubjectId })));
+  checkHierarchy(data.tasks.map((t) => ({ id: t.id, parent: t.parentTaskId })));
+  const foods = new Set(data.nutritionFoods.map((f) => f.id));
+  const recipes = new Set(data.nutritionRecipes.map((r) => r.id));
+  const plans = new Set(data.nutritionPlanItems.map((p) => p.id));
+  for (const entry of data.nutritionIntakeEntries) {
+    if ((entry.sourceId === null) !== (entry.sourceType === null) ||
+        (entry.sourceId && !(entry.sourceType === "food" ? foods : recipes).has(entry.sourceId)) ||
+        (entry.planItemId && !plans.has(entry.planItemId))) invalid("Revisá el origen del consumo y su comida planificada.");
+  }
+  function unique(ids: string[]) {
+    if (new Set(ids).size !== ids.length) invalid("Hay identificadores duplicados.");
+  }
+  unique([...data.tasks, ...data.expectations].map((row) => row.id));
+  unique(data.nutritionRecipes.flatMap((r) => r.ingredients.map((i) => i.id)));
+  for (const list of data.nutritionShoppingLists) {
+    unique(list.items.map((i) => i.id));
+    if (list.items.some((i) => i.foodId && !foods.has(i.foodId))) invalid("La lista referencia un alimento inexistente.");
+  }
+}
+
+function findRow(data: WorkspaceData, input: Input) {
+  if (input.section === "nutritionProfile") {
+    if (input.id) invalid("El perfil se identifica por su titular.");
+    return data.nutritionProfile;
+  }
+  return data[input.section].find((row) => row.id === input.id) ?? null;
+}
+
+export function changeWorkspace(data: WorkspaceData, input: Input, now = new Date().toISOString()) {
+  const { action, section, fields } = input;
+  const profile = section === "nutritionProfile";
+  const current = findRow(data, input);
+  if (action === "create" && current) invalid("El registro ya existe.");
+  if (action !== "create" && !current) invalid("Registro inexistente en tu espacio.");
+  if (input.expectedUpdatedAt && current?.updatedAt !== input.expectedUpdatedAt) invalid("El registro cambió. Volvé a leerlo.");
+  const id = profile ? undefined : input.id ?? crypto.randomUUID();
+  let record: Record<string, unknown> | null = null;
+  if (action !== "delete") {
+    if (!fields || !Object.keys(fields).length) invalid("Indicá los campos que querés guardar.");
+    const original: Record<string, unknown> = { ...current };
+    if (section === "financeAccounts" && current && fields.currency !== undefined && fields.currency !== original.currency &&
+        (data.financeEntries.some((entry) => entry.accountId === id) || data.financeDuePayments.some((payment) => payment.accountId === id))) {
+      invalid("La cuenta tiene movimientos o pagos vinculados. Conservá su moneda.");
+    }
+    const createdAt = original.createdAt ?? now;
+    delete original.createdAt;
+    delete original.updatedAt;
+    delete original.id;
+    const parsed = recordSchemas[section].safeParse({ ...original, ...fields });
+    if (!parsed.success) invalid(parsed.error.issues.map((i) => i.path.join(".") + " " + i.message).join(", "));
+    record = { ...parsed.data, ...(profile ? {} : { id, createdAt }), updatedAt: now };
+    if (record.reminder === null) delete record.reminder;
+    if (record.inboxReviewed === false) delete record.inboxReviewed;
+    if (section === "tasks") record.completedAt = record.status === "completed" ? record.completedAt ?? now : null;
+    if (section === "financeDuePayments") record.paidAt = record.status === "paid" ? record.paidAt ?? now : null;
+    if (section === "expectations") record.resolvedAt = record.status === "pending" ? null : record.resolvedAt ?? now;
+  }
+  let replacement: unknown = record;
+  if (section !== "nutritionProfile") {
+    const rows = data[section];
+    if (action === "create") replacement = [...rows, record];
+    else if (action === "delete") replacement = rows.filter((row) => row.id !== id);
+    else replacement = rows.map((row) => row.id === id ? record : row);
+  }
+  const next = { ...data, [section]: replacement };
+  if (section === "phases") {
+    if (record && id && (action === "create" || fields?.order !== undefined)) {
+      const subjectId = String(record.subjectId);
+      const ids = sortedSubjectPhases(next.phases, subjectId).map((phase) => phase.id).filter((item) => item !== id);
+      const position = fields?.order === undefined ? ids.length : Number(record.order);
+      ids.splice(position, 0, id);
+      next.phases = reorderSubjectPhases(next.phases, subjectId, ids);
+    }
+    next.phases = normalizePhaseOrder(next.phases);
+  }
+  // Reject invalid or dangling references before the normalized writer makes any changes.
+  // Removing a referenced record requires unlinking its dependents first.
+  const normalized = normalizeWorkspaceData(next);
+  if (!isDeepStrictEqual(next, normalized)) invalid("Revisá los datos y sus relaciones. Desvinculá los registros dependientes antes de eliminarlos.");
+  checkRelations(normalized);
+  return { workspace: normalized, id };
+}
+
+export async function operateWorkspace(owner: string, input: Input) {
+  if (input.action === "describe") return z.toJSONSchema(recordSchemas[input.section], { io: "input" });
+  if (input.action === "get" || input.action === "list") {
+    const data = await getPocketBaseWorkspace(owner);
+    if (input.action === "get") return findRow(data, input);
+    const value = data[input.section];
+    const rows = Array.isArray(value) ? value : value ? [value] : [];
+    return { total: rows.length, items: rows.slice(input.offset, input.offset + input.limit) };
+  }
+  if ((process.env.POCKETBASE_NORMALIZED_READS === "false") !== (process.env.POCKETBASE_NORMALIZED_WRITES === "false")) {
+    invalid("La lectura y escritura del espacio deben usar el mismo almacenamiento.");
+  }
+  return withWorkspaceWrite(owner, async () => {
+    const { workspace, id } = changeWorkspace(await getPocketBaseWorkspace(owner), input);
+    const saved = await savePocketBaseWorkspace(owner, workspace);
+    return input.action === "delete" ? { deleted: true } : findRow(saved, { ...input, id });
+  });
+}

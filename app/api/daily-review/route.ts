@@ -1,7 +1,7 @@
 import { forbidden } from "../../lib/access";
 import { getAuthenticatedUser } from "../../lib/auth";
 import { parseReviewAnswers } from "../../lib/daily-review";
-import { listReviewDates, readReview, saveReview } from "../../lib/daily-review-store";
+import { deleteReview, listReviewDates, readReview, saveReview } from "../../lib/daily-review-store";
 import { isValidDateOnly } from "../../lib/tasks";
 
 function error(message: string, status: number) {
@@ -35,5 +35,19 @@ export async function PUT(request: Request) {
     return Response.json({ answers });
   } catch {
     return error("No se pudo guardar el cierre. Volvé a intentarlo.", 502);
+  }
+}
+
+export async function DELETE(request: Request) {
+  const user = await getAuthenticatedUser();
+  if (!user) return error("Iniciá sesión para eliminar el cierre.", 401);
+  if (!user.policy.areas.includes("journal")) return forbidden();
+  const date = new URL(request.url).searchParams.get("date");
+  if (!isValidDateOnly(date)) return error("Elegí una fecha válida.", 400);
+  try {
+    await deleteReview(user.id, date);
+    return new Response(null, { status: 204 });
+  } catch {
+    return error("No se pudo eliminar el cierre.", 502);
   }
 }

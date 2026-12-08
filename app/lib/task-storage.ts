@@ -92,12 +92,15 @@ export function saveWorkspace(workspace: WorkspaceData) {
   );
 }
 
-async function requestWorkspace(method: "GET" | "PUT", workspace?: WorkspaceData, owner?: string, signal?: AbortSignal) {
+const remoteVersions = new WeakMap<WorkspaceData, string>();
+
+async function requestWorkspace(method: "GET" | "PUT", workspace?: WorkspaceData, owner?: string, signal?: AbortSignal, version?: string) {
   const response = await fetch("/api/workspace", {
     method,
     headers: {
       ...(workspace ? { "Content-Type": "application/json" } : {}),
       ...(owner ? { "X-Workspace-Owner": owner } : {}),
+      ...(version ? { "If-Match": version } : {}),
     },
     body: workspace ? JSON.stringify(workspace) : undefined,
     signal,
@@ -116,7 +119,10 @@ async function requestWorkspace(method: "GET" | "PUT", workspace?: WorkspaceData
     );
   }
 
-  return (await response.json()) as WorkspaceData;
+  const data: WorkspaceData = await response.json();
+  const tag = response.headers.get("etag");
+  if (tag) remoteVersions.set(data, tag);
+  return data;
 }
 
 export function loadRemoteWorkspace(owner?: string, signal?: AbortSignal) {
@@ -125,6 +131,6 @@ export function loadRemoteWorkspace(owner?: string, signal?: AbortSignal) {
 
 export class WorkspaceAccessError extends Error {}
 
-export function saveRemoteWorkspace(workspace: WorkspaceData, owner?: string, signal?: AbortSignal) {
-  return requestWorkspace("PUT", workspace, owner, signal);
+export function saveRemoteWorkspace(workspace: WorkspaceData, owner?: string, signal?: AbortSignal, base?: WorkspaceData) {
+  return requestWorkspace("PUT", workspace, owner, signal, base && remoteVersions.get(base));
 }

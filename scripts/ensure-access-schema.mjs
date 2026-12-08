@@ -4,6 +4,7 @@ import { normalizedSchema, normalizedAccessRules, createRule, ownerRule } from "
 
 const usersName = process.env.POCKETBASE_USERS_COLLECTION || "users";
 const users = await request(`/api/collections/${encodeURIComponent(usersName)}`);
+const toolsOnly = process.argv[2] === "--tools-only";
 const protectedFields = [
   ...[...areaIds.map((id) => "block_" + id), "access_admin"].map((name) => ({ name, type: "bool" })),
   { name: "agent_tools", type: "select", maxSelect: toolIds.length, values: toolIds },
@@ -23,6 +24,10 @@ const fields = [...users.fields];
 for (const wanted of protectedFields) {
   const existing = fields.find((f) => f.name === wanted.name);
   if (!existing) fields.push(wanted);
+  else if (wanted.name === "agent_tools" && existing.type === "select" &&
+      existing.values.every((value) => toolIds.includes(value)) && existing.maxSelect <= toolIds.length) {
+    fields[fields.indexOf(existing)] = { ...existing, values: toolIds, maxSelect: toolIds.length };
+  }
   else if (Object.entries(wanted).some(([k,v]) => JSON.stringify(existing[k]) !== JSON.stringify(v))) {
     throw new Error(`Campo incompatible: ${usersName}.${wanted.name}`);
   }
@@ -32,7 +37,23 @@ const userRules = {
   updateRule: extend(users.updateRule, protectedUpdate),
   manageRule: extend(users.manageRule, protectedUpdate),
 };
-if (fields.length !== users.fields.length || Object.entries(userRules).some(([k,v]) => users[k] !== v)) {
+if (toolsOnly) {
+  if (!users.fields.some((field) => field.name === "agent_tools") || fields.length !== users.fields.length ||
+      Object.entries(userRules).some(([key, value]) => users[key] !== value)) {
+    throw new Error("Primero se requiere el esquema de acceso de Epixodo.");
+  }
+  if (JSON.stringify(fields) !== JSON.stringify(users.fields)) {
+    await request(`/api/collections/${users.id}`, { method: "PATCH", body: { fields } });
+  }
+  const verified = await request(`/api/collections/${users.id}`);
+  const field = verified.fields.find((item) => item.name === "agent_tools");
+  if (field?.maxSelect !== toolIds.length || !toolIds.every((id) => field.values.includes(id))) {
+    throw new Error("No se pudo verificar el catálogo de permisos MCP.");
+  }
+  console.log(`Catálogo MCP verificado: ${toolIds.length} opciones disponibles.`);
+  process.exit(0);
+}
+if (JSON.stringify(fields) !== JSON.stringify(users.fields) || Object.entries(userRules).some(([k,v]) => users[k] !== v)) {
   await request(`/api/collections/${users.id}`, { method: "PATCH", body: { fields, ...userRules } });
 }
 

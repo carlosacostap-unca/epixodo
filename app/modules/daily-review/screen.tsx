@@ -59,6 +59,24 @@ function ReviewDay({ date, today, onSelect }: { date: string; today: string; onS
     setError("");
   }
 
+  async function remove() {
+    if (!window.confirm(`¿Eliminar tu cierre del ${formatDate(date)}?`)) return;
+    setSaving(true);
+    setError("");
+    try {
+      const response = await fetch(url, { method: "DELETE" });
+      if (!response.ok) throw new Error();
+      memory.delete(draftKey);
+      setAnswers(emptyAnswers);
+      setDates((days) => days.filter((day) => day !== date));
+      setSaved(false);
+    } catch {
+      setError("No se pudo eliminar el cierre. Volvé a intentarlo.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function save(event: FormEvent) {
     event.preventDefault();
     setSaving(true);
@@ -113,6 +131,7 @@ function ReviewDay({ date, today, onSelect }: { date: string; today: string; onS
                 <button className={`${ui.button} ${ui.primary} disabled:opacity-60`} type="submit" disabled={saved || saving || !parseReviewAnswers(answers)}>
                   {saving ? "Guardando…" : "Guardar cierre"}
                 </button>
+                {dates.includes(date) && <button type="button" className={ui.button} disabled={saving} onClick={remove}>Eliminar cierre</button>}
                 <span role="status" className="text-sm text-(--workspace-muted)">{saved ? "Cierre guardado." : ""}</span>
               </div>
             </form>

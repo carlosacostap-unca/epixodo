@@ -65,7 +65,7 @@ export function useWorkspaceSync(owner: string, workspace: WorkspaceData, setWor
         try {
           const remote = await loadRemoteWorkspace(owner, signal);
           const merged = reconcileWorkspace(base, snapshot, remote);
-          const saved = merged === remote ? remote : await saveRemoteWorkspace(merged, owner, signal);
+          const saved = merged === remote ? remote : await saveRemoteWorkspace(merged, owner, signal, remote);
           if (signal.aborted) return;
           acknowledged.current = saved;
           setConfirmed(saved);

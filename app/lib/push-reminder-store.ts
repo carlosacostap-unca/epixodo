@@ -83,7 +83,7 @@ export function deleteExpiredDevice(id: string) {
   return deleteRecord(devicesPath, id);
 }
 
-export async function savePushDevice(owner: string, sub: BrowserPushSubscription, zone: string, previousKey?: string) {
+export async function savePushDevice(owner: string, sub: BrowserPushSubscription, zone: string, previousKey?: string, allowTransfer = true) {
   const key = hash(`${sub.endpoint}\n${sub.keys.auth}`);
   const endpointHash = hash(sub.endpoint);
   const findEndpoint = () => findRecord<PushDevice>(devicesPath, `endpoint_hash = "${endpointHash}"`);
@@ -93,6 +93,7 @@ export async function savePushDevice(owner: string, sub: BrowserPushSubscription
   };
 
   async function update(device: PushDevice) {
+    if (!allowTransfer && device.owner !== owner) return false;
     if (device.auth_secret !== sub.keys.auth || device.p256dh !== sub.keys.p256dh) return false;
     if (device.owner !== owner || device.time_zone !== zone) {
       await pocketBaseRequest(`${devicesPath}/${encodeURIComponent(device.id)}`, { method: "PATCH", body });
