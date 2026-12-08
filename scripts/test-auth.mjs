@@ -1,9 +1,19 @@
 import assert from "node:assert/strict";
 import {
+  accountView,
   getSessionCookieOptions,
   getTokenExpiry,
   validateLoginInput,
 } from "../app/lib/auth-core.ts";
+
+const admin = { id: "one", admin: true };
+const common = { id: "two", admin: false };
+assert.equal(accountView(admin), "admin");
+assert.equal(accountView(admin, admin.id), "user");
+assert.equal(accountView(admin, common.id), "admin");
+for (const preference of [undefined, common.id, admin.id, "admin"]) {
+  assert.equal(accountView(common, preference), "user");
+}
 
 const invalidEmail = validateLoginInput({
   email: "sin-arroba",

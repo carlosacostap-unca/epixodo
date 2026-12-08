@@ -1,6 +1,7 @@
 import type { AccessPolicy } from "./access";
 
 export const SESSION_COOKIE_NAME = "epixodo_session";
+export const USER_VIEW_COOKIE = "epixodo_user_view";
 const DEFAULT_SESSION_LIFETIME_MS = 60 * 60 * 1000;
 
 export type AuthenticatedUser = {
@@ -10,6 +11,13 @@ export type AuthenticatedUser = {
   admin: boolean;
   policy: AccessPolicy;
 };
+
+export type AccountView = "admin" | "user";
+export type SessionUser = AuthenticatedUser & { view: AccountView };
+
+export function accountView(user: AuthenticatedUser, userViewOwner?: string): AccountView {
+  return user.admin && userViewOwner !== user.id ? "admin" : "user";
+}
 
 export class AuthenticationError extends Error {
   readonly status: 401 | 502;

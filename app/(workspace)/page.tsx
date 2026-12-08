@@ -10,7 +10,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const user = await getPageUser();
   if (user) {
     if (returnHref) redirect(returnHref);
-    return <ModuleLauncher areas={user.policy.areas} admin={user.admin} />;
+    return <ModuleLauncher areas={user.policy.areas} admin={user.view === "admin"} />;
   }
   return <LoginForm returnHref={returnHref} />;
 }

@@ -3,14 +3,17 @@ import { getPageUser } from "../../lib/auth";
 import { listAccounts, ownerKey } from "../../lib/access-store";
 import { AccessScreen } from "../../modules/access/screen";
 
-export const metadata = { title: "Usuarios y agentes | Epixodo" };
+export async function generateMetadata() {
+  const user = await getPageUser();
+  return { title: user?.view === "admin" ? "Usuarios y agentes | Epixodo" : "Mi agente MCP | Epixodo" };
+}
 
 export default async function UsersPage() {
   const user = await getPageUser();
   if (!user) redirect("/");
   const [accounts, credential] = await Promise.all([
-    user.admin ? listAccounts() : Promise.resolve([]),
+    user.view === "admin" ? listAccounts() : Promise.resolve([]),
     ownerKey(user.id),
   ]);
-  return <AccessScreen user={user} accounts={accounts} hasKey={Boolean(credential)} />;
+  return <AccessScreen key={user.view} user={user} accounts={accounts} hasKey={Boolean(credential)} />;
 }

@@ -6,9 +6,12 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { destinations } from "../lib/module-navigation";
 import { destinationArea, type AccessArea } from "../lib/access";
 import LogoutButton from "./logout-button";
+import AccountViewSwitcher from "./account-view-switcher";
+import type { AccountView } from "../lib/auth-core";
 import { useWorkspaceMemory } from "./workspace-provider";
 
-export default function WorkspaceNavigation({ areas, admin }: { areas: AccessArea[]; admin: boolean }) {
+export default function WorkspaceNavigation({ areas, view, switchOwner }: { areas: AccessArea[]; view: AccountView; switchOwner?: string }) {
+  const admin = view === "admin";
   const pathname = usePathname();
   const search = useSearchParams().toString();
   const memory = useWorkspaceMemory();
@@ -24,12 +27,12 @@ export default function WorkspaceNavigation({ areas, admin }: { areas: AccessAre
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#294348] bg-[#101e23] text-[#e4f3ed]">
-      <nav aria-label="Navegación de Epixodo" className="mx-auto flex min-h-16 max-w-[1500px] items-center justify-between gap-3 px-4 sm:px-7">
+      <nav aria-label="Navegación de Epixodo" className="mx-auto grid min-h-16 max-w-[1500px] grid-cols-[minmax(0,1fr)_auto] items-center justify-between gap-x-3 px-4 sm:px-7 md:flex">
         <Link href="/" aria-label="Epixodo, Inicio" aria-current={pathname === "/" ? "page" : undefined} className="inline-flex min-h-11 items-center gap-2.5 rounded-sm text-base font-bold tracking-tight">
           <span aria-hidden="true" className="grid size-7 place-items-center rounded bg-[#bcefd9] font-mono text-sm text-[#102721]">E</span>
           Epixodo
         </Link>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 md:order-2">
           <button
             type="button"
             onClick={() => {
@@ -44,6 +47,7 @@ export default function WorkspaceNavigation({ areas, admin }: { areas: AccessAre
           </button>
           <div className="hidden sm:block"><LogoutButton /></div>
         </div>
+        {switchOwner && <AccountViewSwitcher owner={switchOwner} view={view} />}
       </nav>
       <dialog
         ref={dialog}

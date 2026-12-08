@@ -4,7 +4,9 @@ import { cache } from "react";
 import {
   AuthenticationError,
   SESSION_COOKIE_NAME,
-  type AuthenticatedUser,
+  USER_VIEW_COOKIE,
+  accountView,
+  type SessionUser,
 } from "./auth-core";
 export {
   AuthenticationError,
@@ -106,15 +108,17 @@ export async function validateSessionToken(token: string) {
   return result.user;
 }
 
-export async function getAuthenticatedUser(): Promise<AuthenticatedUser | null> {
-  const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
+export async function getAuthenticatedUser(): Promise<SessionUser | null> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
 
   if (!token) {
     return null;
   }
 
   try {
-    return await validateSessionToken(token);
+    const user = await validateSessionToken(token);
+    return { ...user, view: accountView(user, cookieStore.get(USER_VIEW_COOKIE)?.value) };
   } catch {
     return null;
   }

@@ -5,22 +5,22 @@ import { useBrowserValue } from "../../hooks/use-browser-value";
 import { useRouter } from "next/navigation";
 import { agentTools, areaIds, areas, delegateAll, toolIds, type AccessArea, type AccessPolicy, type AgentTool } from "../../lib/access";
 import type { Account } from "../../lib/access-store";
-import type { AuthenticatedUser } from "../../lib/auth-core";
+import type { AuthenticatedUser, SessionUser } from "../../lib/auth-core";
 import ui from "../../components/workspace-screen.module.css";
 
 const muted = "text-sm leading-relaxed text-(--workspace-muted)";
 const panel = `${ui.panel} grid content-start gap-5 p-4 sm:p-6`;
 const emptyPolicy: AccessPolicy = { areas: [], tools: [] };
 
-export function AccessScreen({ user, accounts, hasKey }: { user: AuthenticatedUser; accounts: Account[]; hasKey: boolean }) {
+export function AccessScreen({ user, accounts, hasKey }: { user: SessionUser; accounts: Account[]; hasKey: boolean }) {
   const [selected, select] = useState(user.id);
   const [creating, setCreating] = useState(false);
   const router = useRouter();
   const current = accounts.find((entry) => entry.id === selected);
   const [notice, setNotice] = useState("");
   return <main className={ui.screen}><div className="mx-auto grid max-w-5xl gap-5">
-    <header className={`${ui.header} pb-4`}><h1 className={ui.title}>{user.admin ? "Usuarios y agentes" : "Mi agente MCP"}</h1></header>
-    {user.admin && <section className={panel}>
+    <header className={`${ui.header} pb-4`}><h1 className={ui.title}>{user.view === "admin" ? "Usuarios y agentes" : "Mi agente MCP"}</h1></header>
+    {user.view === "admin" && <section className={panel}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <label className="grid min-w-0 flex-1 gap-2 font-semibold">Cuenta
           <select className={ui.control} value={creating ? "" : selected} onChange={(event) => {

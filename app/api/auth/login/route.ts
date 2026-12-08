@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { USER_VIEW_COOKIE } from "../../../lib/auth-core";
 import {
   AuthenticationError,
   authenticateWithPassword,
@@ -20,6 +21,7 @@ export async function POST(request: Request) {
       input.credentials.password,
     );
     const cookieStore = await cookies();
+    cookieStore.delete(USER_VIEW_COOKIE);
     cookieStore.set(SESSION_COOKIE_NAME, token, getSessionCookieOptions(token));
 
     return Response.json({ user });

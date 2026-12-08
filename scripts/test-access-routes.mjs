@@ -29,7 +29,7 @@ const req = (body, method = "POST", headers = {}) => new Request("https://epixod
 const policy = { areas: ["journal"], tools: ["read_review"] };
 const form = { name: "Persona", email: "user@example.test", password: "test-password", policy };
 assert.equal((await POST(req(form))).status, 401);
-session = { id: "admin", admin: false, policy: { areas: [], tools: [] } };
+session = { id: "admin", admin: false, view: "user", policy: { areas: [], tools: [] } };
 assert.equal((await POST(req(form))).status, 403);
 assert.equal((await PATCH(req({id: "admin", policy}, "PATCH"))).status, 403);
 for (const route of [workspace, saveWorkspace, review, saveReview, deleteReview, conversations]) {
@@ -37,6 +37,10 @@ for (const route of [workspace, saveWorkspace, review, saveReview, deleteReview,
 }
 assert.equal((await issueKey(req({}, "POST", { "X-Workspace-Owner": "admin" }))).status, 403);
 session.admin = true;
+assert.equal((await POST(req(form))).status, 403);
+assert.equal((await PATCH(req({ id: "target", policy }, "PATCH"))).status, 403);
+assert.equal(writes, 0);
+session.view = "admin";
 assert.equal((await POST(req(form, "POST", { "Content-Type": "text/plain" }))).status, 415);
 assert.equal((await PATCH(req({ id: "target", policy: { areas: [], tools: ["read_review"] } }, "PATCH"))).status, 400);
 assert.equal(writes, 0);

@@ -6,7 +6,7 @@ import { pocketBaseRequest } from "../../lib/pocketbase-server";
 async function manage(request: Request) {
   const user = await getAuthenticatedUser();
   if (!user) return Response.json({ error: "Iniciá sesión." }, { status: 401 });
-  if (!user.admin) return forbidden();
+  if (user.view !== "admin") return forbidden();
   if (!request.headers.get("content-type")?.startsWith("application/json")) {
     return Response.json({ error: "Se requiere JSON." }, { status: 415 });
   }
