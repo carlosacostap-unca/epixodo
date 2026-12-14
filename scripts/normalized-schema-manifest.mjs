@@ -53,7 +53,8 @@ export const normalizedSchema = {
   subject_events: { fields: fields({ subject: relation("subjects"), phase: relation("subject_phases", false), kind: select(true, ["milestone", "deadline", "event"]), description: text(true), event_date: text(true), start_time: text(), end_time: text() }) },
   tasks: { fields: fields({ title: text(true), notes: editor(), status: select(), phase: relation("subject_phases", false), deliverable: relation("subject_deliverables", false), parent: relation("tasks", false), do_on: text(), due_on: text(), priority: select(), completed_at: date() }) },
   task_subjects: { fields: fields({ task: relation("tasks"), subject: relation("subjects") }) },
-  finance_accounts: { fields: fields({ name: text(true), account_type: select(), currency: text(true), opening_balance_minor: number() }) },
+  // PocketBase treats zero as empty for required numeric fields.
+  finance_accounts: { fields: fields({ name: text(true), account_type: select(), currency: text(true), opening_balance_minor: number(false) }) },
   finance_entries: { fields: fields({ account: relation("finance_accounts"), entry_kind: select(), entry_date: text(true), description: text(true), amount_minor: number(), category: text(), expense_details: json() }) },
   finance_due_payments: { fields: fields({ account: relation("finance_accounts", false), description: text(true), amount_minor: number(), currency: text(true), due_date: text(true), category: text(), payment_status: select(), paid_at: date() }) },
   nutrition_profiles: { fields: fields({ energy_goal_kcal_milli: number(false), protein_goal_grams_milli: number(false), carbs_goal_grams_milli: number(false), fat_goal_grams_milli: number(false), fiber_goal_grams_milli: number(false), water_goal_ml: number(false), preferences: json(), allergies: json(), intolerances: json() }) },

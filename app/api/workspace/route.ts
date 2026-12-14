@@ -1,5 +1,5 @@
 import { forbidden } from "../../lib/access";
-import { getPocketBaseWorkspace, savePocketBaseWorkspace } from "../../lib/pocketbase-server";
+import { getPocketBaseWorkspace, PocketBaseValidationError, savePocketBaseWorkspace } from "../../lib/pocketbase-server";
 import { normalizeWorkspaceData } from "../../lib/workspace-codec";
 import { getAuthenticatedUser } from "../../lib/auth";
 import { withWorkspaceWrite, workspaceTag } from "../../lib/workspace-write";
@@ -7,6 +7,14 @@ import { withWorkspaceWrite, workspaceTag } from "../../lib/workspace-write";
 export const dynamic = "force-dynamic";
 
 function errorResponse(error: unknown) {
+  if (error instanceof PocketBaseValidationError) {
+    const { method, collection, fields } = error;
+    console.error("Workspace PocketBase 400", { method, collection, fields });
+    const message = collection === "finance_accounts" && fields.opening_balance_minor
+      ? "PocketBase rechazó el saldo inicial de una cuenta. Conservá los cambios pendientes y revisá la configuración de Finanzas."
+      : "PocketBase rechazó un registro. La sincronización puede haber quedado incompleta.";
+    return Response.json({ error: message }, { status: 422 });
+  }
   const message = error instanceof Error ? error.message : "Unexpected PocketBase error.";
   return Response.json({ error: message }, { status: 500 });
 }

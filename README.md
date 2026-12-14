@@ -79,6 +79,7 @@ remote schema with:
 npm run schema:deliverables
 npm run schema:subject-events
 npm run schema:finance-due-payments
+npm run schema:finance-opening-balance
 npm run schema:finance-expenses
 npm run schema:ideal-day
 npm run schema:daily-review
@@ -97,6 +98,46 @@ Agrega el campo JSON opcional `finance_entries.expense_details`. El campo
 `amount_minor` guarda el total debitado en centavos, incluido el recargo
 `feeMinor`. Si se indicó un porcentaje, `feeBasisPoints` conserva la tasa
 en centésimas de punto porcentual para recalcularla al editar el importe base.
+
+### Saldo inicial y recuperación de una sincronización parcial
+
+PocketBase interpreta el cero como vacío en campos numéricos obligatorios.
+`npm run schema:finance-opening-balance` solo comprueba el esquema. Si el
+saldo inicial sigue marcado como obligatorio, verificá el destino y, una vez
+autorizado el cambio, ejecutá `npm run schema:finance-opening-balance -- --apply`.
+Volvé a ejecutar la comprobación sin `--apply`. La migración conserva el campo
+entero en centavos, sus valores y los índices. Los importes de los movimientos
+siguen siendo positivos. Desplegar la aplicación por sí solo no cambia el esquema.
+
+Para probarlo de forma aislada, usá `npm run test:finance-sync -- <ruta-al-ejecutable-pocketbase>`.
+La prueba inicia PocketBase en localhost con datos temporales y reproduce
+el rechazo del cero, un corte después de dos altas, cambios concurrentes y
+reintentos con los mismos identificadores. Se probó con PocketBase 0.40.6.
+
+1. Antes de recargar o reintentar, preservá la pestaña original y una copia privada
+   de `epixodo.workspace.v2.<usuario>` en Application → Local storage del origen
+   correcto. El valor incluye todo el espacio personal. No lo pegues en chats ni
+   lo importes sobre un espacio activo. Abrir la aplicación puede iniciar un envío.
+2. Compará `confirmed` y `pending` con una lectura actual del mismo propietario.
+   Cruzá `financeAccounts`, `financeEntries` y `tasks` por `id` local y
+   `(owner, client_id)` en PocketBase. El campo `account` del movimiento apunta
+   al ID de PocketBase de la cuenta. Verificá que su `client_id` coincida con
+   `accountId`. Conservá compras de igual fecha, cuenta e importe con IDs distintos.
+   Revisá diferencias de contenido y bajas antes de seguir. Una tarea puede haberse
+   guardado aunque haya fallado el alta de una cuenta.
+3. Si `pending` es nulo y el servidor no tiene los movimientos, detené el proceso.
+   Buscá una copia anterior del perfil de origen y examinala sin conexión, por
+   separado. Si solo existe una copia, conciliá los faltantes por ID antes de
+   autorizar su recuperación. Evitá restaurar el espacio completo.
+4. Con el esquema corregido y la recuperación autorizada, si la pestaña original
+   todavía contiene los pendientes cotejados, usá «Reintentar sincronización».
+   El cliente vuelve a leer el servidor y combina los cambios con la versión
+   confirmada. Si detecta un cambio de versión, cotejá otra vez antes de reintentar.
+5. Desde otra sesión del mismo usuario sin cambios pendientes, abrí Finanzas sin
+   filtros ni búsqueda. Verificá fecha, IDs únicos, cantidad, moneda, total en
+   centavos y saldos por cuenta. Si Mercado Pago fue el canal, el débito corresponde
+   a la tarjeta elegida. Si se usó saldo, corresponde a la billetera. Verificá
+   también que la tarea figure una sola vez.
 
 «Mi día ideal» permite elegir una fecha y añadir objetivos con notas opcionales.
 Cada día conserva sus propios objetivos; se pueden editar, marcar como completados

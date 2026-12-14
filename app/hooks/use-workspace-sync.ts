@@ -12,6 +12,7 @@ export function useWorkspaceSync(owner: string, workspace: WorkspaceData, setWor
   const [retry, setRetry] = useState(0);
   const session = useRef<AbortController | null>(null);
   const latest = useRef(workspace);
+  const checkpointSaved = useRef(true);
   const acknowledged = useRef<WorkspaceData | null>(null);
   const queue = useRef(Promise.resolve());
   const handledRetry = useRef(0);
@@ -47,7 +48,9 @@ export function useWorkspaceSync(owner: string, workspace: WorkspaceData, setWor
 
   useLayoutEffect(() => {
     latest.current = workspace;
-    if (confirmed) saveWorkspaceCheckpoint(owner, { confirmed, pending: pending ? workspace : null });
+    if (confirmed) {
+      checkpointSaved.current = saveWorkspaceCheckpoint(owner, { confirmed, pending: pending ? workspace : null });
+    }
   }, [confirmed, owner, pending, workspace]);
 
   useEffect(() => {
@@ -72,7 +75,10 @@ export function useWorkspaceSync(owner: string, workspace: WorkspaceData, setWor
           setWorkspace((current) => current === snapshot ? saved : reconcileWorkspace(snapshot, current, saved));
           setSyncError(null);
         } catch (error) {
-          if (!signal.aborted) setSyncError(error instanceof Error ? error.message : "No se pudo sincronizar tu espacio.");
+          if (signal.aborted) return;
+          const message = error instanceof Error ? error.message : "No se pudo sincronizar tu espacio.";
+          setSyncError(checkpointSaved.current ? message :
+            `${message} Tampoco se guardó la copia local. No cierres ni recargues esta pestaña.`);
         } finally {
           if (!signal.aborted) setIsSaving(false);
         }

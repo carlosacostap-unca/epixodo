@@ -44,5 +44,7 @@ function reconcile(base: unknown, local: unknown, remote: unknown): unknown {
 }
 
 export function reconcileWorkspace(base: WorkspaceData, local: WorkspaceData, remote: WorkspaceData): WorkspaceData {
-  return reconcile(base, local, remote) as WorkspaceData;
+  const merged = reconcile(base, local, remote) as WorkspaceData;
+  // A previous PUT may have succeeded even when its response never arrived.
+  return same(merged, remote) ? remote : merged;
 }

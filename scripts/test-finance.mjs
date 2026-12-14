@@ -376,6 +376,12 @@ global.window = {
 storage.saveWorkspace(normalized);
 assert.deepEqual(storage.loadWorkspace().financeEntries, normalized.financeEntries);
 assert.deepEqual(storage.loadWorkspace().financeDuePayments, normalized.financeDuePayments);
+assert.equal(storage.saveWorkspaceCheckpoint("owner", { confirmed: normalized, pending: stored }), true);
+assert.deepEqual(storage.loadWorkspaceCheckpoint("owner").pending.financeEntries, [debit]);
+assert.equal(storage.loadWorkspaceCheckpoint("other"), null);
+global.window.localStorage.setItem = () => { throw new Error("Quota exceeded"); };
+assert.equal(storage.saveWorkspaceCheckpoint("owner", { confirmed: stored, pending: null }), false);
+assert.deepEqual(storage.loadWorkspaceCheckpoint("owner").pending.financeEntries, [debit]);
 delete global.window;
 
 const financeViewSource = fs.readFileSync(

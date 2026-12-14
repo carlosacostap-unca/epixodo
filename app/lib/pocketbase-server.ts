@@ -53,6 +53,24 @@ function getTokenExpiry(token: string) {
 
 export type PocketBaseRequestOptions = { method?: string; body?: unknown; auth?: boolean };
 
+export class PocketBaseValidationError extends Error {
+  readonly collection: string;
+  readonly method: string;
+  readonly fields: Record<string, string>;
+
+  constructor(collection: string, method: string, data: Record<string, unknown>) {
+    super("PocketBase 400: Failed to validate record.");
+    this.collection = collection;
+    this.method = method;
+    // Never log request bodies, record values, filters or free-form server messages.
+    this.fields = Object.fromEntries(Object.entries(data).flatMap(([field, detail]) => {
+      if (!/^[a-zA-Z_]\w{0,63}$/.test(field)) return [];
+      const code = detail && typeof detail === "object" && "code" in detail ? detail.code : null;
+      return [[field, typeof code === "string" && /^validation_\w{1,80}$/.test(code) ? code : "invalid"]];
+    }));
+  }
+}
+
 export async function pocketBaseRequest<T>(
   apiPath: string,
   options: PocketBaseRequestOptions = {},
@@ -75,6 +93,10 @@ export async function pocketBaseRequest<T>(
   const payload = text ? JSON.parse(text) : null;
 
   if (!response.ok) {
+    const recordPath = url.pathname.match(/^\/api\/collections\/(\w+)\/records(?:\/[^/]+)?$/);
+    if (response.status === 400 && recordPath && (options.method === "POST" || options.method === "PATCH")) {
+      throw new PocketBaseValidationError(recordPath[1], options.method, payload?.data ?? {});
+    }
     const message =
       typeof payload?.message === "string" ? payload.message : response.statusText;
     throw new Error(`PocketBase ${response.status}: ${message}`);

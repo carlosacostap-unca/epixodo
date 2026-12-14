@@ -149,6 +149,8 @@ assert.deepEqual(reconciled.tasks, [
   { ...pending.tasks[0], priority: "low" }, remoteChanges.tasks[1],
 ]);
 assert.equal(reconcileWorkspace(loaded, loaded, remoteChanges), remoteChanges);
+const alreadySaved = structuredClone(reconciled);
+assert.equal(reconcileWorkspace(loaded, pending, alreadySaved), alreadySaved, "skip a redundant PUT after losing the response");
 assert.deepEqual(reconcileWorkspace(loaded, { ...pending, tasks: [] }, remoteChanges).tasks, [remoteChanges.tasks[1]]);
 assert.equal(db.get("ideal_day_goals")[0].goal_date, "2026-11-06");
 assert.equal(loaded.idealDayGoals[1].completed, true);

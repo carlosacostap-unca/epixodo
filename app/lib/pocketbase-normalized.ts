@@ -895,6 +895,9 @@ async function verifyDesiredIdentities(
     [collections.tasks, [...workspace.tasks.map((item) => item.id), ...workspace.expectations.map((item) => item.id)]],
     [collections.taskSubjects, workspace.tasks.flatMap((task) => task.subjectIds.map((subjectId) => `${task.id}::${subjectId}`))],
     [collections.events, workspace.subjectEvents.map((item) => item.id)],
+    [collections.financeAccounts, workspace.financeAccounts.map((item) => item.id)],
+    [collections.financeEntries, workspace.financeEntries.map((item) => item.id)],
+    [collections.financeDuePayments, workspace.financeDuePayments.map((item) => item.id)],
     [collections.locations, workspace.locationEntries.map((item) => item.id)],
     [collections.idealDayGoals, workspace.idealDayGoals.map((item) => item.id)],
   ];
