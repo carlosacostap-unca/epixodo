@@ -2,8 +2,10 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { recordSchemas, sections } from "./mcp-workspace-model";
 import { getPocketBaseWorkspace, savePocketBaseWorkspace } from "./pocketbase-server";
+import { sameWorkspace, WorkspaceReadbackError } from "./pocketbase-normalized";
+import { logMcpError } from "./mcp-log";
 import { normalizeWorkspaceData } from "./workspace-codec";
-import { normalizePhaseOrder, reorderSubjectPhases, sortedSubjectPhases, type WorkspaceData } from "./tasks";
+import { emptyWorkspace, normalizePhaseOrder, reorderSubjectPhases, sortedSubjectPhases, type WorkspaceData } from "./tasks";
 import { withWorkspaceWrite } from "./workspace-write";
 import type { AgentGrant } from "./access";
 
@@ -17,6 +19,14 @@ export const workspaceInput = z.strictObject({
 });
 type Input = z.output<typeof workspaceInput>;
 export class WorkspaceInputError extends Error {}
+export class SavedWithWarning {
+  readonly value: unknown;
+  readonly verified: boolean;
+  constructor(value: unknown, verified: boolean) {
+    this.value = value;
+    this.verified = verified;
+  }
+}
 
 function invalid(message: string): never { throw new WorkspaceInputError(message); }
 
@@ -142,6 +152,41 @@ function checkShoppingEdits(before: WorkspaceData, after: WorkspaceData, id: str
   if (previous.size) requireAction("shopping_remove");
 }
 
+// A single-record operation can succeed even if syncing another collection fails.
+// Compare the complete record (including its version), never just its ID or status.
+function verificationScope(data: WorkspaceData, target?: Input): WorkspaceData {
+  if (!target) return data;
+  const row = findRow(data, target);
+  return { ...emptyWorkspace(), [target.section]: target.section === "nutritionProfile" ? row : row ? [row] : [] };
+}
+
+export async function saveAgentWorkspace<T>(
+  owner: string, workspace: WorkspaceData, result: (saved: WorkspaceData) => T, target?: Input,
+) {
+  let saved: WorkspaceData;
+  try {
+    saved = await savePocketBaseWorkspace(owner, workspace);
+  } catch (error) {
+    // Stay inside the owner's write lock. Never retry a mutation after an ambiguous response.
+    const acknowledged = error instanceof WorkspaceReadbackError;
+    try {
+      saved = await getPocketBaseWorkspace(owner);
+    } catch (readError) {
+      logMcpError("workspace.recheck", readError);
+      if (!acknowledged) throw error;
+      logMcpError("workspace.readback", error.cause);
+      return new SavedWithWarning(result(workspace), false);
+    }
+    if (!sameWorkspace(verificationScope(saved, target), verificationScope(workspace, target))) {
+      if (acknowledged) logMcpError("workspace.readback", error.cause);
+      throw error;
+    }
+    logMcpError("workspace.saved", acknowledged ? error.cause : error);
+    return new SavedWithWarning(result(saved), true);
+  }
+  return result(saved);
+}
+
 export async function operateWorkspace(owner: string, input: Input, grants: AgentGrant[]) {
   if (input.action === "describe") return z.toJSONSchema(recordSchemas[input.section], { io: "input" });
   if (input.action === "get" || input.action === "list") {
@@ -160,7 +205,11 @@ export async function operateWorkspace(owner: string, input: Input, grants: Agen
     if (input.section === "nutritionShoppingLists" && input.action === "update" && input.fields?.items) {
       checkShoppingEdits(data, workspace, id, grants);
     }
-    const saved = await savePocketBaseWorkspace(owner, workspace);
-    return input.action === "delete" ? { deleted: true } : findRow(saved, { ...input, id });
+    const target = { ...input, id };
+    return saveAgentWorkspace(owner, workspace, (saved) => {
+      if (input.action === "delete") return { deleted: true };
+      if (input.action === "update" && !grants.includes(`${input.section}_read`)) return { updated: true, id };
+      return findRow(saved, target);
+    }, target);
   });
 }

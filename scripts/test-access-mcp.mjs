@@ -15,6 +15,7 @@ const user = { id: owner, block_workspace: false, block_journal: false, block_co
 let key;
 const tasks = [];
 const collections = new Map([["tasks", tasks]]);
+let interceptRequest;
 assert.equal(validPolicy({ areas: ["journal"], tools: ["create_task"] }), false);
 assert.equal(validPolicy({ areas: ["workspace"], tools: ["admin"] }), false);
 assert.equal(validPolicy({ areas: ["workspace"], tools: ["create_task"] }), true);
@@ -31,6 +32,7 @@ globalThis.fetch = async (url, options) => {
   assert.equal(options.headers.Authorization, "Bearer test-only");
   const [, , , collection, , id] = url.pathname.split("/");
   const data = options.body && JSON.parse(options.body);
+  interceptRequest?.(collection, options.method, data);
   if (collection === "users" && id === owner) return Response.json(user);
   if (collection === "agent_credentials") {
     if (options.method === "GET") {
@@ -114,6 +116,76 @@ async function operate(action, section, args = {}) {
 for (const section of Object.keys(emptyWorkspace())) {
   assert.equal((await operate("describe", section)).type, "object", section);
 }
+const pending = await operate("get", "tasks", { id: tasks[0].client_id });
+assert.equal(pending.status, "pending");
+const completion = await client.callTool({ name: "manage_workspace", arguments: {
+  section: "tasks", action: "update", id: pending.id,
+  fields: { status: "completed", completedAt: "2026-12-14T14:48:00Z" },
+} });
+const persisted = await operate("get", "tasks", { id: pending.id });
+assert.equal(persisted.status, "completed");
+assert.equal(persisted.completedAt, "2026-12-14T14:48:00.000Z");
+assert.notEqual(persisted.updatedAt, pending.updatedAt);
+assert.ok(!completion.isError, completion.content[0].text);
+assert.equal(completion.content.length, 1);
+assert.deepEqual(JSON.parse(completion.content[0].text), persisted);
+const normal = await operate("update", "tasks", { id: pending.id, fields: { priority: "normal" } });
+assert.equal(normal.completedAt, persisted.completedAt);
+assert.equal(normal.id, pending.id);
+await operate("update", "tasks", { id: pending.id, fields: { status: "pending" } });
+
+// A failed verification must not cause another PATCH, a false failure or a permission leak.
+async function simulateSaveFault(fault) {
+  const logs = [];
+  const originalError = console.error;
+  let patches = 0;
+  let reads = 0;
+  try {
+    console.error = (...args) => logs.push(args);
+    interceptRequest = (collection, method, data) => {
+      if (collection === "tasks" && method === "PATCH") {
+        patches++;
+        if (fault === "reject") throw new Error("Injected write rejection");
+        if (fault === "wrong-instant") data.completed_at = "2026-12-14T14:48:01Z";
+      }
+      // After tasks, the first subjects read verifies IDs. The next loads the saved workspace.
+      if (patches && collection === "subjects" && method === "GET" && ++reads >= 2) {
+        if (fault === "offline" || (fault === "transient" && reads === 2)) throw new Error("Injected readback failure");
+      }
+    };
+    const result = await client.callTool({ name: "manage_workspace", arguments: {
+      section: "tasks", action: "update", id: pending.id,
+      fields: { status: "completed", completedAt: "2026-12-14T11:48:00-03:00" },
+    } });
+    assert.ok(!JSON.stringify(result).includes("Injected"));
+    return { result, logs: JSON.stringify(logs), patches };
+  } finally {
+    interceptRequest = undefined;
+    console.error = originalError;
+  }
+}
+const rejected = await simulateSaveFault("reject");
+assert.equal(rejected.result.isError, true);
+assert.match(rejected.logs, /Injected write rejection/);
+assert.equal((await operate("get", "tasks", { id: pending.id })).status, "pending");
+const recovered = await simulateSaveFault("transient");
+assert.ok(!recovered.result.isError);
+assert.match(recovered.logs, /Injected readback failure/);
+assert.deepEqual(JSON.parse(recovered.result.content[0].text), await operate("get", "tasks", { id: pending.id }));
+const notice = JSON.parse(recovered.result.content[1].text);
+assert.ok(notice.saved && notice.verified && notice.warning);
+assert.equal(recovered.patches, 2, "only the normal two passes for tasks and parent links");
+user.agent_selection = ["task_status"];
+const unverified = await simulateSaveFault("offline");
+assert.ok(!unverified.result.isError);
+assert.deepEqual(JSON.parse(unverified.result.content[0].text), { updated: true, id: pending.id });
+const offlineNotice = JSON.parse(unverified.result.content[1].text);
+assert.ok(offlineNotice.saved && !offlineNotice.verified && offlineNotice.warning);
+delete user.agent_selection;
+const mismatch = await simulateSaveFault("wrong-instant");
+assert.equal(mismatch.result.isError, true, "a genuinely different timestamp must still fail verification");
+assert.match(mismatch.logs, /Normalized workspace verification failed/);
+await operate("update", "tasks", { id: pending.id, fields: { status: "pending" } });
 const foreign = { owner: "other-user", client_id: "foreign-account", id: "foreign-record" };
 collections.set("finance_accounts", [foreign]);
 const account = await operate("create", "financeAccounts", { fields: { name: "Banco", type: "bank", currency: "ARS" } });
@@ -127,7 +199,8 @@ await operate("delete", "financeEntries", { id: entry.id });
 const payment = await operate("create", "financeDuePayments", {fields: {accountId:account.id, description:"Luz", amountMinor:350, currency:"ARS", dueDate:"2026-12-08"}});
 const expense = {paymentId:payment.id, fields:{accountId:account.id, description:"Luz", amountMinor:350, kind:"expense", date:"2026-12-08"}};
 await denied("payment_expense", expense);
-await operate("update","financeDuePayments",{id:payment.id, fields:{status:"paid"}});
+const paidUpdate = await operate("update","financeDuePayments",{id:payment.id, fields:{status:"paid", paidAt:"2026-12-14T11:48:00-03:00"}});
+assert.equal(paidUpdate.paidAt, "2026-12-14T14:48:00.000Z");
 const paid = await call("payment_expense", expense);
 await denied("payment_expense", expense);
 await operate("delete","financeEntries",{id:paid.ids[0]});

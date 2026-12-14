@@ -1,9 +1,9 @@
 import { copyIdealDayGoals } from "./ideal-day";
 import { createIntakeFromPlan, createNutritionPlanItem, generateNutritionShoppingList } from "./nutrition";
-import { changeWorkspace, workspaceInput, WorkspaceInputError } from "./mcp-workspace";
+import { changeWorkspace, saveAgentWorkspace, workspaceInput, WorkspaceInputError } from "./mcp-workspace";
 import { isInboxTask } from "./tasks";
 import { paymentExpenseId } from "./finance";
-import { getPocketBaseWorkspace, savePocketBaseWorkspace } from "./pocketbase-server";
+import { getPocketBaseWorkspace } from "./pocketbase-server";
 import { withWorkspaceWrite } from "./workspace-write";
 
 const destinations = {
@@ -84,7 +84,6 @@ export function runWorkspaceAction(owner: string, input: Action) {
         break;
       }
     }
-    await savePocketBaseWorkspace(owner, data);
-    return { ids };
+    return saveAgentWorkspace(owner, data, () => ({ ids }));
   });
 }

@@ -86,7 +86,17 @@ generales de edición estén desmarcadas. El agente no puede administrar usuario
 cambiar sus permisos, emitir claves ni controlar sesiones.
 
 Las actualizaciones aceptan campos parciales y una versión opcional
-(`expectedUpdatedAt`). Para recibir notificaciones, el dispositivo debe conceder
+(`expectedUpdatedAt`). Al completar una tarea, `completedAt` puede incluir
+zona horaria y omitir los milisegundos. La lectura devuelve el instante en UTC
+con milisegundos.
+
+En las escrituras del espacio, el primer bloque de `content` contiene el
+resultado habitual. Si la sincronización posterior falla y el guardado se
+confirma, el MCP agrega un segundo bloque JSON con `saved: true`, `verified`
+y `warning`. Si `verified` es falso, PocketBase aceptó las escrituras pero no
+se pudo releer el resultado. Consultá el registro antes de repetir la operación.
+
+Para recibir notificaciones, el dispositivo debe conceder
 permiso al navegador y generar su suscripción Web Push.
 
 Cada titular abre **Inicio → Mi agente MCP** (o **Usuarios y agentes** si

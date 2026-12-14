@@ -3,7 +3,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { ListToolsRequestSchema, CallToolRequestSchema, ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { authenticateAgent } from "./access-store";
-import { agentTools, canEditField, operations, reminderIds, shoppingActions, type AgentGrant } from "./access";
+import { agentTools, canEditField, operations, reminderIds, shoppingActions, type AgentGrant, type AgentTool } from "./access";
 import { getFinanceCurrencySummaries } from "./finance";
 import { getNutritionDailySummary } from "./nutrition";
 import { runWorkspaceAction } from "./mcp-workspace-actions";
@@ -12,7 +12,7 @@ import { deleteCompanionConversation, listCompanionConversations, listCompanionM
 import { MAX_COMPANION_MESSAGE_LENGTH, MAX_COMPANION_TITLE_LENGTH, normalizeCompanionTitle } from "./companion";
 import { sendCompanionMessage } from "./companion-message-service";
 import { MAX_CAPTURE_AUDIO_BYTES, MAX_CAPTURE_TEXT_LENGTH, processCaptureText, transcribeCaptureAudio } from "./ai-capture";
-import { operateWorkspace, workspaceInput, WorkspaceInputError } from "./mcp-workspace";
+import { operateWorkspace, SavedWithWarning, workspaceInput, WorkspaceInputError } from "./mcp-workspace";
 import { withWorkspaceWrite } from "./workspace-write";
 import { getPushDevice, removePushDevice, savePushDevice } from "./push-reminder-store";
 import { getSubscriptionVapidDetails, parseBrowserSubscription, parseReminderZone } from "./task-push";
@@ -20,6 +20,7 @@ import { answerLimit, parseReviewAnswers } from "./daily-review";
 import { deleteReview, listReviewDates, readReview, saveReview } from "./daily-review-store";
 import { getPocketBaseWorkspace, pocketBaseRequest } from "./pocketbase-server";
 import { isValidDateOnly, normalizeTaskDraft } from "./tasks";
+import { logMcpError } from "./mcp-log";
 
 const date = z.string().refine(isValidDateOnly, "Usá una fecha válida AAAA-MM-DD.");
 const deviceKey = z.string().regex(/^[a-f0-9]{64}$/);
@@ -47,10 +48,19 @@ function workspaceAccess(grants: AgentGrant[]) {
   return { permitted, schema, summary };
 }
 
-async function toolResult(action: () => Promise<unknown>) {
+async function runTool(id: AgentTool, action: () => Promise<unknown>) {
   try {
-    return { content: [{ type: "text" as const, text: JSON.stringify(await action()) }] };
+    const result = await action();
+    const content = [{ type: "text" as const, text: JSON.stringify(result instanceof SavedWithWarning ? result.value : result) }];
+    if (result instanceof SavedWithWarning) {
+      const warning = result.verified
+        ? "El cambio quedó guardado y se confirmó al volver a leerlo. Hubo un problema al sincronizar el espacio."
+        : "PocketBase confirmó la escritura, pero falló la lectura posterior. Se devuelven los datos enviados sin verificar. Consultá el registro antes de reintentar.";
+      content.push({ type: "text", text: JSON.stringify({ saved: true, verified: result.verified, warning }) });
+    }
+    return { content };
   } catch (error) {
+    if (!(error instanceof WorkspaceInputError)) logMcpError(id, error);
     return { isError: true, content: [{ type: "text" as const, text: error instanceof WorkspaceInputError ? error.message : "No se pudo completar la operación en Epixodo." }] };
   }
 }
@@ -71,6 +81,7 @@ export async function handleMcp(request: Request) {
 
   // The server and its tool registry are rebuilt from current grants for every request.
   for (const id of agent.tools) {
+    const toolResult = (action: () => Promise<unknown>) => runTool(id, action);
     const description = agentTools[id].label;
     switch (id) {
       case "convert_capture":
@@ -129,7 +140,6 @@ export async function handleMcp(request: Request) {
             const result = await operateWorkspace(owner, input, agent.grants);
             if (input.action === "describe") return { ...result, editableFields: Object.keys(recordSchemas[input.section].shape).filter(canEdit),
               ...(input.section === "nutritionShoppingLists" ? { itemActions: shoppingActions.filter((id) => agent.grants.includes(id)) } : {}) };
-            if (input.action === "update" && !actions.includes("get")) return { updated: true, id: input.id };
             return result;
           }));
         break;

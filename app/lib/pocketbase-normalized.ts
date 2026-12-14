@@ -579,6 +579,9 @@ function nutrientRow(value: {
   };
 }
 
+// Only raised after PocketBase acknowledged every write, including stale deletions.
+export class WorkspaceReadbackError extends Error {}
+
 export async function saveNormalizedWorkspace(
   request: PocketBaseRequester,
   ownerId: string,
@@ -870,8 +873,13 @@ export async function saveNormalizedWorkspace(
 
   await verifyDesiredIdentities(request, ownerId, workspace);
   await deleteStaleRecords(request, staleByCollection);
-  const saved = await getNormalizedWorkspace(request, ownerId);
-  if (workspaceSignature(saved) !== workspaceSignature(workspace)) {
+  let saved: WorkspaceData;
+  try {
+    saved = await getNormalizedWorkspace(request, ownerId);
+  } catch (cause) {
+    throw new WorkspaceReadbackError("Could not read back the saved workspace.", { cause });
+  }
+  if (!sameWorkspace(saved, workspace)) {
     throw new Error("Normalized workspace verification failed after synchronization.");
   }
   return saved;
@@ -945,6 +953,10 @@ async function deleteStaleRecords(
   }
 }
 
+export function sameWorkspace(left: WorkspaceData, right: WorkspaceData) {
+  return workspaceSignature(left) === workspaceSignature(right);
+}
+
 function workspaceSignature(workspace: WorkspaceData) {
   const normalized = {
     ...workspace,
@@ -954,13 +966,18 @@ function workspaceSignature(workspace: WorkspaceData) {
     subjectEvents: [...workspace.subjectEvents].sort(byId),
     tasks: workspace.tasks.map((task) => ({
       ...task,
+      // PocketBase reads return UTC with milliseconds, even for inputs like 14:48:00Z.
+      completedAt: task.completedAt ? toIso(task.completedAt) : task.completedAt,
       aiSuggestion: task.aiSuggestion ?? null,
       subjectIds: [...task.subjectIds].sort(),
     })).sort(byId),
     expectations: [...workspace.expectations].sort(byId),
     financeAccounts: [...workspace.financeAccounts].sort(byId),
     financeEntries: [...workspace.financeEntries].sort(byId),
-    financeDuePayments: [...workspace.financeDuePayments].sort(byId),
+    financeDuePayments: workspace.financeDuePayments.map((payment) => ({
+      ...payment,
+      paidAt: payment.paidAt ? toIso(payment.paidAt) : payment.paidAt,
+    })).sort(byId),
     nutritionFoods: [...workspace.nutritionFoods].sort(byId),
     nutritionRecipes: workspace.nutritionRecipes.map((recipe) => ({ ...recipe, ingredients: [...recipe.ingredients].sort(byId) })).sort(byId),
     nutritionPlanItems: [...workspace.nutritionPlanItems].sort(byId),
