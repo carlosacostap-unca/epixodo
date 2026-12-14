@@ -1,10 +1,11 @@
 import { pocketBaseRequest as request } from "../app/lib/pocketbase-server.ts";
-import { areaIds, toolIds } from "../app/lib/access.ts";
+import { areaIds, grantIds } from "../app/lib/access.ts";
 import { normalizedSchema, normalizedAccessRules, createRule, ownerRule } from "./normalized-schema-manifest.mjs";
 
 const usersName = process.env.POCKETBASE_USERS_COLLECTION || "users";
 const users = await request(`/api/collections/${encodeURIComponent(usersName)}`);
 const toolsOnly = process.argv[2] === "--tools-only";
+const toolIds = [...grantIds, "manage_workspace", "reminder_subscription"];
 const protectedFields = [
   ...[...areaIds.map((id) => "block_" + id), "access_admin"].map((name) => ({ name, type: "bool" })),
   { name: "agent_tools", type: "select", maxSelect: toolIds.length, values: toolIds },
@@ -32,29 +33,37 @@ for (const wanted of protectedFields) {
     throw new Error(`Campo incompatible: ${usersName}.${wanted.name}`);
   }
 }
+const selection = users.fields.find(({ name }) => name === "agent_selection");
+if (!selection) fields.push({ name: "agent_selection", type: "json", maxSize: 8192 });
+else if (selection.type !== "json" || selection.hidden || selection.required) {
+  throw new Error("Campo incompatible: agent_selection");
+}
 const userRules = {
   createRule: extend(users.createRule, protectedCreate),
   updateRule: extend(users.updateRule, protectedUpdate),
   manageRule: extend(users.manageRule, protectedUpdate),
 };
+if (toolsOnly && (!users.fields.some((field) => field.name === "agent_tools") || fields.length !== users.fields.length + (selection ? 0 : 1) ||
+      Object.entries(userRules).some(([key, value]) => users[key] !== value))) {
+  throw new Error("Primero se requiere el esquema de acceso de Epixodo.");
+}
+userRules.createRule = extend(userRules.createRule, "@request.body.agent_selection:isset = false");
+for (const key of ["updateRule", "manageRule"]) {
+  userRules[key] = extend(userRules[key], "@request.body.agent_selection:changed = false");
+}
+if (JSON.stringify(fields) !== JSON.stringify(users.fields) || Object.entries(userRules).some(([k,v]) => users[k] !== v)) {
+  await request(`/api/collections/${users.id}`, { method: "PATCH", body: { fields, ...userRules } });
+}
 if (toolsOnly) {
-  if (!users.fields.some((field) => field.name === "agent_tools") || fields.length !== users.fields.length ||
-      Object.entries(userRules).some(([key, value]) => users[key] !== value)) {
-    throw new Error("Primero se requiere el esquema de acceso de Epixodo.");
-  }
-  if (JSON.stringify(fields) !== JSON.stringify(users.fields)) {
-    await request(`/api/collections/${users.id}`, { method: "PATCH", body: { fields } });
-  }
   const verified = await request(`/api/collections/${users.id}`);
   const field = verified.fields.find((item) => item.name === "agent_tools");
-  if (field?.maxSelect !== toolIds.length || !toolIds.every((id) => field.values.includes(id))) {
+  if (field?.maxSelect !== toolIds.length || !toolIds.every((id) => field.values.includes(id)) ||
+      !verified.fields.some((item) => item.name === "agent_selection" && item.type === "json") ||
+      Object.entries(userRules).some(([key, value]) => verified[key] !== value)) {
     throw new Error("No se pudo verificar el catálogo de permisos MCP.");
   }
   console.log(`Catálogo MCP verificado: ${toolIds.length} opciones disponibles.`);
   process.exit(0);
-}
-if (JSON.stringify(fields) !== JSON.stringify(users.fields) || Object.entries(userRules).some(([k,v]) => users[k] !== v)) {
-  await request(`/api/collections/${users.id}`, { method: "PATCH", body: { fields, ...userRules } });
 }
 
 const name = "agent_credentials";

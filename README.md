@@ -34,12 +34,26 @@ puede crear cuentas y asignar las áreas Espacio personal, Compañía y Cierre d
 día. Espacio personal reúne los módulos que se sincronizan juntos. Al quitar un
 área se quitan también las herramientas del agente que dependen de ella.
 
-**Habilitar acceso personal completo** selecciona las tres áreas y todas las
-herramientas personales. **Delegar todas las áreas habilitadas** respeta las áreas
-que ya tiene la cuenta. Revisá la selección y pulsá **Guardar permisos**.
+En **Acciones autorizadas para el agente MCP**, elegí por módulo si el agente
+puede consultar, crear, editar o eliminar. La misma casilla controla la acción en
+`manage_workspace` y en las herramientas específicas del módulo. También podés
+configurar las capturas, los avisos, los cierres y las conversaciones.
+**Todas** respeta las áreas habilitadas. **Habilitar todas las áreas y acciones**
+selecciona las tres áreas y todas las acciones. Revisá y pulsá **Guardar permisos**.
+
 Para actualizar una instalación que ya tiene el módulo de usuarios, ejecutá
 `npm run schema:access -- --tools-only` antes de publicar esta versión.
-Las delegaciones guardadas conservan su selección hasta que las edites.
+El comando amplía el catálogo de `agent_tools` y agrega el campo protegido
+`agent_selection`. Las delegaciones anteriores conservan su alcance.
+
+Cada titular puede limitar los permisos desde **Inicio → Mi agente MCP →
+Acciones de mi agente**. En **Usuarios y agentes**, elegí la pestaña **Cuentas**
+para administrar permisos o **Mi agente MCP** para modificar tu selección.
+**Solo lectura** marca las consultas
+autorizadas. **Ninguna** pausa el agente sin revocar su clave. Los cambios se
+aplican al pulsar **Guardar acciones**. Hasta el primer guardado se usan todos
+los permisos autorizados. Después, solo se habilitan las acciones que coinciden
+con la selección del titular y los permisos vigentes de la cuenta.
 
 Con acceso completo, el agente puede operar sobre planificación, bandeja, agenda,
 esperas, finanzas, nutrición, recordatorios, cierres y conversaciones del titular.

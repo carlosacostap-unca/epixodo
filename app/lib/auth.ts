@@ -1,4 +1,4 @@
-import { policyFromRecord } from "./access";
+import { policyFromRecord, selectedGrants } from "./access";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import {
@@ -21,6 +21,7 @@ type PocketBaseAuthResponse = {
   token?: unknown;
   record?: {
     access_admin?: unknown;
+    agent_selection?: unknown;
     id?: unknown;
     email?: unknown;
     name?: unknown;
@@ -85,11 +86,13 @@ async function requestPocketBaseAuth(
     throw new AuthenticationError("PocketBase devolvió una sesión inválida.", 502);
   }
 
+  const policy = policyFromRecord(payload.record);
   return {
     token: payload.token,
     user: {
       admin: payload.record.access_admin === true,
-      policy: policyFromRecord(payload.record),
+      policy,
+      agentSelection: selectedGrants(policy, payload.record.agent_selection),
       id: payload.record.id,
       email: payload.record.email,
       name: typeof payload.record.name === "string" ? payload.record.name : "",

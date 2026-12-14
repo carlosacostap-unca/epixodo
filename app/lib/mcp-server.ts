@@ -3,7 +3,8 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { ListToolsRequestSchema, CallToolRequestSchema, ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { authenticateAgent } from "./access-store";
-import { agentTools } from "./access";
+import { agentTools, operations, reminderIds, sectionModule, type AgentGrant } from "./access";
+import { sections } from "./mcp-workspace-model";
 import { deleteCompanionConversation, listCompanionConversations, listCompanionMessages, renameCompanionConversation } from "./companion-persistence";
 import { MAX_COMPANION_MESSAGE_LENGTH, MAX_COMPANION_TITLE_LENGTH, normalizeCompanionTitle } from "./companion";
 import { sendCompanionMessage } from "./companion-message-service";
@@ -18,6 +19,29 @@ import { getPocketBaseWorkspace, pocketBaseRequest } from "./pocketbase-server";
 import { isValidDateOnly, normalizeTaskDraft } from "./tasks";
 
 const date = z.string().refine(isValidDateOnly, "Usá una fecha válida AAAA-MM-DD.");
+const deviceKey = z.string().regex(/^[a-f0-9]{64}$/);
+const reminderInputs = {
+  status: z.strictObject({ action: z.literal("status"), deviceKey: deviceKey.optional() }),
+  register: z.strictObject({ action: z.literal("register"), timeZone: z.string(), subscription: z.strictObject({
+    endpoint: z.string(), keys: z.strictObject({ auth: z.string(), p256dh: z.string() }),
+  }) }),
+  unregister: z.strictObject({ action: z.literal("unregister"), deviceKey }),
+};
+
+function workspaceAccess(grants: AgentGrant[]) {
+  const entries = sections.map((section) => {
+    const allowed = operations.filter((op) => grants.includes(`${sectionModule[section]}_${op}`));
+    const actions = allowed.flatMap((op) => op === "read" ? ["list", "get"] : [op]);
+    return { section, actions };
+  }).filter(({ actions }) => actions.length);
+  const permitted = new Map(entries.map(({ section, actions }) => [section, ["describe", ...actions]]));
+  const schema = workspaceInput.extend({
+    section: z.enum([...permitted.keys()]),
+    action: z.enum(workspaceInput.shape.action.options.filter((action) => [...permitted.values()].some((list) => list.includes(action)))),
+  });
+  const summary = entries.map(({ section, actions }) => `${section} (${actions.join(", ")})`).join(", ");
+  return { permitted, schema, summary };
+}
 
 async function toolResult(action: () => Promise<unknown>) {
   try {
@@ -45,10 +69,18 @@ export async function handleMcp(request: Request) {
   for (const id of agent.tools) {
     const description = agentTools[id].label;
     switch (id) {
-      case "manage_workspace":
-        server.registerTool(id, { description: description + ". Usá describe para ver los campos de una sección, list/get para consultarla y create/update/delete para modificar un registro propio. Las tareas incluyen bandeja y recordatorios.", inputSchema: workspaceInput },
-          (input) => toolResult(() => operateWorkspace(owner, input)));
+      case "manage_workspace": {
+        const { permitted, schema, summary } = workspaceAccess(agent.grants);
+        server.registerTool(id, { description: "Usá describe para ver los campos. Acciones permitidas por sección: " + summary, inputSchema: schema },
+          (input) => toolResult(async () => {
+            const actions = permitted.get(input.section);
+            if (!actions?.includes(input.action)) throw new WorkspaceInputError("Acción no autorizada para esta sección.");
+            const result = await operateWorkspace(owner, input);
+            if (input.action === "update" && !actions.includes("get")) return { updated: true, id: input.id };
+            return result;
+          }));
         break;
+      }
       case "process_capture":
         server.registerTool(id, { description: description + ". Devuelve el título, notas y sugerencia para revisar o guardar en la bandeja con manage_workspace.",
           inputSchema: { input: z.union([
@@ -65,15 +97,11 @@ export async function handleMcp(request: Request) {
       case "list_reviews":
         server.registerTool(id, { description }, () => toolResult(() => listReviewDates(owner)));
         break;
-      case "reminder_subscription":
-        server.registerTool(id, { description: description + ". Para registrar avisos, el dispositivo debe conceder permiso y proporcionar su suscripción Web Push.",
-          inputSchema: { input: z.discriminatedUnion("action", [
-            z.strictObject({ action: z.literal("status"), deviceKey: z.string().regex(/^[a-f0-9]{64}$/).optional() }),
-            z.strictObject({ action: z.literal("register"), timeZone: z.string(), subscription: z.strictObject({
-              endpoint: z.string(), keys: z.strictObject({ auth: z.string(), p256dh: z.string() }),
-            }) }),
-            z.strictObject({ action: z.literal("unregister"), deviceKey: z.string().regex(/^[a-f0-9]{64}$/) }),
-          ]) } }, ({ input }) => toolResult(async () => {
+      case "reminder_subscription": {
+        const permitted = reminderIds.filter((op) => agent.grants.includes(`reminder_${op}`));
+        const [first, ...rest] = permitted.map((op) => reminderInputs[op]);
+        server.registerTool(id, { description: description + ". Acciones permitidas: " + permitted.join(", "),
+          inputSchema: { input: z.discriminatedUnion("action", [first, ...rest]) } }, ({ input }) => toolResult(async () => {
             if (input.action === "unregister") {
               await removePushDevice(input.deviceKey, owner);
               return { enabled: false };
@@ -91,6 +119,7 @@ export async function handleMcp(request: Request) {
             return { enabled: true, deviceKey };
           }));
         break;
+      }
       case "delete_review":
         server.registerTool(id, { description, inputSchema: { date } }, ({ date }) => toolResult(async () => ({ deleted: await deleteReview(owner, date) })));
         break;

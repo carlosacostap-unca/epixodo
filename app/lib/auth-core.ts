@@ -10,6 +10,7 @@ export type AuthenticatedUser = {
   name: string;
   admin: boolean;
   policy: AccessPolicy;
+  agentSelection: AccessPolicy["tools"];
 };
 
 export type AccountView = "admin" | "user";

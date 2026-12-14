@@ -49,7 +49,7 @@ export default function ModuleLauncher({ areas, admin }: { areas: AccessArea[]; 
               <li className="sm:last:odd:col-span-2">
                 <Link href="/usuarios" prefetch={false} className="grid h-full gap-1 bg-(--workspace-surface) p-5 hover:bg-(--workspace-hover)">
                   <span className={ui.panelTitle}>{admin ? "Usuarios y agentes" : "Mi agente MCP"}</span>
-                  <span className="text-sm text-(--workspace-muted)">{admin ? "Gestioná las cuentas y las herramientas de cada agente." : "Consultá tus permisos y conectá tu agente."}</span>
+                  <span className="text-sm text-(--workspace-muted)">{admin ? "Gestioná las cuentas y las herramientas de cada agente." : "Elegí las acciones y conectá tu agente."}</span>
                 </Link>
               </li>
             </ul>

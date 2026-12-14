@@ -1,3 +1,5 @@
+import type { WorkspaceData } from "./tasks";
+
 export const areas = {
   workspace: "Espacio personal",
   journal: "Cierre del día",
@@ -27,16 +29,76 @@ export const agentTools = {
 } as const;
 export type AgentTool = keyof typeof agentTools;
 export const toolIds = Object.keys(agentTools) as AgentTool[];
-export type AccessPolicy = { areas: AccessArea[]; tools: AgentTool[] };
+
+export const workspaceModules = {
+  tasks: "Tareas y bandeja",
+  planning: "Asuntos, fases, entregables y eventos",
+  agenda: "Agenda y ubicaciones",
+  expectations: "Esperas",
+  finances: "Finanzas",
+  nutrition: "Nutrición",
+} as const;
+export type WorkspaceModule = keyof typeof workspaceModules;
+export const moduleIds = Object.keys(workspaceModules) as WorkspaceModule[];
+export const sectionModule = {
+  tasks: "tasks", subjects: "planning", phases: "planning", deliverables: "planning", subjectEvents: "planning",
+  idealDayGoals: "agenda", locationEntries: "agenda", expectations: "expectations",
+  financeAccounts: "finances", financeEntries: "finances", financeDuePayments: "finances",
+  nutritionProfile: "nutrition", nutritionFoods: "nutrition", nutritionRecipes: "nutrition",
+  nutritionPlanItems: "nutrition", nutritionIntakeEntries: "nutrition", nutritionHydrationEntries: "nutrition",
+  nutritionShoppingLists: "nutrition",
+} satisfies Record<keyof WorkspaceData, WorkspaceModule>;
+export const operations = ["read", "create", "update", "delete"] as const;
+export type Operation = typeof operations[number];
+export const reminderActions = { status: "Consultar estado", register: "Activar avisos", unregister: "Desactivar avisos" };
+export const reminderIds = Object.keys(reminderActions) as (keyof typeof reminderActions)[];
+const workspaceGrants = moduleIds.flatMap((module) => operations.map((op) => `${module}_${op}` as const));
+const reminderGrants = reminderIds.map((op) => `reminder_${op}` as const);
+const directTools = toolIds.filter((id) => id !== "manage_workspace" && id !== "reminder_subscription");
+export const grantIds = [...directTools, ...workspaceGrants, ...reminderGrants];
+export type AgentGrant = typeof grantIds[number];
+export type AccessPolicy = { areas: AccessArea[]; tools: AgentGrant[] };
+
+export function grantArea(id: AgentGrant): AccessArea {
+  return id in agentTools ? agentTools[id as AgentTool].area : "workspace";
+}
+
+// A shortcut and the corresponding manage_workspace operation share one control.
+// Keep their grants distinct so older, shortcut-only accounts retain their limits.
+const shortcuts: Partial<Record<typeof workspaceGrants[number], AgentGrant>> = {
+  tasks_read: "list_tasks", tasks_create: "create_task", finances_read: "read_finances",
+  agenda_read: "read_agenda", nutrition_read: "read_nutrition", expectations_read: "list_expectations",
+};
+export function operationGrants(module: WorkspaceModule, op: Operation): AgentGrant[] {
+  const id = `${module}_${op}` as const;
+  const shortcut = shortcuts[id];
+  return shortcut ? [id, shortcut] : [id];
+}
+
+export function registeredTools(grants: AgentGrant[]) {
+  return toolIds.filter((id) => {
+    if (id === "manage_workspace") return workspaceGrants.some((grant) => grants.includes(grant));
+    if (id === "reminder_subscription") return reminderGrants.some((grant) => grants.includes(grant));
+    return grants.includes(id);
+  });
+}
+
+export function selectedGrants(policy: AccessPolicy, selection: unknown): AgentGrant[] {
+  // Null is an existing account that has never customized its agent. [] explicitly pauses it.
+  if (selection == null) return policy.tools;
+  return policy.tools.filter((id) => Array.isArray(selection) && selection.includes(id));
+}
 
 export function delegateAll(selected: AccessArea[]): AccessPolicy {
-  return { areas: [...selected], tools: toolIds.filter((id) => selected.includes(agentTools[id].area)) };
+  return { areas: [...selected], tools: grantIds.filter((id) => selected.includes(grantArea(id))) };
 }
 
 export function policyFromRecord(record: Record<string, unknown>): AccessPolicy {
   const allowed = areaIds.filter((area) => record[`block_${area}`] === false);
-  const selected = record.agent_tools;
-  const tools = toolIds.filter((id) => Array.isArray(selected) && selected.includes(id) && allowed.includes(agentTools[id].area));
+  const selected = new Set(Array.isArray(record.agent_tools) ? record.agent_tools : []);
+  if (selected.has("manage_workspace")) workspaceGrants.forEach((id) => selected.add(id));
+  if (selected.has("reminder_subscription")) reminderGrants.forEach((id) => selected.add(id));
+  const tools = grantIds.filter((id) => selected.has(id) && allowed.includes(grantArea(id)));
   return { areas: allowed, tools };
 }
 
@@ -44,7 +106,8 @@ export function validPolicy(input: unknown): input is AccessPolicy {
   if (!input || typeof input !== "object" || !("areas" in input) || !("tools" in input)) return false;
   const { areas: selected, tools } = input;
   return Array.isArray(selected) && selected.every((id) => areaIds.includes(id)) &&
-    Array.isArray(tools) && tools.every((id: AgentTool) => toolIds.includes(id) && selected.includes(agentTools[id].area));
+    Array.isArray(tools) && tools.length === new Set(tools).size &&
+    tools.every((id: AgentGrant) => grantIds.includes(id) && selected.includes(grantArea(id)));
 }
 
 export function policyFields(policy: AccessPolicy) {

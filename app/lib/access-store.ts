@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { pocketBaseRequest } from "./pocketbase-server";
-import { policyFromRecord, type AccessPolicy } from "./access";
+import { policyFromRecord, registeredTools, selectedGrants, type AccessPolicy } from "./access";
 
 export const usersPath = `/api/collections/${encodeURIComponent(process.env.POCKETBASE_USERS_COLLECTION || "users")}/records`;
 const keysPath = "/api/collections/agent_credentials/records";
@@ -58,5 +58,6 @@ export async function authenticateAgent(authorization: string | null) {
   const key = await findKey(`digest = "${digest(token)}"`);
   if (!key) return null;
   const owner = await pocketBaseRequest<UserRecord>(`${usersPath}/${encodeURIComponent(key.owner)}`);
-  return { owner: owner.id, tools: policyFromRecord(owner).tools };
+  const grants = selectedGrants(policyFromRecord(owner), owner.agent_selection);
+  return { owner: owner.id, tools: registeredTools(grants), grants };
 }

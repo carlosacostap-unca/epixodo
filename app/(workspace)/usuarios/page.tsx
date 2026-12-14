@@ -15,5 +15,5 @@ export default async function UsersPage() {
     user.view === "admin" ? listAccounts() : Promise.resolve([]),
     ownerKey(user.id),
   ]);
-  return <AccessScreen key={user.view} user={user} accounts={accounts} hasKey={Boolean(credential)} />;
+  return <AccessScreen key={user.id + user.view} user={user} accounts={accounts} hasKey={Boolean(credential)} />;
 }
