@@ -56,7 +56,7 @@ session = null;
 assert.equal((await pick([])).status, 401);
 session = { id: "target", view: "user", policy, agentSelection: policy.tools };
 assert.equal((await pick([], "another")).status, 409);
-for (const invalid of [["save_review"], ["tasks_read"], ["read_review", "read_review"], ["unknown"], null, "read_review"]) {
+for (const invalid of [["edit_review"], ["tasks_read"], ["read_review", "read_review"], ["unknown"], null, "read_review"]) {
   assert.equal((await pick(invalid)).status, 400);
 }
 assert.equal(writes, 2);
@@ -67,4 +67,14 @@ session.agentSelection = [];
 assert.equal((await issueKey(req({}, "POST", { "X-Workspace-Owner": "target" }))).status, 403);
 assert.deepEqual(await (await pick(policy.tools)).json(), { tools: policy.tools });
 assert.deepEqual(record, { ...before, agent_selection: policy.tools });
+session.policy = { areas: ["workspace", "journal"], tools: ["list_tasks", "read_review"] };
+const additions = ["tasks_edit", "tasks_delete", "payment_status"];
+assert.equal((await pick(additions)).status, 400);
+session.admin = true;
+assert.equal((await pick(["conversation_start"])).status, 400);
+assert.equal((await pick(additions, "another")).status, 409);
+assert.deepEqual(await (await pick(additions)).json(), {tools:additions});
+assert.deepEqual(record.agent_tools, [...session.policy.tools, ...additions]);
+assert.deepEqual(record.agent_selection, additions);
+assert.equal(record.block_workspace, before.block_workspace);
 console.log("Rutas web verificadas: administración, alta, permisos de áreas y delegación.");

@@ -2,6 +2,8 @@ import { createId, isValidDateOnly } from "./tasks";
 import type { ItemReminder } from "./item-reminders";
 import { validExpenseDetails, type ExpenseDetails } from "./expense-details";
 
+export const paymentExpenseId = (paymentId: string) => `payment-expense-${paymentId}`;
+
 export type FinanceAccountType =
   | "cash"
   | "bank"

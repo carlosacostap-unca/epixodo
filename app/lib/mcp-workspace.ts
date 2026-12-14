@@ -5,6 +5,7 @@ import { getPocketBaseWorkspace, savePocketBaseWorkspace } from "./pocketbase-se
 import { normalizeWorkspaceData } from "./workspace-codec";
 import { normalizePhaseOrder, reorderSubjectPhases, sortedSubjectPhases, type WorkspaceData } from "./tasks";
 import { withWorkspaceWrite } from "./workspace-write";
+import type { AgentGrant } from "./access";
 
 export const workspaceInput = z.strictObject({
   section: z.enum(sections),
@@ -120,7 +121,28 @@ export function changeWorkspace(data: WorkspaceData, input: Input, now = new Dat
   return { workspace: normalized, id };
 }
 
-export async function operateWorkspace(owner: string, input: Input) {
+function checkShoppingEdits(before: WorkspaceData, after: WorkspaceData, id: string | undefined, grants: AgentGrant[]) {
+  const items = (data: WorkspaceData) => data.nutritionShoppingLists.find((list) => list.id === id)?.items ?? [];
+  const previous = new Map(items(before).map((item) => [item.id, item]));
+  const requireAction = (action: AgentGrant) => {
+    if (!grants.includes(action)) invalid("No se autorizó este cambio de productos en la lista.");
+  };
+  for (const { checked, ...fields } of items(after)) {
+    const original = previous.get(fields.id);
+    if (!original) {
+      requireAction("shopping_add");
+      if (checked) requireAction("shopping_check");
+    } else {
+      const { checked: wasChecked, ...oldFields } = original;
+      if (wasChecked !== checked) requireAction("shopping_check");
+      if (!isDeepStrictEqual(oldFields, fields)) requireAction("shopping_edit");
+      previous.delete(fields.id);
+    }
+  }
+  if (previous.size) requireAction("shopping_remove");
+}
+
+export async function operateWorkspace(owner: string, input: Input, grants: AgentGrant[]) {
   if (input.action === "describe") return z.toJSONSchema(recordSchemas[input.section], { io: "input" });
   if (input.action === "get" || input.action === "list") {
     const data = await getPocketBaseWorkspace(owner);
@@ -133,7 +155,11 @@ export async function operateWorkspace(owner: string, input: Input) {
     invalid("La lectura y escritura del espacio deben usar el mismo almacenamiento.");
   }
   return withWorkspaceWrite(owner, async () => {
-    const { workspace, id } = changeWorkspace(await getPocketBaseWorkspace(owner), input);
+    const data = await getPocketBaseWorkspace(owner);
+    const { workspace, id } = changeWorkspace(data, input);
+    if (input.section === "nutritionShoppingLists" && input.action === "update" && input.fields?.items) {
+      checkShoppingEdits(data, workspace, id, grants);
+    }
     const saved = await savePocketBaseWorkspace(owner, workspace);
     return input.action === "delete" ? { deleted: true } : findRow(saved, { ...input, id });
   });

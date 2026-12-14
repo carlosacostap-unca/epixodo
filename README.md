@@ -34,10 +34,11 @@ puede crear cuentas y asignar las áreas Espacio personal, Compañía y Cierre d
 día. Espacio personal reúne los módulos que se sincronizan juntos. Al quitar un
 área se quitan también las herramientas del agente que dependen de ella.
 
-En **Acciones autorizadas para el agente MCP**, elegí por módulo si el agente
-puede consultar, crear, editar o eliminar. La misma casilla controla la acción en
-`manage_workspace` y en las herramientas específicas del módulo. También podés
-configurar las capturas, los avisos, los cierres y las conversaciones.
+En **Acciones autorizadas para el agente MCP**, elegí por tipo de registro si el
+agente puede consultar, crear, editar o eliminar. Hay 120 casillas con todas las
+áreas habilitadas. Buscá por módulo o acción. Con una búsqueda activa, **Marcar
+visibles** afecta solo las filas visibles del grupo. Los tres botones junto al
+buscador siempre se aplican al catálogo completo disponible.
 **Todas** respeta las áreas habilitadas. **Habilitar todas las áreas y acciones**
 selecciona las tres áreas y todas las acciones. Revisá y pulsá **Guardar permisos**.
 
@@ -49,8 +50,11 @@ El comando amplía el catálogo de `agent_tools` y agrega el campo protegido
 Cada titular puede limitar los permisos desde **Inicio → Mi agente MCP →
 Acciones de mi agente**. En **Usuarios y agentes**, elegí la pestaña **Cuentas**
 para administrar permisos o **Mi agente MCP** para modificar tu selección.
-**Solo lectura** marca las consultas
-autorizadas. **Ninguna** pausa el agente sin revocar su clave. Los cambios se
+Quien administra puede agregar acciones para su propio agente en cualquiera de
+sus áreas habilitadas desde **Mi agente MCP**, incluso en la vista de usuario.
+Esto solo afecta su propio agente. Las demás cuentas eligen dentro de los
+permisos asignados por administración.
+**Solo lectura** marca las consultas autorizadas. **Ninguna** pausa el agente sin revocar su clave. Los cambios se
 aplican al pulsar **Guardar acciones**. Hasta el primer guardado se usan todos
 los permisos autorizados. Después, solo se habilitan las acciones que coinciden
 con la selección del titular y los permisos vigentes de la cuenta.
@@ -59,6 +63,28 @@ Con acceso completo, el agente puede operar sobre planificación, bandeja, agend
 esperas, finanzas, nutrición, recordatorios, cierres y conversaciones del titular.
 En `manage_workspace`, elegí una sección y usá `describe` para consultar sus
 campos, `list` y `get` para leer, o `create`, `update` y `delete` para escribir.
+Al crear un registro se permiten los datos iniciales. Para editarlo, consultá
+`editableFields` con `describe` y enviá solo los cambios. Los campos con casilla
+propia requieren ese permiso incluso cuando se habilita **Editar**. En las listas
+de compras, `itemActions` indica si se pueden agregar, modificar, marcar o quitar
+productos. Las consultas conjuntas de finanzas, agenda y nutrición solo se
+ofrecen si se pueden leer todas sus secciones.
+
+| Módulo | Acciones específicas |
+| --- | --- |
+| Tareas y bandeja | Cambiar estado, prioridad, fechas, asignaciones, jerarquía, recordatorios y revisión. Procesar texto o audio por separado. Convertir una captura con `convert_capture` requiere permiso de creación en el destino y retira la captura de la bandeja. |
+| Planificación | Cambiar horizonte y jerarquía de asuntos, ordenar fases, ajustar fechas y configurar avisos de eventos. |
+| Agenda y esperas | Completar, reabrir o reutilizar objetivos (`copy_goals`), registrar ubicación real, resolver y reabrir esperas, programar recordatorios. |
+| Finanzas | Consultar totales (`finance_summary`), corregir saldos iniciales, cambiar estados y avisos de pagos y asociar un egreso a un pago realizado (`payment_expense`). |
+| Nutrición | Consultar totales diarios (`nutrition_summary`), editar ingredientes, copiar comidas (`copy_meal`), registrar consumos del plan (`consume_meal`), generar listas (`generate_shopping`) y gestionar productos. |
+| Avisos | Consultar el estado, activar o desactivar las notificaciones del dispositivo. |
+| Cierre del día | Listar fechas, leer, crear, editar o eliminar cierres. |
+| Compañía | Listar conversaciones, leer mensajes, iniciar, continuar, renombrar o eliminar conversaciones. |
+
+Las operaciones específicas permiten ejecutar esa acción aunque las casillas
+generales de edición estén desmarcadas. El agente no puede administrar usuarios,
+cambiar sus permisos, emitir claves ni controlar sesiones.
+
 Las actualizaciones aceptan campos parciales y una versión opcional
 (`expectedUpdatedAt`). Para recibir notificaciones, el dispositivo debe conceder
 permiso al navegador y generar su suscripción Web Push.

@@ -18,14 +18,17 @@ async function manage(request: Request) {
     if (request.method === "PATCH") {
       const body = await request.json().catch(() => null);
       const selection = { areas: user.policy.areas, tools: body?.tools };
-      if (!validPolicy(selection) || selection.tools.some((id) => !user.policy.tools.includes(id))) {
+      if (!validPolicy(selection) || (!user.admin && selection.tools.some((id) => !user.policy.tools.includes(id)))) {
         return Response.json({ error: "Revisá las acciones autorizadas para tu cuenta." }, { status: 400 });
       }
+      // Administrators may extend only their own agent grants, within their existing areas.
+      const authorized = [...new Set([...user.policy.tools, ...selection.tools])];
       const saved = await pocketBaseRequest<{ agent_selection?: unknown }>(`${usersPath}/${encodeURIComponent(user.id)}`, {
-        method: "PATCH", body: { agent_selection: selection.tools },
+        method: "PATCH", body: { agent_selection: selection.tools,
+          ...(user.admin && authorized.length > user.policy.tools.length ? { agent_tools: authorized } : {}) },
       });
       if (!Array.isArray(saved.agent_selection)) throw new Error("Missing agent selection");
-      return Response.json({ tools: selectedGrants(user.policy, saved.agent_selection) }, { headers: { "Cache-Control": "no-store" } });
+      return Response.json({ tools: selectedGrants(selection, saved.agent_selection) }, { headers: { "Cache-Control": "no-store" } });
     }
     if (request.method === "DELETE") {
       await revokeKey(user.id);

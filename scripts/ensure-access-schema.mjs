@@ -1,11 +1,10 @@
 import { pocketBaseRequest as request } from "../app/lib/pocketbase-server.ts";
-import { areaIds, grantIds } from "../app/lib/access.ts";
+import { areaIds, storedGrantIds as toolIds } from "../app/lib/access.ts";
 import { normalizedSchema, normalizedAccessRules, createRule, ownerRule } from "./normalized-schema-manifest.mjs";
 
 const usersName = process.env.POCKETBASE_USERS_COLLECTION || "users";
 const users = await request(`/api/collections/${encodeURIComponent(usersName)}`);
 const toolsOnly = process.argv[2] === "--tools-only";
-const toolIds = [...grantIds, "manage_workspace", "reminder_subscription"];
 const protectedFields = [
   ...[...areaIds.map((id) => "block_" + id), "access_admin"].map((name) => ({ name, type: "bool" })),
   { name: "agent_tools", type: "select", maxSelect: toolIds.length, values: toolIds },

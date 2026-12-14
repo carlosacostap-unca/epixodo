@@ -11,6 +11,7 @@ import {
   patchFinanceAccount,
   patchFinanceDuePayment,
   patchFinanceEntry,
+  paymentExpenseId,
   removeFinanceAccount,
   setFinanceDuePaymentStatus,
   sortedFinanceDuePayments,
@@ -30,7 +31,7 @@ export type FinanceData = {
   financeDuePayments: FinanceDuePayment[];
 };
 
-export const paymentExpenseId = (paymentId: string) => `payment-expense-${paymentId}`;
+export { paymentExpenseId };
 
 export function useFinanceWorkspace(
   { financeAccounts, financeEntries, financeDuePayments }: FinanceData,

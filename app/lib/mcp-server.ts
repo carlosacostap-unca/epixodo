@@ -3,8 +3,11 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { ListToolsRequestSchema, CallToolRequestSchema, ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { authenticateAgent } from "./access-store";
-import { agentTools, operations, reminderIds, sectionModule, type AgentGrant } from "./access";
-import { sections } from "./mcp-workspace-model";
+import { agentTools, canEditField, operations, reminderIds, shoppingActions, type AgentGrant } from "./access";
+import { getFinanceCurrencySummaries } from "./finance";
+import { getNutritionDailySummary } from "./nutrition";
+import { runWorkspaceAction } from "./mcp-workspace-actions";
+import { recordSchemas, sections } from "./mcp-workspace-model";
 import { deleteCompanionConversation, listCompanionConversations, listCompanionMessages, renameCompanionConversation } from "./companion-persistence";
 import { MAX_COMPANION_MESSAGE_LENGTH, MAX_COMPANION_TITLE_LENGTH, normalizeCompanionTitle } from "./companion";
 import { sendCompanionMessage } from "./companion-message-service";
@@ -30,8 +33,9 @@ const reminderInputs = {
 
 function workspaceAccess(grants: AgentGrant[]) {
   const entries = sections.map((section) => {
-    const allowed = operations.filter((op) => grants.includes(`${sectionModule[section]}_${op}`));
-    const actions = allowed.flatMap((op) => op === "read" ? ["list", "get"] : [op]);
+    const editable = Object.keys(recordSchemas[section].shape).some((name) => canEditField(grants, section, name));
+    const allowed = operations.filter((op) => op === "edit" ? editable : grants.includes(`${section}_${op}`));
+    const actions = allowed.flatMap((op) => op === "read" ? ["list", "get"] : [op === "edit" ? "update" : op]);
     return { section, actions };
   }).filter(({ actions }) => actions.length);
   const permitted = new Map(entries.map(({ section, actions }) => [section, ["describe", ...actions]]));
@@ -69,24 +73,73 @@ export async function handleMcp(request: Request) {
   for (const id of agent.tools) {
     const description = agentTools[id].label;
     switch (id) {
+      case "convert_capture":
+        server.registerTool(id, { description: description + ". Requiere permiso para crear en el destino. Para revisar una tarea usá update en tasks.",
+          inputSchema: { captureId: z.string().min(1).max(160), section: z.enum(["subjectEvents", "locationEntries", "expectations", "financeEntries", "financeDuePayments", "nutritionHydrationEntries", "nutritionIntakeEntries"]),
+            fields: z.record(z.string(), z.json()) } },
+          (input) => toolResult(async () => {
+            if (!agent.grants.includes(`${input.section}_create`)) throw new WorkspaceInputError("No se autorizó crear registros en el destino.");
+            return runWorkspaceAction(owner, { action: id, ...input });
+          }));
+        break;
+      case "payment_expense":
+        server.registerTool(id, { description: description + ". Usá los campos de financeEntries para registrar el gasto.",
+          inputSchema: { paymentId: z.string().min(1).max(130), fields: recordSchemas.financeEntries.extend({ kind: z.literal("expense") }) } },
+          (input) => toolResult(() => runWorkspaceAction(owner, { action: id, ...input })));
+        break;
+      case "finance_summary":
+        server.registerTool(id, { description, inputSchema: { month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) } },
+          ({ month }) => toolResult(async () => {
+            const data = await workspace();
+            return getFinanceCurrencySummaries(data.financeAccounts, data.financeEntries, month);
+          }));
+        break;
+      case "nutrition_summary":
+        server.registerTool(id, { description, inputSchema: { date } }, ({ date }) => toolResult(async () => {
+          const data = await workspace();
+          return getNutritionDailySummary(date, data.nutritionPlanItems, data.nutritionIntakeEntries, data.nutritionHydrationEntries, data.nutritionFoods, data.nutritionRecipes);
+        }));
+        break;
+      case "copy_goals":
+        server.registerTool(id, { description, inputSchema: { date, goalIds: z.array(z.string().min(1).max(160)).min(1).max(200) } },
+          (input) => toolResult(() => runWorkspaceAction(owner, { action: id, ...input })));
+        break;
+      case "copy_meal":
+        server.registerTool(id, { description, inputSchema: { date, itemId: z.string().min(1).max(160) } },
+          (input) => toolResult(() => runWorkspaceAction(owner, { action: id, ...input })));
+        break;
+      case "consume_meal":
+        server.registerTool(id, { description, inputSchema: { itemId: z.string().min(1).max(160) } },
+          (input) => toolResult(() => runWorkspaceAction(owner, { action: id, ...input })));
+        break;
+      case "generate_shopping":
+        server.registerTool(id, { description, inputSchema: { startDate: date, endDate: date } },
+          (input) => toolResult(() => runWorkspaceAction(owner, { action: id, ...input })));
+        break;
       case "manage_workspace": {
         const { permitted, schema, summary } = workspaceAccess(agent.grants);
-        server.registerTool(id, { description: "Usá describe para ver los campos. Acciones permitidas por sección: " + summary, inputSchema: schema },
+        server.registerTool(id, { description: "Usá describe para ver los campos y editableFields antes de editar. Acciones permitidas por sección: " + summary, inputSchema: schema },
           (input) => toolResult(async () => {
             const actions = permitted.get(input.section);
             if (!actions?.includes(input.action)) throw new WorkspaceInputError("Acción no autorizada para esta sección.");
-            const result = await operateWorkspace(owner, input);
+            const canEdit = (field: string) => canEditField(agent.grants, input.section, field);
+            if (input.action === "update" && !Object.keys(input.fields ?? {}).every(canEdit)) {
+              throw new WorkspaceInputError("No tenés permiso para editar alguno de esos campos. Consultá editableFields con describe.");
+            }
+            const result = await operateWorkspace(owner, input, agent.grants);
+            if (input.action === "describe") return { ...result, editableFields: Object.keys(recordSchemas[input.section].shape).filter(canEdit),
+              ...(input.section === "nutritionShoppingLists" ? { itemActions: shoppingActions.filter((id) => agent.grants.includes(id)) } : {}) };
             if (input.action === "update" && !actions.includes("get")) return { updated: true, id: input.id };
             return result;
           }));
         break;
       }
-      case "process_capture":
-        server.registerTool(id, { description: description + ". Devuelve el título, notas y sugerencia para revisar o guardar en la bandeja con manage_workspace.",
-          inputSchema: { input: z.union([
-            z.strictObject({ text: z.string().trim().min(1).max(MAX_CAPTURE_TEXT_LENGTH) }),
-            z.strictObject({ base64: z.base64().min(4).max(Math.ceil(MAX_CAPTURE_AUDIO_BYTES / 3) * 4), mimeType: z.enum(["audio/webm", "audio/mpeg", "audio/mp4", "audio/wav", "audio/ogg"]) }),
-          ]) } }, ({ input }) => toolResult(async () => {
+      case "process_capture": {
+        const textInput = z.strictObject({ text: z.string().trim().min(1).max(MAX_CAPTURE_TEXT_LENGTH) });
+        const audioInput = z.strictObject({ base64: z.base64().min(4).max(Math.ceil(MAX_CAPTURE_AUDIO_BYTES / 3) * 4), mimeType: z.enum(["audio/webm", "audio/mpeg", "audio/mp4", "audio/wav", "audio/ogg"]) });
+        const input = !agent.grants.includes("capture_text") ? audioInput : !agent.grants.includes("capture_audio") ? textInput : z.union([textInput, audioInput]);
+        server.registerTool(id, { description: "Procesar una captura con IA. Devuelve el título, notas y sugerencia.",
+          inputSchema: { input } }, ({ input }) => toolResult(async () => {
             if ("text" in input) return processCaptureText(input.text);
             const bytes = Buffer.from(input.base64, "base64");
             if (bytes.byteLength > MAX_CAPTURE_AUDIO_BYTES) throw new WorkspaceInputError("El audio supera el límite de 15 MB.");
@@ -94,6 +147,7 @@ export async function handleMcp(request: Request) {
             return processCaptureText(text);
           }));
         break;
+      }
       case "list_reviews":
         server.registerTool(id, { description }, () => toolResult(() => listReviewDates(owner)));
         break;
@@ -126,6 +180,7 @@ export async function handleMcp(request: Request) {
       case "send_message":
         server.registerTool(id, { description, inputSchema: { content: z.string().trim().min(1).max(MAX_COMPANION_MESSAGE_LENGTH), conversationId: z.string().min(1).max(160).optional() } },
           (input) => toolResult(async () => {
+            if (!agent.grants.includes(input.conversationId ? "conversation_reply" : "conversation_start")) throw new WorkspaceInputError("No tenés permiso para enviar este mensaje.");
             const response = await sendCompanionMessage(owner, input);
             if (!response.ok) throw new Error("No se pudo completar el mensaje.");
             return response.json();
@@ -188,13 +243,18 @@ export async function handleMcp(request: Request) {
           (input) => toolResult(async () => {
             const answers = parseReviewAnswers(input);
             if (!answers) throw new Error("Se requiere una respuesta.");
-            await saveReview(owner, input.date, answers);
+            await saveReview(owner, input.date, answers, pocketBaseRequest, (existing) => {
+              if (!agent.grants.includes(existing ? "edit_review" : "create_review")) throw new WorkspaceInputError("No tenés permiso para guardar este cierre.");
+            });
             return { date: input.date };
           }));
         break;
       case "list_conversations":
         server.registerTool(id, { description: description + ". Indicá conversationId para leer los mensajes.", inputSchema: { conversationId: z.string().min(1).max(160).optional() } },
-          ({ conversationId }) => toolResult(() => conversationId ? listCompanionMessages(owner, conversationId) : listCompanionConversations(owner)));
+          ({ conversationId }) => toolResult(async () => {
+            if (!agent.grants.includes(conversationId ? "conversation_read" : "conversation_list")) throw new WorkspaceInputError("Consulta no autorizada.");
+            return conversationId ? listCompanionMessages(owner, conversationId) : listCompanionConversations(owner);
+          }));
         break;
     }
   }

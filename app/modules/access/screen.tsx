@@ -11,6 +11,7 @@ import ui from "../../components/workspace-screen.module.css";
 
 const muted = "text-sm leading-relaxed text-(--workspace-muted)";
 const panel = `${ui.panel} grid content-start gap-5 p-4 sm:p-6`;
+const saveBar = "sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-(--workspace-border) bg-(--workspace-surface) py-3";
 const emptyPolicy: AccessPolicy = { areas: [], tools: [] };
 
 export function AccessScreen({ user, accounts, hasKey }: { user: SessionUser; accounts: Account[]; hasKey: boolean }) {
@@ -40,7 +41,7 @@ export function AccessScreen({ user, accounts, hasKey }: { user: SessionUser; ac
         </label>
         <button className={ui.button} disabled={creating} onClick={() => {setCreating(true); setNotice("");}}>Crear cuenta</button>
       </div>
-      {(creating || current) && <PolicyEditor key={creating ? "new" : selected} current={creating ? undefined : current}
+      {(creating || current) && <PolicyEditor key={creating ? "new" : selected + JSON.stringify(current?.policy)} current={creating ? undefined : current}
         onSave={(saved) => { setCreating(false); select(saved.id); setNotice(creating ? "Cuenta creada." : "Permisos guardados."); router.refresh(); }}
         onCancel={() => setCreating(false)} />}
       {notice && <p role="status">{notice}</p>}
@@ -98,13 +99,14 @@ function PolicyEditor({ current, onSave, onCancel }: { current?: Account; onSave
     {policy.areas.length > 0 && <AgentActions available={delegateAll(policy.areas).tools} value={policy.tools}
       onChange={(tools) => setPolicy({ ...policy, tools })} />}
     {error && <p role="alert">{error}</p>}
-    <div className="flex gap-2"><button className={`${ui.button} ${ui.primary}`}>{busy ? "Guardando…" : current ? "Guardar permisos" : "Crear usuario"}</button>
+    <div className={saveBar}><button className={`${ui.button} ${ui.primary}`}>{busy ? "Guardando…" : current ? "Guardar permisos" : "Crear usuario"}</button>
       {!current && <button className={ui.button} type="button" onClick={onCancel}>Cancelar</button>}</div>
   </fieldset></form>;
 }
 
 function PersonalActions({ user }: { user: AuthenticatedUser }) {
   const router = useRouter();
+  const available = user.admin ? delegateAll(user.policy.areas).tools : user.policy.tools;
   const [tools, setTools] = useState(user.agentSelection);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -126,10 +128,10 @@ function PersonalActions({ user }: { user: AuthenticatedUser }) {
   return <section className={panel} aria-label="Acciones de mi agente">
     <div><h2 className={ui.panelTitle}>Acciones de mi agente</h2>
       <p className={muted}>{user.email}</p></div>
-    {user.policy.tools.length ? <fieldset disabled={busy} className="grid min-w-0 gap-4">
-      <p className={muted}>Elegí qué puede hacer tu agente con tus datos. Los cambios se aplican en la próxima solicitud con la misma clave.</p>
-      <AgentActions available={user.policy.tools} value={tools} onChange={(next) => { setTools(next); setError(""); }} />
-      <div className="flex flex-wrap items-center gap-3">
+    {available.length ? <fieldset disabled={busy} className="grid min-w-0 gap-4">
+      <p className={muted}>{user.admin ? "Podés autorizar cualquier acción de tus áreas desde acá." : "Podés elegir entre las acciones autorizadas para tu cuenta."} Los cambios se aplican en la próxima solicitud con la misma clave.</p>
+      <AgentActions available={available} value={tools} onChange={(next) => { setTools(next); setError(""); }} />
+      <div className={saveBar}>
         <button className={`${ui.button} ${ui.primary}`} disabled={!changed} onClick={save}>{busy ? "Guardando…" : "Guardar acciones"}</button>
         {changed && <button className={ui.button} onClick={() => { setTools(saved); setError(""); }}>Descartar cambios</button>}
         <span className={muted} role="status">{changed ? tools.length ? "Cambios sin guardar" : "Al guardar, tu agente quedará en pausa." : saved.length ? "Acciones guardadas" : "Agente en pausa"}</span>

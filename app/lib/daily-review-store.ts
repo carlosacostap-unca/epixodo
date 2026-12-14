@@ -37,8 +37,9 @@ export async function deleteReview(owner: string, date: string, request = pocket
   return true;
 }
 
-export async function saveReview(owner: string, date: string, answers: ReviewAnswers, request = pocketBaseRequest) {
+export async function saveReview(owner: string, date: string, answers: ReviewAnswers, request = pocketBaseRequest, authorize?: (existing: boolean) => void) {
   const existing = await readReview(owner, date, request);
+  authorize?.(Boolean(existing));
   if (existing) {
     await request(`${records}/${existing.id}`, { method: "PATCH", body: answers });
     return;
