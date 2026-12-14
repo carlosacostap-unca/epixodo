@@ -88,6 +88,7 @@ export function changeWorkspace(data: WorkspaceData, input: Input, now = new Dat
     if (!parsed.success) invalid(parsed.error.issues.map((i) => i.path.join(".") + " " + i.message).join(", "));
     record = { ...parsed.data, ...(profile ? {} : { id, createdAt }), updatedAt: now };
     if (record.reminder === null) delete record.reminder;
+    if (section === "financeEntries" && (record.expense === null || record.kind === "income")) delete record.expense;
     if (record.inboxReviewed === false) delete record.inboxReviewed;
     if (section === "tasks") record.completedAt = record.status === "completed" ? record.completedAt ?? now : null;
     if (section === "financeDuePayments") record.paidAt = record.status === "paid" ? record.paidAt ?? now : null;

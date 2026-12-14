@@ -8,3 +8,30 @@
   border-color: var(--workspace-control-border);
   background: var(--workspace-hover);
 }
+
+.finance .kind[data-kind="income"] {
+  --movement: var(--finance-income);
+}
+
+.finance .kind[data-kind="expense"] {
+  --movement: var(--finance-expense);
+}
+
+.finance .kind:not([aria-pressed="false"]) {
+  color: var(--movement);
+  border-color: color-mix(in srgb, var(--movement) 55%, var(--workspace-border));
+}
+
+.finance .kind[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--movement) 14%, var(--workspace-inset));
+  box-shadow: inset 0 -2px var(--movement);
+}
+
+.finance input.amount {
+  font-size: 1.375rem;
+  font-weight: 600;
+}
+
+.finance form [aria-invalid="true"] {
+  border-color: var(--finance-expense);
+}

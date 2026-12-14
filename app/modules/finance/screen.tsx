@@ -31,7 +31,7 @@ export default function FinanceScreen({ returnEntryId, initialPaymentId }: { ret
             {workspace.finance.accounts.length ? <a href="#finance-entries-title" className={ui.tab}>Movimientos <span aria-hidden="true">↓</span></a> : null}
           </nav>
         </header>
-        <FinanceView key={initialPaymentId} finance={workspace.finance} searchQuery={searchQuery} initialPaymentId={initialPaymentId} />
+        <FinanceView key={initialPaymentId} finance={workspace.finance} searchQuery={searchQuery} onClearSearch={() => setSearchQuery("")} initialPaymentId={initialPaymentId} />
       </div>
     </main>
   );

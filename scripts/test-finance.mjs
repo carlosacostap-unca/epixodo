@@ -37,6 +37,8 @@ function loadTypeScriptModule(filename) {
 }
 
 const finance = loadTypeScriptModule(path.join(__dirname, "..", "app", "lib", "finance.ts"));
+const history = loadTypeScriptModule(path.join(__dirname, "..", "app", "modules", "finance", "history.ts"));
+const { movementAmounts, expenseFields } = loadTypeScriptModule(path.join(__dirname, "..", "app", "modules", "finance", "expense-form.ts"));
 const codec = loadTypeScriptModule(path.join(__dirname, "..", "app", "lib", "workspace-codec.ts"));
 const storage = loadTypeScriptModule(path.join(__dirname, "..", "app", "lib", "task-storage.ts"));
 
@@ -96,7 +98,12 @@ function duePayment(
   };
 }
 
-assert.equal(finance.parseMinorAmount("1.234,56"), null);
+assert.equal(finance.parseMinorAmount("1.234,56"), 123456);
+assert.equal(finance.parseMinorAmount(" 12.500 "), 1250000);
+assert.equal(finance.parseMinorAmount("-1.234.567,8"), -123456780);
+for (const malformed of ["0.001", "1.234,567", "12.34,56", "1,234.56", "1.234.56", "1..234", "90071992547409,92"]) {
+  assert.equal(finance.parseMinorAmount(malformed), null, malformed);
+}
 assert.equal(finance.parseMinorAmount("123,45"), 12345);
 assert.equal(finance.parseMinorAmount("-10.50"), -1050);
 assert.equal(finance.parseMinorAmount("0,001"), null);
@@ -123,7 +130,56 @@ const augustExpense = entry("expense-august", account.id, "expense", "2026-08-01
 const usdIncome = entry("income-usd", usdAccount.id, "income", "2026-07-22", 2500);
 const entries = [julyIncome, julyExpense, augustExpense, usdIncome];
 
+const card = { ...account, id: "card", name: "Visa personal", type: "credit", openingBalanceMinor: 0 };
+const transfer = {
+  ...expenseFields(), channel: "Mercado Pago", method: "Visa personal", recipient: "Ana", fee: "3,5", feeUnit: "percent",
+};
+const amounts = movementAmounts("expense", "10.000", transfer);
+assert.equal(amounts.amountMinor, 1035000);
+assert.equal(amounts.expense.feeMinor, 35000);
+assert.equal(amounts.expense.feeBasisPoints, 350);
+assert.deepEqual(movementAmounts("expense", "10000", expenseFields(amounts.expense)), amounts);
+assert.equal(movementAmounts("expense", "0,05", { ...transfer, fee: "10" }).amountMinor, 6);
+assert.equal(movementAmounts("expense", "100", { ...transfer, feeUnit: "fixed", fee: "22,35" }).amountMinor, 12235);
+for (const fee of ["-1", "1,456", "1.234", "abc"]) {
+  assert.equal(movementAmounts("expense", "100", { ...transfer, fee }), null);
+}
+assert.equal(movementAmounts("expense", "90071992547409,91", transfer), null);
+const debit = { ...julyExpense, id: "transfer", accountId: card.id, ...amounts };
+assert.equal(finance.getAccountBalanceMinor(card, [debit]), -1035000);
+assert.equal(finance.getAccountBalanceMinor(account, [debit]), account.openingBalanceMinor);
+assert.equal(finance.projectedBalanceMinor(-1035000, debit, debit), -1035000);
+assert.equal(finance.patchFinanceEntry(debit, { amountMinor: 1 }, new Set([card.id])), null);
+assert.equal(finance.patchFinanceEntry(debit, { kind: "income" }, new Set([card.id])).expense, undefined);
+assert.deepEqual(movementAmounts("income", "100", transfer), { amountMinor: 10000, expense: undefined });
+const findTransfer = history.entryHistory([debit], new Map([[card.id, card]]), history.allEntries, "mercado visa ana recargo");
+assert.deepEqual(findTransfer.totals.get("ARS"), { income: 0, expense: 1035000, fees: 35000 });
+const stored = codec.normalizeWorkspaceData({ tasks: [], financeAccounts: [card], financeEntries: [debit] });
+assert.deepEqual(codec.parseWorkspaceJson(JSON.stringify(stored)).financeEntries, [debit]);
+const malformed = { ...debit, expense: { ...debit.expense, feeMinor: -10 } };
+const restored = codec.normalizeWorkspaceData({ tasks: [], financeAccounts: [card], financeEntries: [malformed] });
+assert.equal(restored.financeEntries[0].amountMinor, debit.amountMinor);
+assert.equal(restored.financeEntries[0].expense, undefined);
+
 assert.equal(finance.getAccountBalanceMinor(account, entries), 1500);
+assert.equal(finance.projectedBalanceMinor(1500, julyExpense), -500);
+assert.equal(finance.projectedBalanceMinor(1500, julyExpense, julyExpense), 1500);
+assert.equal(finance.projectedBalanceMinor(1500, { ...julyExpense, kind: "income" }, julyExpense), 5500);
+assert.equal(finance.projectedBalanceMinor(12500, { ...julyExpense, accountId: usdAccount.id }, julyExpense), 10500);
+
+const accountsById = new Map([account, usdAccount].map((item) => [item.id, item]));
+const july = { ...history.allEntries, month: "2026-07" };
+const filtered = history.entryHistory(entries, accountsById, july, "");
+assert.deepEqual(filtered.totals.get("ARS"), { income: 5000, expense: 2000, fees: 0 });
+assert.deepEqual(filtered.totals.get("USD"), { income: 2500, expense: 0, fees: 0 });
+assert.deepEqual(history.entryHistory(entries, accountsById, {
+  ...july, kind: "income", accountId: account.id, category: "Prueba",
+}, "sueldo 50,00").matches, [julyIncome]);
+assert.deepEqual(history.entryHistory(entries, accountsById, { ...july, category: "" }, "").matches, []);
+const coffee = { ...julyExpense, description: "Café", amountMinor: 123456, category: "" };
+for (const query of ["cafe gasto", "1.234,56", "20/07/2026"]) {
+  assert.deepEqual(history.entryHistory([coffee], accountsById, { ...july, category: "" }, query).matches, [coffee]);
+}
 assert.deepEqual(
   finance.sortedFinanceEntries(entries).map((item) => item.id),
   ["expense-august", "income-usd", "expense-july", "income-july"],

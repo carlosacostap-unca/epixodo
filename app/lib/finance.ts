@@ -1,5 +1,6 @@
 import { createId, isValidDateOnly } from "./tasks";
 import type { ItemReminder } from "./item-reminders";
+import { validExpenseDetails, type ExpenseDetails } from "./expense-details";
 
 export type FinanceAccountType =
   | "cash"
@@ -31,6 +32,7 @@ export type FinanceEntry = {
   description: string;
   amountMinor: number;
   category: string;
+  expense?: ExpenseDetails;
   createdAt: string;
   updatedAt: string;
 };
@@ -57,7 +59,7 @@ export type FinanceAccountDraft = Pick<
 
 export type FinanceEntryDraft = Pick<
   FinanceEntry,
-  "accountId" | "kind" | "date" | "description" | "amountMinor"
+  "accountId" | "kind" | "date" | "description" | "amountMinor" | "expense"
 > & {
   category?: string;
 };
@@ -103,7 +105,10 @@ export function isCurrencyCode(value: unknown): value is string {
 }
 
 export function parseMinorAmount(value: string): number | null {
-  const normalized = value.trim().replace(",", ".");
+  const input = value.trim();
+  // Only strip dots from complete es-AR thousands groups. Keep 12.50 as a decimal.
+  const grouped = /^-?[1-9]\d{0,2}(?:\.\d{3})+(?:,\d{1,2})?$/.test(input);
+  const normalized = (grouped ? input.replaceAll(".", "") : input).replace(",", ".");
 
   if (!/^-?\d+(?:\.\d{1,2})?$/.test(normalized)) {
     return null;
@@ -154,6 +159,7 @@ export function isValidFinanceEntryDraft(
     Boolean(draft.accountId) &&
     (!accountIds || accountIds.has(draft.accountId)) &&
     isFinanceEntryKind(draft.kind) &&
+    (draft.expense === undefined || (draft.kind === "expense" && validExpenseDetails(draft.expense, draft.amountMinor))) &&
     isValidDateOnly(draft.date) &&
     Boolean(draft.description.trim()) &&
     Number.isSafeInteger(draft.amountMinor) &&
@@ -240,6 +246,7 @@ export function createFinanceEntry(
   if (!isValidFinanceEntryDraft(normalized, accountIds)) {
     return null;
   }
+  if (!normalized.expense) delete normalized.expense;
 
   const timestamp = now.toISOString();
   return {
@@ -264,6 +271,7 @@ export function patchFinanceEntry(
     updatedAt: now.toISOString(),
   };
 
+  if (updated.kind === "income" || !updated.expense) delete updated.expense;
   return isValidFinanceEntryDraft(updated, accountIds) ? updated : null;
 }
 
@@ -357,6 +365,19 @@ export function sortedFinanceEntries(entries: FinanceEntry[]): FinanceEntry[] {
   );
 }
 
+function signedAmount(entry: Pick<FinanceEntry, "kind" | "amountMinor">) {
+  return entry.kind === "income" ? entry.amountMinor : -entry.amountMinor;
+}
+
+export function projectedBalanceMinor(
+  balance: number,
+  draft: Pick<FinanceEntry, "accountId" | "kind" | "amountMinor">,
+  original?: FinanceEntry | null,
+) {
+  const previous = original?.accountId === draft.accountId ? signedAmount(original) : 0;
+  return balance - previous + signedAmount(draft);
+}
+
 export function getAccountBalanceMinor(
   account: FinanceAccount,
   entries: FinanceEntry[],
@@ -366,7 +387,7 @@ export function getAccountBalanceMinor(
       return balance;
     }
 
-    return balance + (entry.kind === "income" ? entry.amountMinor : -entry.amountMinor);
+    return balance + signedAmount(entry);
   }, account.openingBalanceMinor);
 }
 
@@ -400,7 +421,7 @@ export function getFinanceCurrencySummaries(
       continue;
     }
 
-    summary.balanceMinor += entry.kind === "income" ? entry.amountMinor : -entry.amountMinor;
+    summary.balanceMinor += signedAmount(entry);
 
     if (entry.date.startsWith(`${month}-`)) {
       if (entry.kind === "income") {

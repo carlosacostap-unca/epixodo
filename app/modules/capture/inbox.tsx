@@ -115,6 +115,7 @@ export default function CaptureInbox({ entryId }: { entryId?: string }) {
                 suggestion={suggestionFor(selected)}
                 isSuggested={!!selected.aiSuggestion}
                 accounts={finance.accounts}
+                balances={finance.balances}
                 subjects={subjects}
                 today={today}
                 applyError={capture.errors.get(selected.id)}

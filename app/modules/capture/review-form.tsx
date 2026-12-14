@@ -5,6 +5,9 @@ import ui from "../../components/workspace-screen.module.css";
 import { useWorkspaceDraft } from "../../components/workspace-provider";
 import { minorAmountToInput, parseMinorAmount, type FinanceAccount } from "../../lib/finance";
 import type { CaptureAction } from "./actions";
+import ExpenseFields from "../finance/expense-fields";
+import { expenseFields, movementAmounts } from "../finance/expense-form";
+import BalancePreview from "../finance/balance-preview";
 import { mealTypes, milliValueToInput, parseMilliValue, type NutritionIntakeDraft } from "../../lib/nutrition";
 import { taskPriorities, type Subject, type TaskAiSuggestion, type TaskPriority } from "../../lib/tasks";
 
@@ -26,10 +29,11 @@ export function captureDestination(suggestion: TaskAiSuggestion | null) {
   return labels[suggestion?.type ?? "task"].module;
 }
 
-export default function ReviewForm({ entryId, suggestion, accounts, subjects, today, applyError, isSuggested, onApply, onOpenModule }: {
+export default function ReviewForm({ entryId, suggestion, accounts, balances, subjects, today, applyError, isSuggested, onApply, onOpenModule }: {
   entryId: string;
   suggestion: TaskAiSuggestion;
   accounts: FinanceAccount[];
+  balances: Map<string, number>;
   subjects: Subject[];
   today: string;
   applyError?: string;
@@ -40,7 +44,7 @@ export default function ReviewForm({ entryId, suggestion, accounts, subjects, to
   const compatibleAccounts = useMemo(() => "currency" in suggestion ? accounts.filter((account) => account.currency === suggestion.currency) : [], [accounts, suggestion]);
   const suggestedSubject = useMemo(() => "subjectName" in suggestion ? subjects.find((subject) => subject.name.toLocaleLowerCase("es") === suggestion.subjectName.toLocaleLowerCase("es")) : undefined, [subjects, suggestion]);
   const [accountId, setAccountId] = useWorkspaceDraft(`review:${entryId}:account`,
-    () => suggestion.type === "finance_entry" ? compatibleAccounts[0]?.id ?? "" : "",
+    () => suggestion.type === "finance_entry" && (suggestion.kind === "income" || compatibleAccounts.length === 1) ? compatibleAccounts[0]?.id ?? "" : "",
   );
   const [subjectId, setSubjectId] = useWorkspaceDraft(`review:${entryId}:subject`, () => suggestedSubject?.id ?? "");
   const [fields, setFields] = useWorkspaceDraft(`review:${entryId}:fields`, () => suggestionFields(suggestion, today));
@@ -48,6 +52,9 @@ export default function ReviewForm({ entryId, suggestion, accounts, subjects, to
   const meta = labels[suggestion.type];
   const formName = isSuggested ? meta.title : "Tarea de Planificación";
   const set = (key: string, value: string) => setFields({ ...fields, [key]: value });
+
+  const amounts = suggestion.type === "finance_entry"
+    ? movementAmounts(fields.kind === "income" ? "income" : "expense", fields.amount, fields) : null;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -62,7 +69,8 @@ export default function ReviewForm({ entryId, suggestion, accounts, subjects, to
         return;
       case "finance_entry":
         if (!accountId || !amountMinor || amountMinor <= 0 || !required("date", "description")) return setError(`Elegí una cuenta en ${suggestion.currency} y revisá fecha, descripción e importe.`);
-        onApply({ type: "finance_entry", currency: suggestion.currency, draft: { accountId, kind: fields.kind as "income" | "expense", date: fields.date, description: fields.description.trim(), amountMinor, category: fields.category.trim() } });
+        if (!amounts) return setError("Revisá el recargo y el importe total.");
+        onApply({ type: "finance_entry", currency: suggestion.currency, draft: { accountId, kind: fields.kind as "income" | "expense", date: fields.date, description: fields.description.trim(), ...amounts, category: fields.category.trim() } });
         return;
       case "finance_due_payment":
         if (!amountMinor || amountMinor <= 0 || !required("dueDate", "description")) return setError("Revisá vencimiento, descripción e importe.");
@@ -101,7 +109,8 @@ export default function ReviewForm({ entryId, suggestion, accounts, subjects, to
 
   const usesAccount = suggestion.type === "finance_entry" || suggestion.type === "finance_due_payment";
   const requiresAccount = suggestion.type === "finance_entry";
-  const accountUnavailable = !!accountId && !compatibleAccounts.some(({ id }) => id === accountId);
+  const account = compatibleAccounts.find(({ id }) => id === accountId);
+  const accountUnavailable = !!accountId && !account;
   const needsSubject = suggestion.type === "subject_event";
 
   return (
@@ -117,13 +126,27 @@ export default function ReviewForm({ entryId, suggestion, accounts, subjects, to
           {usesAccount ? (
             <Select label={requiresAccount ? "Cuenta" : "Cuenta (opcional)"} value={accountId} onChange={setAccountId}>
               {accountUnavailable ? <option value={accountId} disabled>Cuenta anterior no disponible</option> : null}
+              {requiresAccount && !accountId ? <option value="" disabled>Elegí una cuenta</option> : null}
               {!requiresAccount ? <option value="">Sin cuenta definida</option> : null}
               {compatibleAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
             </Select>
           ) : null}
           {(suggestion.type === "task" || suggestion.type === "subject_event") ? <Select label="Asunto" value={subjectId} onChange={setSubjectId}><option value="">Sin asunto</option>{subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}</Select> : null}
           <SuggestionFields suggestion={suggestion} fields={fields} set={set} />
-          <button type="submit" className={`${ui.button} ${ui.primary} justify-self-start sm:col-span-2`}>{meta.action}</button>
+          {suggestion.type === "finance_entry" && fields.kind === "expense" ? (
+            <div className="min-w-0 sm:col-span-2">
+              <ExpenseFields fields={fields} set={set} currency={suggestion.currency} amounts={amounts} />
+            </div>
+          ) : null}
+          {requiresAccount && account ? (
+            <div className="sm:col-span-2">
+              <BalancePreview account={account} balance={balances.get(account.id) ?? account.openingBalanceMinor}
+                amountMinor={amounts?.amountMinor ?? null} kind={fields.kind === "income" ? "income" : "expense"} />
+            </div>
+          ) : null}
+          <button type="submit" className={`${ui.button} ${ui.primary} justify-self-start sm:col-span-2`}>
+            {requiresAccount ? (fields.kind === "income" ? "Registrar ingreso" : "Registrar egreso") : meta.action}
+          </button>
         </div>
       ) : null}
       {error || applyError ? <p role="alert" className="mt-3 rounded-lg border border-[#7a3d32] bg-[#2e1716] px-3 py-2 text-sm font-semibold text-[#ffafa5]">{error || applyError}</p> : null}
@@ -132,10 +155,10 @@ export default function ReviewForm({ entryId, suggestion, accounts, subjects, to
 }
 
 function SuggestionFields({ suggestion, fields, set }: { suggestion: TaskAiSuggestion; fields: Record<string, string>; set: (key: string, value: string) => void }) {
-  const input = (label: string, key: string, type = "text", span = "") => <label className={`${labelClass} ${span}`}>{label}<input type={type} value={fields[key] ?? ""} onChange={(event) => set(key, event.target.value)} className={fieldClass} /></label>;
+  const input = (label: string, key: string, type = "text", span = "") => <label className={`${labelClass} ${span}`}>{label}<input type={type} inputMode={key === "amount" ? "decimal" : undefined} value={fields[key] ?? ""} onChange={(event) => set(key, event.target.value)} className={fieldClass} /></label>;
   switch (suggestion.type) {
     case "task": return <>{input("Título", "title", "text", "sm:col-span-2")}<Select label="Prioridad" value={fields.priority} onChange={(value) => set("priority", value)}>{taskPriorities.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</Select>{input("Hacer el", "hacerEl", "date")}{input("Vence el", "venceEl", "date")}<label className={labelClass + " sm:col-span-2"}>Notas<textarea value={fields.notes} onChange={(event) => set("notes", event.target.value)} className={fieldClass + " min-h-20 py-2"} /></label></>;
-    case "finance_entry": return <><Select label="Tipo" value={fields.kind} onChange={(value) => set("kind", value)}><option value="expense">Gasto</option><option value="income">Ingreso</option></Select>{input("Fecha", "date", "date")}{input(`Importe (${suggestion.currency})`, "amount")}{input("Categoría", "category")}{input("Descripción", "description", "text", "sm:col-span-2")}</>;
+    case "finance_entry": return <><Select label="Tipo" value={fields.kind} onChange={(value) => set("kind", value)}><option value="expense">Egreso</option><option value="income">Ingreso</option></Select>{input("Fecha", "date", "date")}{input(`Importe${fields.kind === "expense" ? " sin recargo" : ""} (${suggestion.currency})`, "amount")}{input("Categoría", "category")}{input("Descripción", "description", "text", "sm:col-span-2")}</>;
     case "finance_due_payment": return <>{input("Vencimiento", "dueDate", "date")}{input(`Importe (${suggestion.currency})`, "amount")}{input("Categoría", "category")}{input("Descripción", "description", "text", "sm:col-span-2")}</>;
     case "subject_event": return <><Select label="Tipo" value={fields.kind} onChange={(value) => set("kind", value)}><option value="deadline">Fecha límite</option><option value="milestone">Hito</option></Select>{input("Fecha", "date", "date")}{input("Descripción", "description", "text", "sm:col-span-2")}</>;
     case "location": return <>{input("Fecha", "date", "date")}{input("Desde", "startTime", "time")}{input("Hasta", "endTime", "time")}{input("Lugar previsto", "plannedLocation")}{input("Lugar real", "actualLocation")}{input("Notas", "notes", "text", "sm:col-span-2")}</>;
@@ -156,7 +179,7 @@ function MissingDependency({ title, action, onClick }: { title: string; action: 
 function suggestionFields(suggestion: TaskAiSuggestion, today: string): Record<string, string> {
   switch (suggestion.type) {
     case "task": return { title: suggestion.title, notes: suggestion.notes, priority: suggestion.priority, hacerEl: suggestion.hacerEl ?? "", venceEl: suggestion.venceEl ?? "" };
-    case "finance_entry": return { kind: suggestion.kind, description: suggestion.description, amount: minorAmountToInput(suggestion.amountMinor), category: suggestion.category, date: suggestion.date ?? today };
+    case "finance_entry": return { kind: suggestion.kind, description: suggestion.description, ...expenseFields(suggestion.expense), amount: minorAmountToInput(suggestion.amountMinor - (suggestion.expense?.feeMinor ?? 0)), category: suggestion.category, date: suggestion.date ?? today };
     case "finance_due_payment": return { description: suggestion.description, amount: minorAmountToInput(suggestion.amountMinor), category: suggestion.category, dueDate: suggestion.dueDate ?? "" };
     case "subject_event": return { kind: suggestion.kind, description: suggestion.description, date: suggestion.date ?? "" };
     case "location": return { date: suggestion.date ?? today, startTime: suggestion.startTime, endTime: suggestion.endTime, plannedLocation: suggestion.plannedLocation, actualLocation: suggestion.actualLocation, notes: suggestion.notes };

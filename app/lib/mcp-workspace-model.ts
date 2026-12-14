@@ -46,7 +46,14 @@ export const recordSchemas = {
   idealDayGoals: z.strictObject({ date, title, notes: text, completed: z.boolean().default(false) }),
   locationEntries: z.strictObject({ date, startTime: time, endTime: time, plannedLocation: title, actualLocation: text, notes: text }),
   financeAccounts: z.strictObject({ name: title, type: z.enum(financeAccountTypes.map((a) => a.value)), currency, openingBalanceMinor: z.int().default(0) }),
-  financeEntries: z.strictObject({ accountId: key, kind: z.enum(["income", "expense"]), date, description: title, amountMinor: positive, category: text }),
+  financeEntries: z.strictObject({
+    accountId: key, kind: z.enum(["income", "expense"]), date, description: title,
+    amountMinor: positive.describe("Importe total en centavos, incluido el recargo."), category: text,
+    expense: z.strictObject({
+      platform: text, channel: text, method: text, recipient: text,
+      feeMinor: z.int().nonnegative().default(0), feeBasisPoints: positive.optional(),
+    }).nullable().optional(),
+  }),
   financeDuePayments: z.strictObject({ accountId: ref, description: title, amountMinor: positive, currency, dueDate: date, reminder,
     category: text, status: z.enum(["pending", "paid"]).default("pending"), paidAt: instant }),
   nutritionProfile: z.strictObject({ energyGoalKcalMilli: goal, proteinGoalGramsMilli: goal, carbsGoalGramsMilli: goal,

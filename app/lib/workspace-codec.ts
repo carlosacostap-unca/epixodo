@@ -15,6 +15,7 @@ import {
 } from "./tasks";
 import { normalizePhaseOrder } from "./tasks";
 import { itemReminderProperty } from "./item-reminders";
+import { expenseProperty } from "./expense-details";
 import {
   isCurrencyCode,
   isFinanceAccountType,
@@ -601,6 +602,7 @@ function toFinanceEntry(value: unknown): FinanceEntry | null {
     date: value.date,
     description: repairMojibake(value.description.trim()),
     amountMinor: value.amountMinor as number,
+    ...expenseProperty(value.kind, value.amountMinor as number, value.expense),
     category: typeof value.category === "string" ? repairMojibake(value.category.trim()) : "",
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,

@@ -44,6 +44,27 @@ assert.equal(expense?.suggestion?.amountMinor, 310000);
 assert.equal(expense?.suggestion?.currency, "ARS");
 assert.equal(expense?.suggestion?.destination, "Nodo");
 
+const trip = normalizeCaptureResult({
+  title: "Viaje", notes: "", suggestion: {
+    type: "finance_entry", kind: "expense", description: "Viaje", amount: 5000, currency: "ARS",
+    platform: "Uber", channel: "Mercado Pago", method: "Crédito de Mercado Pago", feeUnit: "percent", fee: 3.5,
+  },
+}, "Viaje de Uber por 5000 pesos con crédito de Mercado Pago y 3,5% extra");
+assert.equal(trip.suggestion.amountMinor, 517500);
+assert.deepEqual(trip.suggestion.expense, {
+  platform: "Uber", channel: "Mercado Pago", method: "Crédito de Mercado Pago", recipient: "", feeMinor: 17500, feeBasisPoints: 350,
+});
+
+const income = normalizeCaptureResult({
+  title: "Cobro por diseño", notes: "", suggestion: {
+    type: "finance_entry", kind: "income", description: "Diseño", amount: 12500.5,
+    currency: "ars", date: "2026-07-28", category: "Trabajo",
+  },
+}, "Cobré 12.500,50 pesos por diseño");
+assert.equal(income.suggestion.kind, "income");
+assert.equal(income.suggestion.amountMinor, 1250050);
+assert.equal(income.suggestion.currency, "ARS");
+
 const task = normalizeCaptureResult({ title: "Llamar a Martina", notes: "", suggestion: {
   type: "task", title: "Llamar a Martina", notes: "Confirmar presupuesto", priority: "high",
   hacerEl: "2026-07-27", venceEl: null, subjectName: "Viaje",

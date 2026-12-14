@@ -71,9 +71,17 @@ function RecordingWaveform({ stream }: { stream: MediaStream }) {
 export default function CaptureComposer({ onCapture }: {
   onCapture: (capture: CaptureResult) => void;
 }) {
-  const [mode, setMode] = useState<"text" | "voice">("text");
   const [text, setText] = useWorkspaceDraft("capture:composition", () => "");
-  const { syncPending, syncError, isSaving, retrySync } = useWorkspace();
+  return <CaptureEditor text={text} setText={setText} onCapture={onCapture} />;
+}
+
+export function CaptureEditor({ text, setText, onCapture, finance = false }: {
+  text: string;
+  setText: (text: string) => void;
+  onCapture: (capture: CaptureResult) => string | void;
+  finance?: boolean;
+}) {
+  const [mode, setMode] = useState<"text" | "voice">("text");
   const [state, setState] = useState<CaptureState>("idle");
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState("");
@@ -162,7 +170,12 @@ export default function CaptureComposer({ onCapture }: {
         result = (await response.json()) as CaptureResult;
       }
       if (!mountedRef.current) return;
-      onCapture(result);
+      const problem = onCapture(result);
+      if (finance) {
+        if (problem) setError(problem);
+        setState("idle");
+        return;
+      }
       setText("");
       setPreparedCapture(null);
       setHasTranscript(false);
@@ -280,32 +293,39 @@ export default function CaptureComposer({ onCapture }: {
       {showEditor ? (
         <div className="mt-4">
           <label htmlFor="capture-text" className={mode === "voice" ? "mb-3 block text-sm font-semibold text-(--workspace-ink)" : "sr-only"}>{mode === "voice" ? "Tu transcripción · podés editarla" : "Escribí tu entrada"}</label>
-          <textarea ref={editorRef} id="capture-text" value={text} disabled={isBusy} maxLength={12_000} onChange={(event) => { setText(event.target.value); setError(""); if (state === "saved") setState("idle"); }} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); void saveEntry(); } }} placeholder="¿Qué querés guardar?" className={`${styles.paper} ${ui.control} min-h-56 w-full resize-y p-5 pl-10 leading-7 sm:min-h-72`} />
-          <div className="mt-4 flex gap-3">
+          <textarea ref={editorRef} id="capture-text" data-initial-focus value={text} disabled={isBusy} maxLength={12_000} onChange={(event) => { setText(event.target.value); setError(""); if (state === "saved") setState("idle"); }} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); void saveEntry(); } }}
+            placeholder={finance ? "Gasté 12.500 pesos en el supermercado ayer" : "¿Qué querés guardar?"}
+            className={`${styles.paper} ${ui.control} w-full resize-y p-5 pl-10 leading-7 ${finance ? "min-h-32" : "min-h-56 sm:min-h-72"}`} />
+          <div className="mt-4 flex flex-wrap gap-3">
             {mode === "voice" && hasTranscript ? (
               <button type="button" disabled={isBusy} onClick={cancelVoiceEntry} className={ui.button}>
                 Cancelar
               </button>
             ) : null}
             <button type="button" disabled={!text.trim() || isBusy} onClick={() => void saveEntry()} className={`${ui.button} ${ui.primary} min-w-0`}>
-              {state === "saving" ? "Guardando…" : "Guardar entrada"}
+              {finance ? (state === "saving" ? "Analizando…" : "Revisar movimiento") : (state === "saving" ? "Guardando…" : "Guardar entrada")}
             </button>
           </div>
         </div>
       ) : null}
 
       {error ? <div role="alert" className="mt-4 rounded-xl border border-[#7a3d32] bg-[#2e1716] p-4 text-sm text-[#ffafa5]"><p>{error}</p>{retryAudio && retryAudio.size > 0 && retryAudio.size <= 15 * 1024 * 1024 ? <button type="button" disabled={isBusy} className="mt-3 min-h-11 underline underline-offset-4" onClick={() => { if (!busyRef.current) { busyRef.current = true; void processAudio(retryAudio); } }}>Reintentar transcripción</button> : null}</div> : null}
-      {state === "saved" ? (
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-sm">
-          <p role="status" className={syncPending ? "text-(--accent)" : "text-[#63d3a5]"}>
-            {syncPending ? "Entrada en Bandeja · pendiente de sincronizar" : "Entrada sincronizada en Bandeja"}
-          </p>
-          <div className="flex flex-wrap gap-3">
-            {syncPending && syncError ? <button type="button" disabled={isSaving} onClick={retrySync} className="min-h-11 font-semibold text-(--accent) underline underline-offset-4">Reintentar</button> : null}
-            <Link href={workspaceHref("inbox")} className="inline-flex min-h-11 items-center font-semibold text-(--accent) underline underline-offset-4">Ver Bandeja</Link>
-          </div>
-        </div>
-      ) : null}
+      {state === "saved" ? <CaptureSaved /> : null}
     </section>
+  );
+}
+
+function CaptureSaved() {
+  const { syncPending, syncError, isSaving, retrySync } = useWorkspace();
+  return (
+    <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-sm">
+      <p role="status" className={syncPending ? "text-(--accent)" : "text-[#63d3a5]"}>
+        {syncPending ? "Entrada en Bandeja · pendiente de sincronizar" : "Entrada sincronizada en Bandeja"}
+      </p>
+      <div className="flex flex-wrap gap-3">
+        {syncPending && syncError ? <button type="button" disabled={isSaving} onClick={retrySync} className="min-h-11 font-semibold text-(--accent) underline underline-offset-4">Reintentar</button> : null}
+        <Link href={workspaceHref("inbox")} className="inline-flex min-h-11 items-center font-semibold text-(--accent) underline underline-offset-4">Ver Bandeja</Link>
+      </div>
+    </div>
   );
 }

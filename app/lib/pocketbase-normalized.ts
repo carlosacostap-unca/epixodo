@@ -1,4 +1,5 @@
 import type { Expectation, Task, TaskAiSuggestion, WorkspaceData } from "./tasks";
+import { expenseProperty } from "./expense-details";
 import {
   eventReminderDates, isDueItemReminder, itemReminderProperty, parseItemReminder,
   reminderGraceMs, reminderSchedule, taskReminderDates, type DueItemReminder, type ReminderDates,
@@ -377,6 +378,7 @@ export async function getNormalizedWorkspace(
       accountId: clientIdByRecordId.get(relation(record, "account")) ?? "",
       kind: text(record, "entry_kind") as WorkspaceData["financeEntries"][number]["kind"],
       date: text(record, "entry_date"),
+      ...expenseProperty(record.entry_kind, integer(record, "amount_minor"), record.expense_details),
       description: text(record, "description"),
       amountMinor: integer(record, "amount_minor"),
       category: text(record, "category"),
@@ -715,6 +717,7 @@ export async function saveNormalizedWorkspace(
     account: requireRelation(accounts, entry.accountId),
     entry_kind: entry.kind,
     entry_date: entry.date,
+    expense_details: entry.expense ?? null,
     description: entry.description,
     amount_minor: entry.amountMinor,
     category: entry.category,

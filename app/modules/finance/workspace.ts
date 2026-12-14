@@ -171,6 +171,11 @@ export function useFinanceWorkspace(
         patch,
         new Set(current.financeAccounts.map((account) => account.id)),
       );
+      const payment = current.financeDuePayments.find((item) => paymentExpenseId(item.id) === entryId);
+      if (payment && updated) {
+        const account = current.financeAccounts.find((item) => item.id === updated.accountId);
+        if (updated.kind !== "expense" || account?.currency !== payment.currency) return current;
+      }
       return updated
         ? {
             ...current,

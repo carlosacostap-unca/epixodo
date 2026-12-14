@@ -126,6 +126,16 @@ assert.deepEqual(fromAgent, emptyWorkspace());
 await saveNormalizedWorkspace(request, owner, workspace);
 const loaded = await getNormalizedWorkspace(request, owner);
 assert.deepEqual(loaded, workspace);
+const expense = { platform: "PedidosYa", channel: "Mercado Pago", method: "Visa", recipient: "", feeMinor: 100 };
+const detailed = changeWorkspace(loaded, {
+  section: "financeEntries", action: "update", id: "entry-1", fields: { expense },
+}).workspace;
+await saveNormalizedWorkspace(request, owner, detailed);
+assert.deepEqual(db.get("finance_entries")[0].expense_details, expense);
+assert.deepEqual((await getNormalizedWorkspace(request, owner)).financeEntries, detailed.financeEntries);
+await saveNormalizedWorkspace(request, owner, workspace);
+assert.equal(db.get("finance_entries")[0].expense_details, null);
+assert.deepEqual((await getNormalizedWorkspace(request, owner)).financeEntries, loaded.financeEntries);
 const pending = { ...loaded, tasks: [{ ...loaded.tasks[0], notes: "Edición local" }] };
 const remoteChanges = {
   ...loaded,

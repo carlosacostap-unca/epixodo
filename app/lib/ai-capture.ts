@@ -1,4 +1,5 @@
 import type { TaskAiSuggestion } from "./tasks";
+import { expenseAmounts, expenseProperty } from "./expense-details";
 
 export const MAX_CAPTURE_TEXT_LENGTH = 12_000;
 export const MAX_CAPTURE_AUDIO_BYTES = 15 * 1024 * 1024;
@@ -86,9 +87,20 @@ export function normalizeCaptureResult(value: unknown, sourceText: string): Capt
     if ((item.type === "finance_entry" || item.type === "finance_expense") &&
         (item.kind === "income" || item.kind === "expense" || item.type === "finance_expense") &&
         amountMinor > 0 && Number.isSafeInteger(amountMinor) && /^[A-Z]{3}$/.test(currency) && text("description")) {
-      suggestion = { type: "finance_entry", kind: item.type === "finance_expense" ? "expense" : item.kind as "income" | "expense",
-        description: text("description"), amountMinor, currency, category: text("category", 80), date: date("date"),
-        origin: text("origin", 120), destination: text("destination", 120) };
+      const kind = item.type === "finance_expense" || item.kind === "expense" ? "expense" : "income";
+      const fee = kind === "expense" ? scaled("fee", 100) : 0;
+      const percentage = kind === "expense" && item.feeUnit === "percent";
+      const amounts = expenseAmounts(amountMinor, fee, percentage);
+      if (amounts) {
+        suggestion = { type: "finance_entry", kind,
+          description: text("description"), amountMinor: amounts.amountMinor, currency, category: text("category", 80), date: date("date"),
+          origin: text("origin", 120), destination: text("destination", 120),
+          ...expenseProperty(kind, amounts.amountMinor, {
+            ...amounts, platform: text("platform", 120), channel: text("channel", 120),
+            method: text("method", 120), recipient: text("recipient", 120),
+          }),
+        };
+      }
     } else if (item.type === "finance_due_payment" && amountMinor > 0 && /^[A-Z]{3}$/.test(currency) && text("description")) {
       suggestion = { type: "finance_due_payment", description: text("description"), amountMinor, currency,
         category: text("category", 80), dueDate: date("dueDate") };
@@ -146,11 +158,18 @@ const captureSuggestionSchemas = [
     type: "object", additionalProperties: false,
     properties: {
       type: { type: "string", const: "finance_entry" }, kind: { type: "string", enum: ["income", "expense"] },
-      description: { type: "string" }, amount: { type: "number", description: "Importe en unidades principales." },
+      description: { type: "string" }, amount: { type: "number", description: "Importe base sin recargo en unidades principales." },
+      platform: { type: "string", description: "Comercio o aplicación donde se contrató, p. ej. Uber o PedidosYa." },
+      channel: { type: "string", description: "Intermediario de pago, p. ej. Mercado Pago o Pago Móvil." },
+      method: { type: "string", description: "Origen de los fondos, p. ej. efectivo, saldo, crédito o alias de tarjeta. Omití números de tarjeta." },
+      recipient: { type: "string", description: "A quién se transfirió dinero, si se mencionó." },
+      fee: { type: "number", description: "Recargo explícito como monto o porcentaje (3 para 3%). Cero si no se indica." },
+      feeUnit: { type: "string", enum: ["fixed", "percent"] },
       currency: { type: "string", description: "Código ISO de tres letras." }, category: { type: "string" },
       date: nullableDateSchema, origin: { type: "string" }, destination: { type: "string" },
     },
-    required: ["type", "kind", "description", "amount", "currency", "category", "date", "origin", "destination"],
+    required: ["type", "kind", "description", "amount", "currency", "category", "date", "origin", "destination",
+      "platform", "channel", "method", "recipient", "fee", "feeUnit"],
   },
   {
     type: "object", additionalProperties: false,
@@ -292,7 +311,14 @@ export async function processCaptureText(
         `Usá expectation para entregas, respuestas, transferencias, resultados o hechos que la persona espera que ocurran, ` +
         `pero que no son una acción que deba realizar. ` +
         `Sugerí todos los campos que puedan inferirse, usá null o texto vacío para los desconocidos y no inventes hechos. ` +
-        `Para pesos sin otro país indicado usá ARS. "Acabo de" implica la fecha actual. Si no corresponde a un tipo, ` +
+        `Para un único movimiento realizado con importe y moneda identificables usá finance_entry. ` +
+        `"Cobré" o "me depositaron" indican income, "gasté" o "pagué" indican expense. El importe siempre es positivo. ` +
+        `Una transferencia enviada a otra persona es un egreso. Separá la plataforma del canal de pago y del medio que financió el pago. ` +
+        `No supongas que se usó saldo por mencionar una billetera. Para egresos con recargo extraé el importe base y el recargo por separado. ` +
+        `Si el importe declarado ya incluye el recargo, descontalo para obtener la base. No inventes comisiones. ` +
+        `Interpretá 12.500,50 y "doce mil quinientos con cincuenta" como 12500.50. Para pesos sin otro país indicado usá ARS. ` +
+        `Para pagos por realizar usá finance_due_payment. No sumes movimientos distintos ni los reduzcas a uno. ` +
+        `Si hay varios movimientos devolvé suggestion null. "Acabo de" implica la fecha actual. Si no corresponde a un tipo, ` +
         `devolvé suggestion null y conservá el contenido como nota para revisión.\n\nCaptura: ${input}`,
       text: {
         format: {

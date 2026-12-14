@@ -79,11 +79,24 @@ remote schema with:
 npm run schema:deliverables
 npm run schema:subject-events
 npm run schema:finance-due-payments
+npm run schema:finance-expenses
 npm run schema:ideal-day
 npm run schema:daily-review
 npm run schema:access
 npm run schema:normalized:validate
 ```
+
+En Finanzas, registrá cada tarjeta o línea de crédito que quieras seguir por
+separado como una cuenta de tipo «Tarjeta o crédito». En «Detalle del pago y
+recargo» podés indicar la plataforma, el canal de pago, el medio y el destinatario.
+Por ejemplo, para un viaje de Uber pagado por Mercado Pago con una Visa, elegí
+la cuenta de la Visa para que el saldo de la billetera quede intacto.
+
+Antes de desplegar en otro entorno, ejecutá `npm run schema:finance-expenses`.
+Agrega el campo JSON opcional `finance_entries.expense_details`. El campo
+`amount_minor` guarda el total debitado en centavos, incluido el recargo
+`feeMinor`. Si se indicó un porcentaje, `feeBasisPoints` conserva la tasa
+en centésimas de punto porcentual para recalcularla al editar el importe base.
 
 «Mi día ideal» permite elegir una fecha y añadir objetivos con notas opcionales.
 Cada día conserva sus propios objetivos; se pueden editar, marcar como completados

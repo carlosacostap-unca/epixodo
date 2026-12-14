@@ -17,6 +17,7 @@
     "schema:deliverables": "node scripts/ensure-deliverables-schema.mjs",
     "schema:subject-events": "node scripts/ensure-subject-events-schema.mjs",
     "schema:finance-due-payments": "node scripts/ensure-finance-due-payments-schema.mjs",
+    "schema:finance-expenses": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types --experimental-loader ./scripts/ts-extension-loader.mjs scripts/ensure-finance-expenses-schema.mjs",
     "schema:ideal-day": "node scripts/ensure-ideal-day-schema.mjs",
     "schema:daily-review": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types --experimental-loader ./scripts/ts-extension-loader.mjs scripts/ensure-daily-review-schema.mjs",
     "schema:task-push": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types --experimental-loader ./scripts/ts-extension-loader.mjs scripts/ensure-task-push-schema.mjs",

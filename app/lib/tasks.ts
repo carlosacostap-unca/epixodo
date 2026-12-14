@@ -1,4 +1,5 @@
 import type { FinanceAccount, FinanceDuePayment, FinanceEntry } from "./finance";
+import { expenseProperty, type ExpenseDetails } from "./expense-details";
 import type { LocationEntry } from "./locations";
 import type { IdealDayGoal } from "./ideal-day";
 import type { ItemReminder } from "./item-reminders";
@@ -20,6 +21,7 @@ export type TaskPriority = "low" | "normal" | "high";
 
 export type FinanceEntrySuggestion = {
   type: "finance_entry";
+  expense?: ExpenseDetails;
   kind: "income" | "expense";
   description: string;
   amountMinor: number;
@@ -362,7 +364,9 @@ export function normalizeTaskAiSuggestion(value: unknown): TaskAiSuggestion | nu
           !positiveInteger("amountMinor") || typeof candidate.currency !== "string" ||
           !/^[A-Z]{3}$/.test(candidate.currency) || typeof candidate.category !== "string" ||
           !optionalDate("date") || typeof candidate.origin !== "string" || typeof candidate.destination !== "string") return null;
-      return { ...candidate, type: "finance_entry", kind: candidate.kind as "income" | "expense",
+      return { type: "finance_entry", kind: candidate.kind as "income" | "expense",
+        currency: candidate.currency, date: candidate.date as DateOnly | null, amountMinor: candidate.amountMinor as number,
+        ...expenseProperty(candidate.kind, candidate.amountMinor as number, candidate.expense),
         description: clean("description"), category: clean("category"), origin: clean("origin"),
         destination: clean("destination") } as FinanceEntrySuggestion;
     case "finance_due_payment":
