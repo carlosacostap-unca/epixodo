@@ -991,14 +991,20 @@ export function taskTreeItems(tasks: Task[]): TaskTreeItem[] {
   return items;
 }
 
+export function isTaskFromPreviousDays(task: Task, today: DateOnly): boolean {
+  return [task.hacerEl, task.venceEl].some((date) => date && compareDateOnly(date, today) < 0);
+}
+
+export type TodayTaskGroup = "today" | "previous";
+
+export function getTodayTaskGroup(task: Task, today: DateOnly): TodayTaskGroup | null {
+  if (!isActiveTask(task)) return null;
+  if (isTaskFromPreviousDays(task, today)) return "previous";
+  return isTodayDate(task.hacerEl, today) || isTodayDate(task.venceEl, today) ? "today" : null;
+}
+
 export function getTodayTasks(tasks: Task[], today = getTodayDateOnly()): Task[] {
-  return sortedTasks(
-    tasks.filter(
-      (task) =>
-        isActiveTask(task) &&
-        (isTodayDate(task.hacerEl, today) || isTodayDate(task.venceEl, today)),
-    ),
-  );
+  return sortedTasks(tasks.filter((task) => getTodayTaskGroup(task, today) !== null));
 }
 
 export function isInboxTask(task: Task): boolean {

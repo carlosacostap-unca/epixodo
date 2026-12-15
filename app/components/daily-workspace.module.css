@@ -25,6 +25,11 @@
   translate: none;
 }
 
+.screen .taskRow[data-selected="true"] {
+  border-color: var(--accent);
+  background: var(--workspace-selection);
+}
+
 :is(.screen, .planningTasks) .taskMarker {
   display: none;
 }

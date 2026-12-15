@@ -12,6 +12,8 @@ import ViewIcon from "./view-icon";
 import dailyStyles from "./daily-workspace.module.css";
 import ui from "./workspace-screen.module.css";
 import { TaskCreateModal, TaskEditModal } from "../modules/planning/task-forms";
+import type { TaskReschedule } from "../modules/planning/task-operations";
+import { addDaysDateOnly } from "../lib/nutrition";
 import PlanningTabs from "../modules/planning/planning-tabs";
 import planningStyles from "../modules/planning/planning.module.css";
 import { subjectManagementHref } from "../modules/planning/navigation";
@@ -24,6 +26,8 @@ import {
   getSubjectPath,
   getSubjectEventLabel,
   isActiveTask,
+  isTaskFromPreviousDays,
+  isValidDateOnly,
   isValidSubjectEventDraft,
   isValidSubjectDeliverableDraft,
   subjectHorizons,
@@ -42,6 +46,8 @@ import {
   type SubjectPhaseDraft,
   type Task,
   type TaskStatus,
+  type TaskTreeItem,
+  type TodayTaskGroup,
 } from "../lib/tasks";
 
 type ViewKey = Exclude<LegacyWorkspaceView, "ideal-day" | "locations" | "expectations" | "nutrition" | "companion">;
@@ -102,6 +108,8 @@ function getSubjectAncestorIds(subjects: Subject[], subjectId: string | null): s
   return ancestors;
 }
 
+type RescheduleHandler = (tasks: Task[], change: TaskReschedule) => void;
+
 function TaskRow({
   task,
   subjects,
@@ -110,6 +118,8 @@ function TaskRow({
   today,
   onStatus,
   onOpen,
+  onReschedule,
+  selection,
 }: {
   task: Task;
   subjects: Subject[];
@@ -118,6 +128,8 @@ function TaskRow({
   today: string;
   onStatus: (taskId: string, status: TaskStatus) => void;
   onOpen: (taskId: string) => void;
+  onReschedule?: RescheduleHandler;
+  selection?: { checked: boolean; toggle: () => void };
 }) {
   const isCompleted = task.status === "completed";
   const isDueToday = task.venceEl === today;
@@ -128,6 +140,7 @@ function TaskRow({
 
   return (
     <article
+      data-selected={selection?.checked}
       className={`${dailyStyles.taskRow} group grid w-full gap-3 rounded-2xl border border-[#293b57] bg-[#142338] p-3 text-left shadow-[0_1px_0_rgba(255,255,255,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-[#466188] hover:bg-[#182a42] hover:shadow-[0_14px_35px_rgba(0,0,0,0.18)] sm:grid-cols-[4px_auto_minmax(0,1fr)] sm:p-4`}
       style={{ marginLeft: depth ? `${Math.min(depth, 4) * 18}px` : undefined }}
     >
@@ -138,13 +151,18 @@ function TaskRow({
       />
       {task.aiSuggestion ? (
         <span aria-label="Entrada pendiente de procesar" className={`${dailyStyles.taskToggle} flex h-9 w-9 items-center justify-center rounded-xl border border-[#3f6b73] bg-[#0c2530] font-mono text-sm font-black text-[#7fd8d0] sm:mt-0.5`}>↧</span>
+      ) : selection ? (
+        <label className={`${dailyStyles.taskToggle} cursor-pointer`}>
+          <input type="checkbox" checked={selection.checked} onChange={selection.toggle}
+            aria-label={`Seleccionar ${task.title}`} className="size-5" />
+        </label>
       ) : (
         <label className={`${dailyStyles.taskToggle} flex h-9 w-9 items-center justify-center rounded-xl border border-[#38506f] bg-[#0b1726] sm:mt-0.5`}>
           <input type="checkbox" checked={isCompleted} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()} onChange={(event) => onStatus(task.id, event.target.checked ? "completed" : "pending")} aria-label={`Completar ${task.title}`} className="h-4 w-4 accent-[#8ab4f8]" />
         </label>
       )}
 
-      <button type="button" onClick={() => onOpen(task.id)} className={`${dailyStyles.taskDetail} min-w-0 space-y-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-[#82afff]/50`}>
+      <button type="button" onClick={selection?.toggle ?? (() => onOpen(task.id))} aria-pressed={selection?.checked} className={`${dailyStyles.taskDetail} min-w-0 space-y-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-[#82afff]/50`}>
         <div className="grid gap-2 xl:grid-cols-[minmax(0,1fr)_auto]">
           <div className="min-w-0">
             <span
@@ -155,7 +173,7 @@ function TaskRow({
               {task.title}
             </span>
             <div className={`${dailyStyles.taskMeta} mt-2 flex flex-wrap items-center gap-2 text-xs text-[#91a0bb]`}>
-              {task.aiSuggestion ? <span>Entrada capturada</span> : depth > 0 ? <span>Subtarea</span> : <span>Tarea raíz</span>}
+              {task.aiSuggestion ? <span>Entrada capturada</span> : task.parentTaskId ? <span>Subtarea</span> : <span>Tarea raíz</span>}
               {task.hacerEl ? <span>Hacer {formatDate(task.hacerEl)}</span> : null}
               {task.venceEl ? <span>Vence {formatDate(task.venceEl)}</span> : null}
               <span>{getPriorityLabel(task.priority)}</span>
@@ -177,8 +195,11 @@ function TaskRow({
         {task.notes ? (
           <p className={`${dailyStyles.taskMeta} line-clamp-1 text-sm text-[#9aa8c3]`}>{task.notes}</p>
         ) : null}
-        <span className="sr-only">Abrir detalle de {task.title}</span>
+        {!selection ? <span className="sr-only">Abrir detalle de {task.title}</span> : null}
       </button>
+      {onReschedule && !task.aiSuggestion && !selection ? (
+        <RescheduleActions group="previous" tasks={[task]} today={today} onSave={onReschedule} />
+      ) : null}
       {!isCompleted && task.aiSuggestion ? (
         <Link href={workspaceHref("inbox")} className={`${dailyStyles.reviewLink} text-sm font-semibold text-[#a8c7ff] underline underline-offset-4 sm:col-start-3`}>Revisar en Bandeja</Link>
       ) : null}
@@ -222,6 +243,98 @@ function PlanningFormDialog({ title, subjectName, onClose, children }: {
       </header>
       {children}
     </dialog>
+  );
+}
+
+function RescheduleActions({ tasks, today, group, onSave }: {
+  tasks: Task[];
+  today: string;
+  group: TaskReschedule["group"];
+  onSave: RescheduleHandler;
+}) {
+  const [date, setDate] = useState<string | null>(null);
+  const [moveDeadline, setMoveDeadline] = useState(true);
+  const single = tasks.length === 1 ? tasks[0] : null;
+  const previousCount = group === "mixed" ? tasks.filter((task) => isTaskFromPreviousDays(task, today)).length : 0;
+  const selectionLabel = group === "mixed"
+    ? `${tasks.length - previousCount} de hoy y ${previousCount} de días anteriores`
+    : single?.title;
+  const minimum = group === "previous" ? today : addDaysDateOnly(today, 1);
+  const valid = isValidDateOnly(date) && date >= minimum;
+  const conflicts = valid ? tasks.filter((task) => task.venceEl && task.venceEl < date) : [];
+  const hasOverdue = tasks.some((task) => task.venceEl && task.venceEl < today);
+
+  function close() {
+    setDate(null);
+    setMoveDeadline(true);
+  }
+
+  function scheduleToday() {
+    if (hasOverdue) setDate(today);
+    else onSave(tasks, { group, date: today, moveDeadlines: false });
+  }
+
+  return (
+    <div role="group" aria-label={single ? `Reprogramar ${single.title}` : "Reprogramar selección"} className="col-span-full flex flex-wrap gap-2 sm:col-start-2">
+      {group === "previous" ? (
+        <button type="button" disabled={!tasks.length} onClick={scheduleToday} className={`${ui.button} bg-(--workspace-selection) disabled:opacity-50`}>Para hoy</button>
+      ) : null}
+      <button type="button" disabled={!tasks.length} onClick={() => setDate("")} className={`${ui.button} disabled:opacity-50`} aria-haspopup="dialog">Otra fecha</button>
+      {date !== null ? (
+        <PlanningFormDialog title={single ? "Reprogramar tarea" : `Reprogramar ${tasks.length} tareas`} subjectName={selectionLabel} onClose={close}>
+          <form className="grid gap-4 p-4 sm:p-5" onSubmit={(event) => {
+            event.preventDefault();
+            if (!valid) return;
+            onSave(tasks, { group, date, moveDeadlines: conflicts.length > 0 && moveDeadline });
+            close();
+          }}>
+            <label className={ui.label}>
+              Hacer el
+              <input type="date" value={date} min={minimum} required autoFocus aria-invalid={!!date && !valid} className={planningControlClass}
+                onChange={(event) => setDate(event.target.value)} />
+            </label>
+            {date && !valid ? (
+              <p role="alert" className="text-sm text-(--warning)">
+                {group === "previous" ? "Elegí hoy o una fecha posterior." : "Elegí una fecha posterior a hoy."}
+              </p>
+            ) : null}
+            {conflicts.length ? (
+              <div className="grid gap-2 text-sm">
+                <label className="flex items-start gap-2">
+                  <input type="checkbox" checked={moveDeadline} onChange={(event) => setMoveDeadline(event.target.checked)}
+                    className="mt-0.5 size-4 shrink-0 accent-(--accent)" />
+                  {single ? `Mover también el vencimiento del ${formatDate(single.venceEl)} al ${formatDate(date)}`
+                    : `Mover también ${conflicts.length === 1 ? "este vencimiento" : "estos vencimientos"} al ${formatDate(date)}`}
+                </label>
+                {!single ? (
+                  <ul className="max-h-44 divide-y divide-(--workspace-border) overflow-y-auto px-1 text-(--workspace-muted)">
+                    {conflicts.map((task) => (
+                      <li key={task.id} className="flex flex-wrap justify-between gap-x-3 py-2">
+                        <span className="wrap-anywhere">{task.title}</span>
+                        <time dateTime={task.venceEl ?? undefined} className="font-mono">{formatDate(task.venceEl)}</time>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {!moveDeadline ? (
+                  <p className="text-(--warning)">
+                    {hasOverdue || conflicts.some((task) => task.venceEl === today)
+                      ? "Las tareas vencidas o que vencen hoy seguirán visibles en Hoy."
+                      : "Se mantienen las fechas de vencimiento originales."}
+                  </p>
+                ) : null}
+              </div>
+            ) : single?.venceEl ? (
+              <p className="text-sm text-(--workspace-muted)">Vencimiento actual · {formatDate(single.venceEl)}</p>
+            ) : null}
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" onClick={close} className={ui.button}>Cancelar</button>
+              <button type="submit" disabled={!valid} className={`${primaryButtonClass} disabled:opacity-50`}>Reprogramar</button>
+            </div>
+          </form>
+        </PlanningFormDialog>
+      ) : null}
+    </div>
   );
 }
 
@@ -1754,6 +1867,8 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
   const [newSubjectParentId, setNewSubjectParentId] = useState<string | null>(null);
   const [isSubjectEditModalOpen, setIsSubjectEditModalOpen] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [rescheduleNotice, setRescheduleNotice] = useState("");
+  const [selection, setSelection] = useState<Set<string> | null>(null);
   const [subjectViewMode, setSubjectViewMode] = useState<SubjectViewMode>("folders");
   const searchRef = useRef<HTMLInputElement>(null);
   const subjectDetailRef = useRef<HTMLDivElement>(null);
@@ -1784,6 +1899,7 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
         target?.isContentEditable;
 
       if (event.key === "Escape") {
+        setSelection(null);
         setSelectedTaskId(null);
         setIsTaskModalOpen(false);
         setIsSubjectModalOpen(false);
@@ -1852,7 +1968,93 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
       ),
     [searchQuery, visibleTasks, workspace.tasks, workspace.subjects, workspace.phases],
   );
-  const filteredTaskItems = useMemo(() => taskTreeItems(filteredTasks), [filteredTasks]);
+  const { filteredTaskItems, previousTaskItems } = useMemo(() => {
+    if (activeView !== "today") return { filteredTaskItems: taskTreeItems(filteredTasks), previousTaskItems: [] };
+
+    const current: Task[] = [];
+    const previous: Task[] = [];
+    for (const task of filteredTasks) {
+      if (isTaskFromPreviousDays(task, workspace.today)) previous.push(task);
+      else current.push(task);
+    }
+    return { filteredTaskItems: taskTreeItems(current), previousTaskItems: taskTreeItems(previous) };
+  }, [activeView, filteredTasks, workspace.today]);
+
+  useEffect(() => {
+    if (!rescheduleNotice) return;
+    const timer = window.setTimeout(() => setRescheduleNotice(""), 4000);
+    return () => window.clearTimeout(timer);
+  }, [rescheduleNotice]);
+
+  function toggleSelection(tasks: Task[]) {
+    setSelection((current) => {
+      if (!current) return null;
+      const next = new Set(current);
+      const remove = tasks.every((task) => current.has(task.id));
+      for (const task of tasks) {
+        if (remove) next.delete(task.id);
+        else next.add(task.id);
+      }
+      return next;
+    });
+  }
+
+  function updateTodaySearch(query: string) {
+    setSearchQuery(query);
+    setSelection(null);
+  }
+
+  function rescheduleTasks(tasks: Task[], change: TaskReschedule) {
+    if (!tasks.length) return;
+    workspace.planning.rescheduleTasks(tasks.map((task) => task.id), change);
+    setSelection(null);
+    const message = tasks.length === 1 ? `«${tasks[0].title}» se reprogramó` : `Se reprogramaron ${tasks.length} tareas`;
+    setRescheduleNotice(`${message} para ${change.date === workspace.today ? "hoy" : "el " + formatDate(change.date)}.`);
+  }
+
+  function renderTask({ task, depth }: TaskTreeItem, group?: TodayTaskGroup) {
+    const selecting = group && selection && !task.aiSuggestion;
+    return (
+      <TaskRow
+        key={task.id}
+        task={task}
+        subjects={workspace.subjects}
+        phases={workspace.phases}
+        depth={depth}
+        today={workspace.today}
+        onStatus={workspace.planning.setTaskStatus}
+        onOpen={setSelectedTaskId}
+        onReschedule={group === "previous" ? rescheduleTasks : undefined}
+        selection={selecting ? { checked: selection.has(task.id), toggle: () => toggleSelection([task]) } : undefined}
+      />
+    );
+  }
+
+  const todayTasks = activeView === "today" ? filteredTaskItems.flatMap(({ task }) => task.aiSuggestion ? [] : [task]) : [];
+  const previousTasks = previousTaskItems.flatMap(({ task }) => task.aiSuggestion ? [] : [task]);
+  const selectableTasks = [...todayTasks, ...previousTasks];
+  const selectedTasks = selection ? selectableTasks.filter((task) => selection.has(task.id)) : [];
+  const hasToday = todayTasks.some((task) => selection?.has(task.id));
+  const hasPrevious = previousTasks.some((task) => selection?.has(task.id));
+  const selectedGroup = hasPrevious ? (hasToday ? "mixed" : "previous") : "today";
+
+  function renderTaskGroup(group: TodayTaskGroup, items: TaskTreeItem[]) {
+    const tasks = group === "today" ? todayTasks : previousTasks;
+    return {
+      rows: items.map((item) => renderTask(item, group)),
+      toggle: tasks.length && selectableTasks.length > 1 ? (
+        selection ? (
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" className="size-5 accent-(--accent)" checked={tasks.every((task) => selection.has(task.id))}
+              onChange={() => toggleSelection(tasks)} />
+            {group === "today" ? "Todas las de hoy" : "Todas las anteriores"}
+          </label>
+        ) : (
+          <button type="button" className={ui.button} onClick={() => setSelection(new Set())}>Seleccionar varias</button>
+        )
+      ) : null,
+    };
+  }
 
   const navItems: { key: ViewKey; count: number }[] = [
     { key: "upcoming", count: workspace.planning.views.upcoming.length },
@@ -1906,28 +2108,38 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
             <div className="col-span-2 flex min-w-0 flex-wrap items-end gap-2 md:col-span-1">
               <label className={`${ui.label} min-w-36 flex-1 md:w-56 lg:w-64`}>
                 Buscar en Hoy
-                <input ref={searchRef} type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} aria-keyshortcuts="/" className={`${ui.control} w-full px-3`} />
+                <input ref={searchRef} type="search" value={searchQuery} onChange={(event) => updateTodaySearch(event.target.value)} aria-keyshortcuts="/" className={`${ui.control} w-full px-3`} />
               </label>
-              {hasSearch ? <button type="button" onClick={() => { setSearchQuery(""); searchRef.current?.focus(); }} className={ui.button}>Limpiar búsqueda</button> : null}
+              {hasSearch ? <button type="button" onClick={() => { updateTodaySearch(""); searchRef.current?.focus(); }} className={ui.button}>Limpiar búsqueda</button> : null}
             </div>
           </header>
           <TodayOverview
             workspace={workspace}
             searchQuery={searchQuery}
-            taskCount={filteredTaskItems.length}
-            taskContent={filteredTaskItems.map(({ task, depth }) => (
-              <TaskRow
-                key={task.id}
-                task={task}
-                subjects={workspace.subjects}
-                phases={workspace.phases}
-                depth={depth}
-                today={workspace.today}
-                onStatus={workspace.planning.setTaskStatus}
-                onOpen={setSelectedTaskId}
-              />
-            ))}
+            taskContent={renderTaskGroup("today", filteredTaskItems)}
+            previousTaskContent={renderTaskGroup("previous", previousTaskItems)}
+            selectionBar={selection ? (
+              <div className={`${ui.panel} sticky bottom-2 z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 shadow-xl sm:px-5`}>
+                <div className="flex flex-wrap items-center gap-x-4">
+                  <span role="status" className="text-sm font-semibold tabular-nums">
+                    {selectedTasks.length} de {selectableTasks.length} seleccionadas
+                  </span>
+                  <button type="button" className={`${ui.backLink} inline-flex`} onClick={() => toggleSelection(selectableTasks)}>
+                    {selectedTasks.length === selectableTasks.length ? "Quitar selección" : "Seleccionar todas"}
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" className={ui.button} onClick={() => setSelection(null)}>Cancelar selección</button>
+                  <RescheduleActions group={selectedGroup} tasks={selectedTasks} today={workspace.today} onSave={rescheduleTasks} />
+                </div>
+              </div>
+            ) : null}
           />
+          {rescheduleNotice ? (
+            <p role="status" className="pointer-events-none fixed inset-x-4 bottom-5 z-50 mx-auto w-fit max-w-[min(28rem,90vw)] rounded-lg border border-(--accent) bg-(--workspace-surface) px-4 py-3 text-sm font-semibold wrap-anywhere text-(--accent) shadow-lg">
+              {rescheduleNotice}
+            </p>
+          ) : null}
         </div>
       ) : (
       <div className={isPlanningTool ? ui.frame : "relative min-w-0"}>
@@ -2118,18 +2330,7 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
                     {filteredTaskItems.length === 0 ? (
                       <p className="py-3 text-sm text-(--workspace-muted)">{hasSearch ? "No hay tareas que coincidan." : "Este asunto todavía no tiene tareas."}</p>
                     ) : (
-                      filteredTaskItems.map(({ task, depth }) => (
-                        <TaskRow
-                          key={task.id}
-                          task={task}
-                          subjects={workspace.subjects}
-                          phases={workspace.phases}
-                          depth={depth}
-                          today={workspace.today}
-                          onStatus={workspace.planning.setTaskStatus}
-                          onOpen={setSelectedTaskId}
-                        />
-                      ))
+                      filteredTaskItems.map((item) => renderTask(item))
                     )}
                   </section> : null}
                   {selectedSubject ? (
@@ -2186,18 +2387,7 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
               {filteredTaskItems.length === 0 ? (
                 <TaskEmptyState label={emptyLabel} hint={hasSearch ? "Prueba con otro término o limpia la búsqueda." : "Usa “Crear tarea” cuando quieras capturar algo nuevo."} />
               ) : (
-                filteredTaskItems.map(({ task, depth }) => (
-                  <TaskRow
-                    key={task.id}
-                    task={task}
-                    subjects={workspace.subjects}
-                    phases={workspace.phases}
-                    depth={depth}
-                    today={workspace.today}
-                    onStatus={workspace.planning.setTaskStatus}
-                    onOpen={setSelectedTaskId}
-                  />
-                ))
+                filteredTaskItems.map((item) => renderTask(item))
               )}
             </div>
           )}

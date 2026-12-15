@@ -56,7 +56,7 @@ import {
 import { useFinanceWorkspace, type FinanceData } from "../modules/finance/workspace";
 import { captureDraft, confirmCapture, type CaptureAction } from "../modules/capture/actions";
 import type { CaptureResult } from "../lib/ai-capture";
-import { preparePlanningTask, preparePlanningTaskPatch, taskAssignmentError, type TaskPatch } from "../modules/planning/task-operations";
+import { preparePlanningTask, preparePlanningTaskPatch, rescheduleAgendaTasks, taskAssignmentError, type TaskPatch, type TaskReschedule } from "../modules/planning/task-operations";
 import {
   createIntakeFromPlan,
   createNutritionFood,
@@ -197,6 +197,14 @@ export function useTaskWorkspace(owner: string) {
         tasks: current.tasks.map((task) => task.id === taskId ? preparePlanningTaskPatch(current, task, patch, now) : task),
       };
     });
+  }
+
+  function rescheduleTasks(taskIds: string[], change: TaskReschedule) {
+    const now = new Date();
+    setWorkspace((current) => ({
+      ...current,
+      tasks: rescheduleAgendaTasks(current.tasks, taskIds, today, change, now),
+    }));
   }
 
   function assignTaskSubjects(taskId: string, subjectIds: string[]): string | undefined {
@@ -794,6 +802,7 @@ export function useTaskWorkspace(owner: string) {
       addTask,
       addReviewedTask: (draft: TaskDraft) => addTask(draft, true),
       patchTask,
+      rescheduleTasks,
       assignTaskSubjects,
       setTaskStatus,
       setTaskPriority,

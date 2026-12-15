@@ -7,6 +7,7 @@ import { formatMoney } from "../lib/finance";
 import { workspaceHref } from "../lib/module-navigation";
 import { getMealTypeLabel, getPlanItemLabel } from "../lib/nutrition";
 import { compareDateOnly, getSubjectPath, getSubjectEventLabel, sortedSubjectEvents } from "../lib/tasks";
+import { formatDate } from "../modules/planning/task-ui";
 import ui from "./workspace-screen.module.css";
 
 type TodayModule = "calendar" | "finances" | "nutrition" | "locations" | "expectations";
@@ -24,20 +25,22 @@ function matchesQuery(query: string, ...values: Array<string | null | undefined>
   return !normalized || values.join(" ").toLocaleLowerCase("es").includes(normalized);
 }
 
-function TodaySection({ id, title, count, view, children }: {
+function TodaySection({ id, title, count, view, action, children }: {
   id: string;
   title: string;
   count: number;
   view?: TodayModule;
+  action?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section aria-labelledby={id} className={ui.panel}>
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-(--workspace-border) px-4 py-3 sm:px-5">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <h2 id={id} className={ui.panelTitle}>{title}</h2>
+          <h2 id={id} className={`${ui.panelTitle} scroll-mt-24`}>{title}</h2>
           <span aria-hidden="true" className="rounded-md bg-(--workspace-selection) px-2 py-0.5 font-mono text-xs font-semibold text-(--accent) tabular-nums">{count}</span>
         </div>
+        {action}
         {view ? (
           <Link href={workspaceHref(view)} className={ui.button}>
             {moduleLabels[view]} <span aria-hidden="true">↗</span>
@@ -62,12 +65,20 @@ const rowTitleClass = "wrap-anywhere text-sm font-semibold";
 const rowMetaClass = "mt-1 wrap-anywhere text-xs text-(--workspace-muted)";
 const rowsClass = "divide-y divide-(--workspace-border)";
 
-export default function TodayOverview({ workspace, searchQuery, taskCount, taskContent }: {
+type TaskSectionContent = {
+  rows: ReactNode[];
+  toggle: ReactNode;
+};
+
+export default function TodayOverview({ workspace, searchQuery, taskContent, previousTaskContent, selectionBar }: {
   workspace: TaskWorkspace;
   searchQuery: string;
-  taskCount: number;
-  taskContent: ReactNode;
+  taskContent: TaskSectionContent;
+  previousTaskContent: TaskSectionContent;
+  selectionBar: ReactNode;
 }) {
+  const previousCount = previousTaskContent.rows.length;
+  const taskCount = taskContent.rows.length + previousCount;
   const consumedPlanIds = new Set(
     workspace.nutritionIntakeEntries
       .filter((entry) => entry.date === workspace.today && entry.planItemId)
@@ -93,7 +104,7 @@ export default function TodayOverview({ workspace, searchQuery, taskCount, taskC
   const visibleCount = taskCount + events.length + payments.length + expectations.length + meals.length + locations.length;
   const hasSearch = Boolean(searchQuery.trim());
   const summary = [
-    { label: "Tareas", value: taskCount },
+    { label: "Tareas", value: taskCount, previous: previousCount },
     { label: "Fechas clave", value: events.length },
     { label: "Pagos", value: payments.length },
     { label: "Esperas", value: expectations.length },
@@ -117,20 +128,38 @@ export default function TodayOverview({ workspace, searchQuery, taskCount, taskC
       {hasSearch ? <p role="status" className="sr-only">{visibleCount} {visibleCount === 1 ? "resultado" : "resultados"} en la agenda</p> : null}
       <section aria-label="Resumen del día" className={`${ui.panel} overflow-hidden`}>
         <dl className="grid grid-cols-2 gap-px bg-(--workspace-border) min-[375px]:grid-cols-3 lg:grid-cols-6">
-          {summary.map(({ label, value }) => (
-            <div key={label} className="grid gap-1 bg-(--workspace-surface) px-3 py-3 sm:px-5">
+          {summary.map(({ label, value, previous }) => (
+            <div key={label} className="grid content-start gap-1 bg-(--workspace-surface) px-3 py-3 sm:px-5">
               <dt className="text-sm text-(--workspace-muted)">{label}</dt>
-              <dd className={`font-mono text-xl font-semibold tabular-nums ${value > 0 ? "text-(--accent)" : "text-(--workspace-muted)"}`}>{value}</dd>
+              <dd className="flex flex-wrap items-baseline gap-x-2">
+                <span className={`font-mono text-xl font-semibold tabular-nums ${value > 0 ? "text-(--accent)" : "text-(--workspace-muted)"}`}>{value}</span>
+                {previous ? (
+                  <a href="#today-previous-tasks" className="text-xs text-(--accent) underline underline-offset-4">
+                    {previous} {previous === 1 ? "anterior" : "anteriores"}
+                  </a>
+                ) : null}
+              </dd>
             </div>
           ))}
         </dl>
       </section>
 
-      <TodaySection id="today-tasks" title="Tareas" count={taskCount}>
-        {taskCount ? <div className="space-y-2 p-3 sm:p-4">{taskContent}</div> : (
-          <EmptySection>{hasSearch ? "No hay tareas que coincidan." : "No hay tareas fechadas para hoy."}</EmptySection>
-        )}
-      </TodaySection>
+      <div className="space-y-5">
+        {taskContent.rows.length || !previousCount ? (
+          <TodaySection id="today-tasks" title="Tareas de hoy" count={taskContent.rows.length} action={taskContent.toggle}>
+            {taskContent.rows.length ? <div className="space-y-2 p-3 sm:p-4">{taskContent.rows}</div> : (
+              <EmptySection>{hasSearch ? "No hay tareas que coincidan." : "No hay tareas pendientes para hoy ni de días anteriores."}</EmptySection>
+            )}
+          </TodaySection>
+        ) : null}
+
+        {previousCount ? (
+          <TodaySection id="today-previous-tasks" title="Pendientes de días anteriores" count={previousCount} action={previousTaskContent.toggle}>
+            <div className="space-y-2 p-3 sm:p-4">{previousTaskContent.rows}</div>
+          </TodaySection>
+        ) : null}
+        {selectionBar}
+      </div>
 
       <div className="grid gap-5 xl:grid-cols-2">
         <TodaySection id="today-events" title="Eventos, hitos y vencimientos" count={events.length} view="calendar">
@@ -164,7 +193,7 @@ export default function TodayOverview({ workspace, searchQuery, taskCount, taskC
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className={rowTitleClass}>{payment.description}</p>
-                        {overdue ? <span className={attentionClass}>Vencido</span> : null}
+                        {overdue ? <span className={attentionClass}>Venció el {formatDate(payment.dueDate)}</span> : null}
                       </div>
                       <p className={rowMetaClass}>
                         {account?.name ?? "Sin cuenta definida"} · <span className="font-mono tabular-nums">{formatMoney(payment.amountMinor, payment.currency)}</span>
@@ -188,7 +217,11 @@ export default function TodayOverview({ workspace, searchQuery, taskCount, taskC
                       <p className={rowTitleClass}>{item.title}</p>
                       {compareDateOnly(item.expectedDate, workspace.today) < 0 ? <span className={attentionClass}>Sin confirmar</span> : null}
                     </div>
-                    <p className={rowMetaClass}>{item.source || "Esperado hoy"}{item.quantity ? ` · × ${item.quantity}` : ""}</p>
+                    <p className={rowMetaClass}>
+                      {item.source ? `${item.source} · ` : ""}
+                      {item.expectedDate === workspace.today ? "Esperado hoy" : `Esperado el ${formatDate(item.expectedDate)}`}
+                      {item.quantity ? ` · × ${item.quantity}` : ""}
+                    </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" onClick={() => workspace.updateExpectationStatus(item.id, "occurred")} className={ui.button}>Ocurrió</button>

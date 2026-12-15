@@ -1,5 +1,7 @@
 import {
   getTaskDescendantIds,
+  getTodayTaskGroup,
+  isValidDateOnly,
   normalizeTaskDraft,
   normalizeTaskDeliverableAssignment,
   normalizeTaskPhaseAssignment,
@@ -7,6 +9,7 @@ import {
   updateTaskStatus,
   type Task,
   type TaskDraft,
+  type TodayTaskGroup,
   type WorkspaceData,
 } from "../../lib/tasks";
 
@@ -16,6 +19,35 @@ export type TaskPatch = Partial<Pick<Task,
 >>;
 
 type PlanningData = Pick<WorkspaceData, "tasks" | "subjects" | "phases" | "deliverables">;
+
+export type TaskReschedule = {
+  group: TodayTaskGroup | "mixed";
+  date: string;
+  moveDeadlines: boolean;
+};
+
+export function rescheduleTaskPatch(task: Task, today: string, { group, date, moveDeadlines }: TaskReschedule) {
+  const taskGroup = getTodayTaskGroup(task, today);
+  if (task.aiSuggestion || !taskGroup || (group !== "mixed" && group !== taskGroup) ||
+      !isValidDateOnly(date) || date < today || (group !== "previous" && date === today)) return null;
+
+  return {
+    hacerEl: date,
+    ...(moveDeadlines && task.venceEl && task.venceEl < date ? { venceEl: date } : {}),
+  };
+}
+
+export function rescheduleAgendaTasks(
+  tasks: Task[], taskIds: string[], today: string, change: TaskReschedule, now = new Date(),
+): Task[] {
+  const selected = new Set(taskIds);
+  const updatedAt = now.toISOString();
+  return tasks.map((task) => {
+    if (!selected.has(task.id)) return task;
+    const patch = rescheduleTaskPatch(task, today, change);
+    return patch ? { ...task, ...patch, updatedAt } : task;
+  });
+}
 
 export function taskAssignmentError({ subjects }: PlanningData, subjectIds: readonly string[]): string | undefined {
   if (subjectIds.some((id) => !subjects.some((subject) => subject.id === id))) {
