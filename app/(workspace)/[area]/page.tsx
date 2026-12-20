@@ -10,6 +10,7 @@ import CompanionScreen from "../../modules/companion/screen";
 import DailyReviewScreen from "../../modules/daily-review/screen";
 import ExpectationsScreen from "../../modules/expectations/screen";
 import NutritionScreen from "../../modules/nutrition/screen";
+import BassScreen from "../../modules/bass/screen";
 
 export default async function AreaPage({ params, searchParams }: PageProps<"/[area]">) {
   const { area } = await params;
@@ -25,6 +26,7 @@ export default async function AreaPage({ params, searchParams }: PageProps<"/[ar
   if (view === "finances" || view === "capture" || view === "inbox") notFound();
   if (view === "expectations") return <ExpectationsScreen key={expectationId} initialExpectationId={expectationId} />;
   if (view === "nutrition") return <NutritionScreen />;
+  if (view === "bass") return <BassScreen key={user.id} owner={user.id} />;
   if (view === "companion") return <CompanionScreen />;
   if (view === "daily-review") return <DailyReviewScreen />;
   if (view === "ideal-day" || view === "locations") {

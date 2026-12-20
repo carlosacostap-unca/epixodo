@@ -8,6 +8,7 @@ import Link from "next/link";
 import { workspaceHref, type LegacyWorkspaceView, type WorkspaceView } from "../lib/module-navigation";
 import { useWorkspace, WorkspaceLoading } from "./workspace-provider";
 import TodayOverview from "./today-overview";
+import BassToday from "../modules/bass/today";
 import ViewIcon from "./view-icon";
 import dailyStyles from "./daily-workspace.module.css";
 import ui from "./workspace-screen.module.css";
@@ -2113,6 +2114,7 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
               {hasSearch ? <button type="button" onClick={() => { updateTodaySearch(""); searchRef.current?.focus(); }} className={ui.button}>Limpiar búsqueda</button> : null}
             </div>
           </header>
+          {!searchQuery.trim() && <BassToday />}
           <TodayOverview
             workspace={workspace}
             searchQuery={searchQuery}

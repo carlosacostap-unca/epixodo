@@ -1,0 +1,216 @@
+import { useEffect, useState } from "react";
+import ui from "../../components/workspace-screen.module.css";
+import { blocks, goal, lessons, units, type Lesson } from "./course";
+import { clock, position, results, type HistoryPage, type Progress } from "./practice";
+import { Fretboard, Metronome, Pattern, useInstruments } from "./instruments";
+import { useSession } from "./use-session";
+import styles from "./bass.module.css";
+
+const primary = ui.button + " " + ui.primary;
+const dateText = (date: string) => date.split("-").reverse().join("/");
+type Session = ReturnType<typeof useSession>;
+type Report = { summary: Progress; history: HistoryPage };
+
+function History({ report, page, change }: { report: Report; page: number; change: (page: number) => void }) {
+  const { summary, history } = report;
+  return <section className={ui.panel + " p-5"}>
+    <h2 className={ui.panelTitle}>Historial de práctica</h2>
+    <p className={styles.caption}>Tiempo acumulado · {Math.floor(summary.total / 3600)} h {Math.floor(summary.total / 60) % 60} min {summary.total % 60} s</p>
+    {!history.items.length && <p className="mt-6">Acá vas a ver cada práctica que guardes.</p>}
+    <ol className="mt-3 divide-y divide-(--workspace-border)">
+      {history.items.map(item => <li className="py-4" key={item.session_key}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-semibold">{lessons.find(l => l.id === item.lesson_id)?.title ?? item.lesson_id}</h3>
+          <span className="text-sm text-(--accent)">{results[item.assessment]}</span>
+        </div>
+        <p className={styles.caption}>{dateText(item.practice_date)} · {clock(item.active_seconds)} min · {item.tempo_bpm} BPM</p>
+        {item.notes && <p className="mt-2 text-sm whitespace-pre-wrap wrap-anywhere">{item.notes}</p>}
+      </li>)}
+    </ol>
+    {history.totalPages > 1 && <div className="mt-4 flex items-center justify-between gap-2">
+      <button className={ui.button} disabled={page === 1} onClick={() => change(page-1)}>Anterior</button>
+      <span>{page} / {history.totalPages}</span>
+      <button className={ui.button} disabled={page >= history.totalPages} onClick={() => change(page+1)}>Siguiente</button>
+    </div>}
+  </section>;
+}
+
+function Finish({ session, lesson }: { session: Session; lesson: Lesson }) {
+  const draft = session.draft!;
+  const { data, submitted } = draft;
+  return <section className={ui.panel + " mx-auto grid max-w-2xl gap-5 p-5 sm:p-7"}>
+    <div>
+      <p className={styles.kicker}>Cierre de práctica</p>
+      <h2 className={styles.title}>{lesson.title}</h2>
+      <p className={styles.caption}>{dateText(data.practice_date)} · {clock(data.active_seconds)} min · {data.tempo_bpm} BPM</p>
+    </div>
+    <fieldset disabled={submitted}>
+      <legend className="font-semibold">¿Cómo te fue?</legend>
+      <p className="mt-1 text-sm">{lesson.criterion}</p>
+      <p className={styles.caption}>Vos evaluás tu avance. El tiempo se guarda con cualquier opción.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {(Object.keys(results) as (keyof typeof results)[]).map(assessment => <button key={assessment}
+          aria-pressed={data.assessment === assessment} className={data.assessment === assessment ? primary : ui.button}
+          onClick={() => session.update({ assessment })}>{results[assessment]}</button>)}
+      </div>
+    </fieldset>
+    <label className={ui.label}>Notas privadas (opcional)
+      <textarea className={ui.control + " min-h-24 p-3"} rows={3} maxLength={1000} disabled={submitted}
+        value={data.notes} onChange={e => session.update({ notes: e.target.value })} placeholder="¿Qué querés recordar para la próxima?" />
+    </label>
+    {session.error && <p role="alert">{session.error}</p>}
+    <div className="flex flex-wrap gap-3">
+      <button className={primary} disabled={session.saving} onClick={session.save}>
+        {session.saving ? "Guardando…" : submitted ? "Reintentar guardado" : "Guardar práctica"}
+      </button>
+      {!submitted && draft.offset + data.active_seconds < goal &&
+        <button className={ui.button} onClick={() => session.close(false)}>Volver a la práctica</button>}
+      <button disabled={session.saving} className={ui.button} onClick={session.discard}>Descartar</button>
+    </div>
+  </section>;
+}
+
+function Course({ selected, summary, choose }: { selected: Lesson; summary: Progress; choose: (lesson: Lesson) => void }) {
+  return <nav className={styles.course} aria-label="Recorrido de bajo" id="recorrido">
+    <h2 className={ui.panelTitle}>Tu recorrido</h2>
+    <p className={styles.caption}>{summary.learned.length} de 12 lecciones logradas</p>
+    {units.map((unit, i) => <div key={unit}>
+      <h3 className={styles.unit}>{unit}</h3>
+      {lessons.slice(3*i, 3*i+3).map((lesson,j) => <button key={lesson.id} aria-current={lesson === selected}
+        onClick={() => choose(lesson)} className={styles.lesson}>
+        <span>{String(3*i+j+1).padStart(2,"0")}</span>{lesson.title}
+        {summary.learned.includes(lesson.id) ? <span aria-label="Lograda">✓</span> : lesson.id === summary.next && <span aria-label="Recomendada">◆</span>}
+      </button>)}
+    </div>)}
+  </nav>;
+}
+
+export default function Studio({ date, owner }: { date: string; owner: string }) {
+  const [selection, setSelection] = useState<string>();
+  const [customTempo, setTempo] = useState<number>();
+  const [page, setPage] = useState(1);
+  const [history, showHistory] = useState(false);
+  const [refresh, reload] = useState(0);
+  const [loaded, setLoaded] = useState<{ key: string; report?: Report }>();
+  const [notice, setNotice] = useState("");
+  const audio = useInstruments();
+  const session = useSession(owner, audio.stop, () => {
+    setNotice("Práctica guardada.");
+    setSelection(undefined);
+    setTempo(undefined);
+    setPage(1);
+    reload(n => n + 1);
+  });
+  const { draft } = session;
+  const query = "/api/bass?date=" + date + "&page=" + page;
+  const key = query + ":" + refresh;
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch(query, { cache: "no-store", signal: controller.signal, headers: { "X-Workspace-Owner": owner } });
+        if (!response.ok) throw new Error();
+        const report = await response.json();
+        if (!controller.signal.aborted) setLoaded({ key, report });
+      } catch {
+        if (!controller.signal.aborted) setLoaded({ key });
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [key, owner, query]);
+
+  const report = loaded?.key === key ? loaded.report : undefined;
+  const summary = report?.summary;
+  const selectedId = draft?.data.lesson_id ?? selection ?? summary?.next;
+  const lesson = lessons.find(l => l.id === selectedId) ?? lessons[0];
+  const bpm = draft?.data.tempo_bpm ?? customTempo ?? lesson.bpm;
+  const offset = draft?.offset ?? summary?.offsets[lesson.id] ?? 0;
+  const played = draft?.data.active_seconds ?? 0;
+  const { index, remaining } = position(offset + played);
+  const today = (summary?.today ?? 0) + (draft?.data.practice_date === date && !draft.submitted ? played : 0);
+
+  function choose(next: Lesson) {
+    audio.stop();
+    setSelection(next.id);
+    setTempo(undefined);
+    setNotice("");
+    document.getElementById("leccion")?.focus();
+  }
+
+  return <main className={ui.screen + " " + styles.studio}>
+    <div className="mx-auto max-w-6xl">
+      <header className={ui.header + " " + ui.heading + " pb-4"}>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <h1 className={ui.title}>Bajo</h1>
+          {!draft && <div>
+            <button className={ui.tab} aria-pressed={!history} onClick={() => { showHistory(false); setPage(1); }}>Práctica</button>
+            <button className={ui.tab} aria-pressed={history} onClick={() => { audio.stop(); showHistory(true); }}>Historial</button>
+          </div>}
+        </div>
+        {summary && !draft?.submitted && <div className={styles.daily}>
+          <div className="flex justify-between gap-5 text-sm">
+            <span>{today >= goal ? "Meta cumplida" : "Meta de hoy"}</span>
+            <span className="font-mono">{clock(today)} / 30:00</span>
+          </div>
+          <progress max={goal} value={Math.min(today, goal)} aria-label="Tiempo de práctica de hoy" />
+        </div>}
+      </header>
+      {notice && <p role="status" className="mb-3 text-(--accent)">{notice}</p>}
+      {session.storageError && <p role="alert">El navegador no pudo conservar el borrador. Guardá antes de salir.</p>}
+      {!report && (loaded?.key !== key ? <p role="status">Cargando tu progreso…</p> :
+        <p role="alert">No pudimos cargar tu progreso. <button className={ui.button} onClick={() => reload(n => n+1)}>Reintentar</button></p>)}
+      {history && report ? <History report={report} page={page} change={setPage} />
+        : draft?.closing ? <Finish session={session} lesson={lesson} />
+        : (summary || draft) && <div className={draft ? "mx-auto max-w-4xl" : styles.layout}>
+          <div className="grid min-w-0 content-start gap-4">
+            <section className={ui.panel + " min-w-0 overflow-hidden"}>
+              <div className="p-4 sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className={styles.kicker}>Lección {lessons.indexOf(lesson)+1} · {units[Math.floor(lessons.indexOf(lesson)/3)]}
+                    {!draft && summary?.next === lesson.id && " · Recomendada"}</p>
+                  {!draft && <a className="text-sm underline underline-offset-4 lg:hidden" href="#recorrido">Ver recorrido</a>}
+                </div>
+                {summary?.learned.length === 12 && <p>Recorrido completo. Elegí cualquier lección para practicar.</p>}
+                <h2 id="leccion" tabIndex={-1} className={styles.title}>{lesson.title}</h2>
+                <p className="mt-2">{lesson.objective}</p>
+                <div className="mt-5 flex flex-wrap items-center gap-3">
+                  <div className="mr-auto">
+                    <p className={styles.caption}>{blocks[index].name} · restante</p>
+                    <div className={styles.clock}>{clock(remaining)}</div>
+                  </div>
+                  {session.running ? <button className={primary} onClick={session.pause}>Pausar</button> :
+                    <button className={primary} disabled={!summary} onClick={() => {
+                      if (summary) { setNotice(""); session.start(lesson, summary, bpm); }
+                    }}><span aria-hidden="true">▶</span>{draft ? "Reanudar" : offset ? "Continuar práctica" : "Comenzar práctica"}</button>}
+                  {draft && <button className={ui.button} disabled={!played} onClick={() => session.close(true)}>Terminar</button>}
+                  {draft && !session.running && <button className={ui.button} onClick={session.discard}>Descartar</button>}
+                </div>
+                <ol className={styles.timeline}>
+                  {blocks.map((block,i) => <li key={block.name} data-done={i < index} aria-current={index === i ? "step" : undefined}>
+                    {block.name}<span>{block.seconds / 60} min</span>
+                  </li>)}
+                </ol>
+                <p aria-live="polite" className="mt-4 leading-relaxed">{lesson.steps[index]}</p>
+              </div>
+              <Pattern lesson={lesson} beat={audio.beat} />
+              <Metronome audio={audio} bpm={bpm} onTempo={value => { setTempo(value); session.update({ tempo_bpm: value }); }} />
+            </section>
+            <Fretboard audio={audio} />
+            <section className={ui.panel + " p-4 sm:p-5"}>
+              <h3 className={ui.panelTitle}>Cómo practicar</h3>
+              <p className="mt-2 text-sm leading-relaxed">{lesson.concept}</p>
+              <ol className="my-4 grid gap-3">
+                {lesson.steps.map((step,i) => <li key={i} className="text-sm leading-relaxed">
+                  <strong className="block text-(--accent)">{i+1}. {blocks[i].name}</strong>{step}
+                </li>)}
+              </ol>
+              <h3 className={ui.panelTitle}>¿Cuándo avanzar?</h3>
+              <p className="mt-1 text-sm">{lesson.criterion}</p>
+            </section>
+          </div>
+          {!draft && summary && <Course selected={lesson} choose={choose} summary={summary} />}
+        </div>}
+    </div>
+  </main>;
+}

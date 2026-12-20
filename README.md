@@ -272,6 +272,40 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Bajo
+
+En **Inicio → Bajo** (`/bajo`), las cuentas con Espacio personal pueden practicar
+con un bajo eléctrico de cuatro cuerdas en afinación Mi–La–Re–Sol. Las doce
+lecciones incluyen tablatura, diapasón sonoro, metrónomo y una rutina de
+30 minutos. La aplicación no solicita micrófono. Cada persona evalúa su avance.
+
+**Comenzar práctica** inicia el reloj. El clic se enciende por separado.
+Al ocultar la pestaña se interrumpen el reloj y el sonido. El borrador se
+recupera en pausa al recargar la misma pestaña y se elimina al guardar,
+descartar o cerrar sesión. Para continuar en otro dispositivo, elegí
+**Terminar → Guardar práctica**. Las sesiones cuentan para la fecha local
+en que comenzaron. Hoy muestra el resumen a partir del primer guardado.
+
+### Preparación y despliegue
+
+1. Configurá la URL y las credenciales de servidor de PocketBase como para
+   los demás scripts de esquema. Confirmá la instancia de destino. Ejecutá
+   `npm run schema:bass` antes de publicar la aplicación. Crea la colección
+   privada `bass_practice_sessions` si falta. Si existe, verifica campos,
+   reglas e índices y se detiene ante incompatibilidades sin reemplazarla.
+2. Ejecutá `npm run test:bass`, `npm run test:access`,
+   `npm run test:normalized-persistence`, `npm run lint` y `npm run build`.
+   Las pruebas de Bajo usan datos simulados y no requieren credenciales.
+3. Publicá la aplicación. En una cuenta de prueba guardá una práctica con
+   un comentario y comprobá la duración en Hoy y el comentario en Historial.
+   Con una segunda cuenta sin historial verificá que el resumen no aparezca,
+   que el recorrido esté en cero y que no se vea el comentario. Al deshabilitar
+   Espacio personal para esa cuenta, comprobá que Bajo desaparezca y su API
+   responda 403. Restaurá los permisos de prueba al terminar.
+4. Para revertir la publicación, volvé a la versión anterior de la aplicación
+   y conservá la colección y sus registros. El espacio sincronizado y los
+   permisos MCP no requieren migración.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

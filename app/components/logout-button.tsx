@@ -12,6 +12,8 @@ export default function LogoutButton() {
 
     try {
       await fetch("/api/auth/logout", { method: "POST" });
+      window.dispatchEvent(new Event("epixodo:logout"));
+      try { sessionStorage.removeItem("epixodo:bass"); } catch { /* Browser storage may be disabled. */ }
       if ("serviceWorker" in navigator && "PushManager" in window) {
         try {
           const worker = await navigator.serviceWorker.getRegistration();
