@@ -1,100 +1,134 @@
-// Schedule against the audio clock. The visual pulse also runs without audio.
-export function createPlayer(report: (pulse: number) => void, unavailable: () => void) {
-  let context: AudioContext | undefined;
+import type { AudioBus } from "./context";
+import type { Position } from "./course";
+import { clickSteps, transport, type ScheduledStep, type Step } from "./sequence";
+import { createVoices, initialMix, loadSamples, type Mix, type Timbre } from "./sounds";
+
+type Run = { steps: Step[]; bpm: number; repeat: boolean; countIn: boolean; standalone?: boolean };
+export type Playback = {
+  state: "idle" | "loading" | "playing" | "paused";
+  standalone: boolean;
+  event?: ScheduledStep;
+};
+export const idle: Playback = { state: "idle", standalone: false };
+
+export function createPlayer(bus: AudioBus, display: (state: Playback) => void, message: (value: string) => void) {
+  let run: Run | undefined;
+  let clock: ReturnType<typeof transport> | undefined;
+  let voices: ReturnType<typeof createVoices> | undefined;
+  let preview: ReturnType<typeof createVoices> | undefined;
+  let request: AbortController | undefined;
+  let previewRequest: AbortController | undefined;
+  let previewTimer: number | undefined;
   let timer: number | undefined;
-  let next = 0, count = 0, bpm = 60;
-  const nodes = new Set<OscillatorNode>();
-  const pending: { time: number; beat: number }[] = [];
+  let cursor = 0;
+  let sound: Timbre = "clean";
+  const mix = { ...initialMix };
+  let now = () => performance.now() / 1000;
 
-  function enable() {
-    try {
-      context ??= new AudioContext();
-      if (context.state !== "running") {
-        const active = context;
-        void active.resume().catch(() => { if (context === active) unavailable(); });
-        // Some browsers leave resume pending when playback is blocked.
-        window.setTimeout(() => {
-          if (context === active && active.state !== "running") unavailable();
-        }, 500);
-      }
-    } catch { unavailable(); }
+  function stopPreview() {
+    previewRequest?.abort();
+    window.clearTimeout(previewTimer);
+    preview?.stop();
+    preview = undefined;
+    bus.release("preview");
   }
 
-  function tone(hz: number, time: number, duration: number, volume: number) {
-    if (!context) return;
-    const oscillator = context.createOscillator();
-    const envelope = context.createGain();
-    oscillator.frequency.value = hz;
-    envelope.gain.setValueAtTime(0, time);
-    envelope.gain.linearRampToValueAtTime(volume, time + 0.005);
-    envelope.gain.exponentialRampToValueAtTime(0.0001, time + duration);
-    oscillator.connect(envelope).connect(context.destination);
-    nodes.add(oscillator);
-    oscillator.onended = () => {
-      nodes.delete(oscillator);
-      oscillator.disconnect();
-      envelope.disconnect();
-    };
-    oscillator.start(time);
-    oscillator.stop(time + duration);
-  }
-
-  function silence() {
-    for (const node of nodes) { node.stop(); node.disconnect(); }
-    nodes.clear();
-  }
-
-  let audible = false;
-  function tick() {
-    const running = context?.state === "running";
-    const now = running && context ? context.currentTime : performance.now() / 1000;
-    if (running !== audible) {
-      audible = running;
-      next = now;
-      pending.length = 0;
-    }
-    if (now - next > 0.15) next = now;
-    if (next <= now + 0.08) {
-      const beat = count++;
-      if (running) tone(beat % 4 ? 820 : 1350, next, 0.055, beat % 4 ? 0.16 : 0.25);
-      pending.push({ time: next, beat });
-      next += 60 / bpm;
-    }
-    if (pending.length && pending[0].time <= now) report(pending.shift()!.beat);
+  function halt() {
+    request?.abort();
+    window.clearInterval(timer);
+    voices?.stop();
+    voices = undefined;
+    clock = undefined;
+    bus.release("player");
   }
 
   function stop() {
-    window.clearInterval(timer);
-    timer = undefined;
-    silence();
-    pending.length = 0;
-    if (context) void context.close().catch(() => {});
-    context = undefined;
+    halt();
+    run = undefined;
+    cursor = 0;
+    display(idle);
+    message("");
+  }
+
+  async function ready(client: "preview" | "player", notes: Position[], signal: AbortSignal) {
+    try {
+      const ctx = bus.open(client);
+      const samples = loadSamples(ctx, notes, sound, signal);
+      if (ctx.state !== "running") {
+        await Promise.race([ctx.resume(), new Promise(resolve => window.setTimeout(resolve, 550))]);
+      }
+      if (signal.aborted) return;
+      if (ctx.state !== "running") throw new Error("suspended");
+      const loaded = await samples;
+      if (!signal.aborted && !loaded) message("No se pudo cargar una muestra. Usamos sonido sintetizado.");
+      return ctx;
+    } catch {
+      if (!signal.aborted) message("No hay sonido disponible. Seguí el pulso visual.");
+    }
+  }
+
+  async function play(options: Run, resume = false) {
+    halt();
+    run = options;
+    if (!resume) cursor = options.countIn ? -4 : 0;
+    const standalone = !!options.standalone;
+    request = new AbortController();
+    const { signal } = request;
+    display({ state: "loading", standalone });
+    message("");
+    const ctx = await ready("player", options.steps.flatMap(s => s.note ? [s.note] : []), signal);
+    if (signal.aborted) return;
+    now = ctx ? () => ctx.currentTime : () => performance.now() / 1000;
+    if (ctx) voices = createVoices(ctx, mix);
+    clock = transport(options.steps, now() + 0.025, cursor, options.bpm, options.repeat,
+      event => voices?.schedule(event, sound, standalone) ?? (() => {}),
+      event => display({ state: "playing", standalone, event }));
+    timer = window.setInterval(() => {
+      if (ctx && ctx.state !== "running") {
+        stop();
+        message("El navegador interrumpió el audio. Volvé a iniciar la reproducción.");
+      } else if (!clock?.tick(now())) stop();
+    }, 15);
+    clock.tick(now());
   }
 
   return {
-    stop,
-    start(tempo: number) {
-      if (timer !== undefined) return;
-      enable();
-      bpm = tempo;
-      count = 0;
-      audible = context?.state === "running";
-      next = audible && context ? context.currentTime : performance.now() / 1000;
-      tick();
-      timer = window.setInterval(tick, 20);
+    play, stop, stopPreview,
+    metronome(bpm: number) { return play({ steps: clickSteps, bpm, repeat: true, countIn: false, standalone: true }); },
+    pause() {
+      if (!run || !clock) return;
+      cursor = clock.cursor();
+      halt();
+      display({ state: "paused", standalone: false });
     },
-    tempo(value: number) {
-      if (timer !== undefined) next += 60 / value - 60 / bpm;
-      bpm = value;
+    resume() { if (run) return play(run, true); },
+    tempo(bpm: number) {
+      if (run) run.bpm = bpm;
+      clock?.tempo(bpm, now());
     },
-    note(hz: number) {
-      enable();
-      if (!context) return;
-      const time = context.currentTime;
-      tone(hz, time, 1.6, 0.32);
-      tone(hz * 2, time, 1.1, 0.18);
-      tone(hz * 3, time, 0.65, 0.09);
+    loop(repeat: boolean) {
+      if (run && !run.standalone) { run.repeat = repeat; clock?.loop(repeat, now()); }
+    },
+    timbre(value: Timbre) {
+      stopPreview();
+      sound = value;
+      if (run && !run.standalone) stop();
+    },
+    volume(key: keyof Mix, value: number) {
+      mix[key] = value;
+      voices?.volume(key, value);
+      preview?.volume(key, value);
+    },
+    async note(note: Position) {
+      stopPreview();
+      previewRequest = new AbortController();
+      const { signal } = previewRequest;
+      const ctx = await ready("preview", [note], signal);
+      if (signal.aborted) return;
+      if (!ctx) { stopPreview(); return; }
+      preview = createVoices(ctx, mix);
+      preview.bass(note, sound, ctx.currentTime, 1.7);
+      previewTimer = window.setTimeout(stopPreview, 1800);
     },
   };
 }

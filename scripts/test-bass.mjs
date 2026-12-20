@@ -107,48 +107,4 @@ assert.equal((await PUT(request(sample))).status, 200);
 assert.equal((await (await GET(request())).json()).summary.total, 720);
 console.log("API, permisos, historial y reintentos verificados.");
 
-const { createPlayer } = await import("../app/modules/bass/audio.ts");
-const clicks = [], beats = [];
-let tick, muted = false;
-const context = { currentTime: 0, state: "running" };
-globalThis.window = {
-  setInterval(callback) { tick = callback; return 1; },
-  clearInterval() { tick = null; },
-};
-globalThis.AudioContext = class {
-  get currentTime() { return context.currentTime; }
-  get state() { return context.state; }
-  async close() { context.state = "closed"; }
-  createOscillator() {
-    return {
-      frequency: {}, connect: next => next, stop() {}, disconnect() {},
-      start(time) { clicks.push([time, this.frequency.value]); },
-    };
-  }
-  createGain() {
-    return { connect() {}, gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} } };
-  }
-};
-const player = createPlayer(beat => beats.push(beat), () => { muted = true; });
-player.start(60);
-player.start(60);
-context.currentTime = 1;
-tick();
-player.tempo(80);
-for (const time of [1.75, 2.5, 3.25]) {
-  context.currentTime = time;
-  tick();
-}
-assert.deepEqual(clicks, [[0,1350],[1,820],[1.75,820],[2.5,820],[3.25,1350]]);
-assert.deepEqual(beats, [0,1,2,3,4]);
-player.stop();
-assert.equal(tick, null);
-assert.equal(context.state, "closed");
-delete globalThis.AudioContext;
-const visual = createPlayer(beat => beats.push(beat), () => { muted = true; });
-visual.start(60);
-assert.ok(muted);
-assert.equal(beats.at(-1), 0);
-visual.stop();
-delete globalThis.window;
-console.log("Acentos, tempo, parada y pulso sin audio verificados.");
+await import("./test-bass-audio.mjs");

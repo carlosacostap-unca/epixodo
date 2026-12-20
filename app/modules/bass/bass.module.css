@@ -141,6 +141,106 @@
   font-size: 1.3rem;
 }
 .column[data-active=true] { background: var(--workspace-selection); border-radius: 6px; color: var(--accent); }
+.column[data-active=true] b, .column[data-active=true] strong { background: var(--mint); color: var(--workspace-inset); }
+.column[data-active=true] { box-shadow: inset 0 -3px var(--mint); }
+.connection { display: contents; }
+.inputBar {
+  display: flex;
+  gap: .8rem;
+  align-items: center;
+  background: var(--workspace-surface);
+  border: 1px solid var(--workspace-border);
+  padding: .65rem 1rem;
+  margin-bottom: 1rem;
+  border-radius: var(--workspace-radius);
+}
+.inputBar[data-active=true] {
+  position: sticky;
+  top: 4.1rem;
+  z-index: 10;
+  border-color: color-mix(in srgb,var(--mint) 45%,var(--workspace-border));
+  box-shadow: 0 5px 12px #0002;
+}
+.inputBar h2 { color: var(--mint); }
+.inputBar p { white-space: normal; overflow-wrap: anywhere; }
+.setup {
+  margin: -.7rem 0 1rem;
+  border: 1px solid var(--workspace-border);
+  border-radius: var(--workspace-radius);
+  background: var(--workspace-inset);
+  display: grid;
+  gap: .75rem;
+  padding: 1rem;
+  font-size: .9rem;
+}
+.reading {
+  display: flex;
+  flex: 1 0 13rem;
+  align-items: center;
+  max-width: 27rem;
+  min-width: 0;
+  gap: .6rem;
+  font: .76rem var(--font-geist-mono), monospace;
+}
+.reading > span:first-child {
+  flex: 1;
+  height: .9rem;
+  background: var(--workspace-border);
+  mask-image: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 10px);
+}
+.reading > span:first-child span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--mint) 0 70%,var(--accent) 70% 92%,#ff988f 92%);
+  background-size: 100cqw 100%;
+}
+.reading > span:first-child { container-type: inline-size; }
+.reading > span:last-child { min-width: 5.2rem; }
+.transport {
+  display: grid;
+  gap: .6rem;
+  border-block-start: 1px solid var(--workspace-border);
+  padding: 1rem clamp(1rem,3vw,1.5rem);
+}
+.row, .row label { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.row { font-size: .875rem; }
+.row label { min-height: 2.6rem; padding-inline-end: .5rem; cursor: pointer; }
+.row select { font-size: .9rem; }
+.row input, .channels input { accent-color: var(--mint); }
+.row input[type=checkbox] { width: 1.05rem; height: 1.05rem; }
+.listen {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-height: 2.75rem;
+  padding-inline: .9rem;
+  font-weight: 650;
+  background: var(--mint);
+  color: var(--workspace-canvas);
+}
+.listen:hover { filter: brightness(.9); }
+.speeds { display: flex; gap: .15rem; background: var(--workspace-inset); border-radius: 8px; margin-right: .5rem; }
+.speeds button { min-height: 2.65rem; min-width: 3.3rem; font: .825rem var(--font-geist-mono), monospace; }
+.speeds button[aria-pressed=true] { color: var(--mint); background: #bcefd925; }
+.mixer { margin-top: .75rem; border-top: 1px solid var(--workspace-border); }
+.mixer summary { padding-top: .85rem; cursor: pointer; color: var(--mint); font-size: .875rem; font-weight: 600; }
+.channels { display: grid; margin-top: .6rem; }
+.channels > div { display: grid; grid-template-columns: 8.5rem 1fr 2.7rem; align-items: center; gap: .5rem; font-size: .8rem; }
+.channels button { text-align: left; min-height: 2.65rem; color: var(--mint); }
+.channels button::before { content: "● "; }
+.channels button[aria-pressed=true] { color: var(--workspace-muted); }
+.channels input { width: 100%; min-width: 0; height: 2.5rem; }
+.channels span { text-align: right; font-family: var(--font-geist-mono), monospace; }
+@media (max-width: 40rem) {
+  .inputBar { flex-wrap: wrap; padding: .6rem; gap: .45rem; }
+  .inputBar > div { flex-basis: 100%; }
+  .inputBar[data-active=true] p { white-space: nowrap; max-width: 13rem; }
+  .reading { flex-basis: 10rem; }
+  .transport .row select { flex: 1 0 auto; }
+  .row label { min-height: 2.25rem; }
+  .channels > div { grid-template-columns: 7.7rem 1fr 2.4rem; }
+}
 .metronome { padding: 1.2rem clamp(1rem,3vw,1.5rem); }
 .pulse {
   display: grid;

@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import ui from "../../components/workspace-screen.module.css";
 import { blocks, goal, lessons, units, type Lesson } from "./course";
 import { clock, position, results, type HistoryPage, type Progress } from "./practice";
-import { Fretboard, Metronome, Pattern, useInstruments } from "./instruments";
+import { Exercise, Fretboard, useInstruments } from "./instruments";
+import Connection from "./connection";
 import { useSession } from "./use-session";
 import styles from "./bass.module.css";
 
@@ -131,7 +132,7 @@ export default function Studio({ date, owner }: { date: string; owner: string })
   const today = (summary?.today ?? 0) + (draft?.data.practice_date === date && !draft.submitted ? played : 0);
 
   function choose(next: Lesson) {
-    audio.stop();
+    audio.stopMusic();
     setSelection(next.id);
     setTempo(undefined);
     setNotice("");
@@ -156,6 +157,7 @@ export default function Studio({ date, owner }: { date: string; owner: string })
           <progress max={goal} value={Math.min(today, goal)} aria-label="Tiempo de práctica de hoy" />
         </div>}
       </header>
+      {!history && !draft?.closing && <Connection input={audio.input} stopMusic={audio.stopMusic} />}
       {notice && <p role="status" className="mb-3 text-(--accent)">{notice}</p>}
       {session.storageError && <p role="alert">El navegador no pudo conservar el borrador. Guardá antes de salir.</p>}
       {!report && (loaded?.key !== key ? <p role="status">Cargando tu progreso…</p> :
@@ -193,8 +195,7 @@ export default function Studio({ date, owner }: { date: string; owner: string })
                 </ol>
                 <p aria-live="polite" className="mt-4 leading-relaxed">{lesson.steps[index]}</p>
               </div>
-              <Pattern lesson={lesson} beat={audio.beat} />
-              <Metronome audio={audio} bpm={bpm} onTempo={value => { setTempo(value); session.update({ tempo_bpm: value }); }} />
+              <Exercise key={lesson.id} lesson={lesson} audio={audio} bpm={bpm} onTempo={value => { setTempo(value); session.update({ tempo_bpm: value }); }} />
             </section>
             <Fretboard audio={audio} />
             <section className={ui.panel + " p-4 sm:p-5"}>

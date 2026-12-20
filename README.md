@@ -277,7 +277,9 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 En **Inicio → Bajo** (`/bajo`), las cuentas con Espacio personal pueden practicar
 con un bajo eléctrico de cuatro cuerdas en afinación Mi–La–Re–Sol. Las doce
 lecciones incluyen tablatura, diapasón sonoro, metrónomo y una rutina de
-30 minutos. La aplicación no solicita micrófono. Cada persona evalúa su avance.
+30 minutos. Cada persona evalúa su avance. Para usar el curso, escuchar los
+ejercicios o practicar con el metrónomo no hace falta conectar nada ni dar
+permiso de micrófono.
 
 **Comenzar práctica** inicia el reloj. El clic se enciende por separado.
 Al ocultar la pestaña se interrumpen el reloj y el sonido. El borrador se
@@ -285,6 +287,52 @@ recupera en pausa al recargar la misma pestaña y se elimina al guardar,
 descartar o cerrar sesión. Para continuar en otro dispositivo, elegí
 **Terminar → Guardar práctica**. Las sesiones cuentan para la fecha local
 en que comenzaron. Hoy muestra el resumen a partir del primer guardado.
+
+### Escuchar y repetir
+
+Pulsá **Escuchar ejercicio** para seguir cada columna de la tablatura sin
+iniciar el reloj de práctica. Elegí 50, 75 o 100 % del tempo base. En los
+ejercicios de varios compases podés elegir el primero y el último. Activá
+**Repetir** para ensayar ese fragmento y **Cuenta previa** para tener cuatro
+pulsos de preparación al inicio. **Retomar ejemplo** vuelve a la columna
+pausada. Reiniciar vuelve al principio del tramo.
+
+El selector de sonido se aplica al ejemplo y al diapasón. Los cinco timbres
+usan [muestras de FluidR3 GM y procesamiento local](public/bass/README.md).
+Si falla una descarga se usa síntesis de respaldo. En **Mezcla de bajo,
+clic y batería** podés ajustar cada nivel o pulsar su nombre para silenciarlo.
+El control del clic independiente permite practicar sin el ejemplo.
+
+### Conexión opcional del instrumento
+
+1. Conectá el cable Real Tone al bajo y al USB, o usá una interfaz de audio
+   o un micrófono frente al amplificador. Abrí la aplicación por HTTPS o
+   en la computadora local. No hace falta ejecutar Rocksmith.
+2. Pulsá **Conectar bajo**. El permiso de micrófono del navegador también
+   cubre los dispositivos USB. Elegí la entrada, por ejemplo
+   **Rocksmith USB Guitar Adapter**, y verificá que su medidor responda.
+3. Pulsá **Calibrar entrada**. Hacé silencio dos segundos. Después tocá Mi
+   al aire varias veces durante cinco segundos. Si la señal es débil,
+   revisá el volumen y la conexión. Si se recorta, bajá la ganancia.
+   Si hay ruido, apagá otras fuentes de sonido y repetí la prueba.
+4. Para oír tu instrumento, usá auriculares con cable y pulsá **Escuchar mi bajo**.
+   Confirmá con **Tengo auriculares · Activar**. La escucha empieza al 15 %.
+   Subí de a poco **Volumen de mi bajo**. Si la calibración detectó una señal
+   limpia pero tenue, compensa el nivel solo para la escucha. **Salida** indica
+   el nivel enviado por la aplicación a los auriculares. Si sigue sonando bajo,
+   aumentá **Refuerzo de escucha** poco a poco, hasta +12 dB. Se reinicia
+   al silenciar y no afecta el medidor de entrada. La mezcla del ejemplo
+   se controla por separado. Si hay retardo o acople, pulsá
+   **Silenciar** para mantener solo el medidor. **Desconectar** libera la entrada.
+   Pausar la rutina, ocultar la página, salir de Bajo o cerrar sesión también
+   corta la captura. Para retomarla hay que volver a conectarse.
+
+Si la entrada no figura, comprobá el dispositivo de grabación en el sistema,
+los permisos del sitio y si otra aplicación está usando la interfaz.
+El análisis de nivel y la escucha son locales. No se graban ni se transmiten
+el audio, los identificadores o las mediciones. Esta calibración comprueba
+el nivel de señal y el ruido. La afinación y la evaluación automática se
+reservan para cambios posteriores.
 
 ### Preparación y despliegue
 
