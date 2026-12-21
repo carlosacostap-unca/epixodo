@@ -177,6 +177,12 @@
 .timer { font-size: .93rem; }
 .timer .progress { margin-top: .35rem; }
 .voice { display: grid; gap: .9rem; overflow-wrap: anywhere; }
+.recap { display: grid; gap: .85rem; margin-block: 1rem; overflow-wrap: anywhere; }
+.recap details { border-top: 1px solid var(--workspace-border); padding-top: .7rem; }
+.recap summary { font-weight: 600; }
+.recap .assessment { padding-inline: .85rem; margin-block: .7rem; }
+.recap + button { max-width: 100%; }
+.task + .voice { margin-top: 1.25rem; }
 .voice .mode { justify-self: start; }
 .correction { min-width: 0; }
 .correction legend { font-weight: 600; font-size: .9rem; }

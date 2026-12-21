@@ -41,7 +41,7 @@ En **Conversación con IA → En vivo**, elegí **Iniciar llamada** para practic
 sin pulsar un botón en cada turno. GPT-Live recibe y devuelve audio por WebRTC.
 La clave se usa solo en el servidor al negociar la conexión. Los subtítulos son
 aproximados y el contador estima tus intervenciones a partir de sus pausas.
-Epixodo no persiste audio ni subtítulos. La llamada consume saldo de la API
+Epixodo no guarda el audio ni los subtítulos completos. La llamada consume saldo de la API
 y termina al pulsar **Finalizar llamada**, pausar la práctica, ocultar la
 pestaña, salir de la actividad o llegar a nueve minutos de llamada.
 Si tu red bloquea WebRTC, usá **Por turnos**.
@@ -51,13 +51,33 @@ breves de pronunciación, entonación o gramática mientras continúa la charla.
 **Suave** interviene cuando cuesta entender el mensaje. **Intensiva** propone
 repetir un fragmento cuando hay un error claro. Podés cambiar el modo durante
 la llamada. La selección cambia cuando el servicio confirma la actualización.
-Las correcciones orales son orientativas y no modifican el nivel automático.
+Las correcciones orales son orientativas.
 
-En una instalación nueva, ejecutá `npm run schema:english` con las credenciales
-de servidor de PocketBase. La colección privada `english_practice_days` contiene
+Al terminar una llamada con intervenciones del estudiante, una consulta adicional
+a OpenAI analiza los subtítulos. En **Repaso → Historial de llamadas** se guardan
+la fecha, la lección, los logros, un ejercicio sugerido y las correcciones
+identificadas con su fragmento original aproximado, modelo y explicación.
+El análisis busca observaciones explícitas del docente. Puede omitir alguna
+corrección si los subtítulos están incompletos. No deduce sonidos del texto.
+Esperá la confirmación del resumen antes de salir. Si falla, podés reintentar
+mientras sigas en Inglés. El borrador de la llamada solo se mantiene en memoria.
+
+Cada corrección se puede escuchar, grabar de nuevo y usar en una nueva situación.
+El repaso sigue los mismos intervalos que las frases del curso. El tutor retoma
+hasta dos dificultades de las ocho llamadas más recientes. **Progreso en tus
+llamadas** muestra pronunciación, entonación, gramática, vocabulario y fluidez.
+Por área se cuenta a lo sumo una observación por llamada. Una corrección pendiente
+cuenta como apoyo hasta que la recordás sin ayuda. Los avances incluyen también
+elogios concretos. El nivel automático se ajusta cuando hay evidencia repetida,
+sin penalizar el silencio ni contar como acierto la ausencia de correcciones.
+
+Al instalar o actualizar, ejecutá `npm run schema:english` con las credenciales
+de servidor de PocketBase. La colección privada `english_live_calls` contiene
+una ficha por cuenta y llamada, con fechas de repaso y resúmenes.
+La colección privada `english_practice_days` contiene
 una fila por cuenta y fecha local con segundos, cantidad de turnos de voz,
-lección y resultados. La charla y el audio se descartan al salir de la
-actividad. El navegador conserva los cambios pendientes hasta su confirmación.
+lección y resultados. El navegador conserva los cambios del progreso diario
+pendientes hasta su confirmación.
 Si todavía no hay registros en PocketBase, se importa el progreso local previo.
 
 En **Pronunciación**, escuchá la frase, grabá tu versión y compará los

@@ -8,6 +8,9 @@ import { clock, goal, phase } from "./day";
 import { addAttempt, goals, levels, recommend, type Level } from "./coach";
 import Voice from "./voice";
 import Recall from "./recall";
+import { CallHistory, CallResult, PersonalRecall } from "./call-review";
+import { labels, personalCards, type PersonalCard } from "./memory";
+import { useCalls } from "./use-calls";
 import { dueCards, introduce, recall, type Card } from "./review";
 import styles from "./english.module.css";
 
@@ -159,11 +162,15 @@ export default function Practice({ owner, date, review }: { owner: string; date:
   const { progress, active_seconds: seconds, voice_turns: turns } = state.day;
   const [activity, setActivity] = useState(review ? 3 : 0);
   const [scene, setScene] = useState<number>();
+  const [personal, setPersonal] = useState<PersonalCard>();
+  const log = useCalls(owner, date);
+  const cards = personalCards(log.calls, date);
   const [scheduled, setScheduled] = useState<{card: Card; due: string}>();
   const due = dueCards(progress, date);
+  const dueCount = due.length + cards.length;
   const voice = useRef<{ pause: () => void }>(null);
   const [override, setOverride] = useState<Level | null>(null);
-  const plan = recommend(progress);
+  const plan = recommend(progress, log.calls);
   const level = override ?? plan.level;
   const [audioOnly, setListening] = useState<boolean | null>(null);
   const listening = audioOnly ?? level === 2;
@@ -186,6 +193,7 @@ export default function Practice({ owner, date, review }: { owner: string; date:
     heading.current?.focus();
   }
   function select(id: string) {
+    setPersonal(undefined);
     setScene(undefined);
     setScheduled(undefined);
     save({ ...progress, selected: id });
@@ -193,6 +201,8 @@ export default function Practice({ owner, date, review }: { owner: string; date:
   }
 
   function changeActivity(next: number) {
+    setPersonal(undefined);
+    log.dismiss();
     setScene(undefined);
     setScheduled(undefined);
     setActivity(next);
@@ -200,11 +210,18 @@ export default function Practice({ owner, date, review }: { owner: string; date:
   }
 
   function apply(lessonId: string, turn: number) {
+    setPersonal(undefined);
     if (progress.selected !== lessonId) save({ ...progress, selected: lessonId });
     setScene(turn);
     setScheduled(undefined);
     setActivity(1);
     advance();
+  }
+
+  function practiceNote(card: PersonalCard, next: 1 | 2) {
+    changeActivity(next);
+    if (progress.selected !== card.call.lesson) save({ ...progress, selected: card.call.lesson });
+    setPersonal(card);
   }
 
   function rate(remembered: boolean) {
@@ -245,7 +262,7 @@ export default function Practice({ owner, date, review }: { owner: string; date:
           <div className={ui.tabs + " " + styles.activities} role="group" aria-label="Actividad">
             {activities.map((label, i) => <button key={label} className={ui.tab}
               aria-pressed={i === activity} onClick={() => { if (activity !== i) changeActivity(i); }}>
-              {label}{i === 3 && due.length > 0 ? " · " + due.length : ""}
+              {label}{i === 3 && dueCount > 0 ? " · " + dueCount : ""}
             </button>)}
           </div>
           <span className={styles.caption} role="status">{seconds >= goal ? "✓ " : "Sugerencia · "}{phase(seconds)}</span>
@@ -267,18 +284,24 @@ export default function Practice({ owner, date, review }: { owner: string; date:
           {activity === 0 && <p className={styles.caption} aria-live="polite">
             {index < 0 ? "Resultado" : "Turno " + (index + 1) + " de " + results.length}
           </p>}
-          {scene !== undefined && <button className={styles.link} onClick={() => changeActivity(3)}>← Volver al repaso</button>}
-          {activity === 1 || activity === 2 ? <Voice key={lesson.id + activity + "-" + scene} ref={voice} owner={owner} lesson={lesson}
-            sceneIndex={scene} level={level} initialTurn={activity === 2 ? plan.suggested : undefined} start={session.start} spoken={session.spoken} />
+          {(scene !== undefined || personal) && <button className={styles.link} onClick={() => changeActivity(3)}>← Volver al repaso</button>}
+          <CallResult log={log} practice={practiceNote} review={() => changeActivity(3)} />
+          {activity === 1 || activity === 2 ? <Voice key={[lesson.id, activity, scene, personal?.call.call_key, personal?.index].join("-")} ref={voice} owner={owner} lesson={lesson}
+            sceneIndex={scene} level={level} initialTurn={activity === 2 ? personal ? 0 : plan.suggested : undefined}
+            ended={log.ended} starting={log.dismiss} card={personal} start={session.start} spoken={session.spoken} />
             : activity === 3 ? <>
+              {log.ratingMessage && <p role="status" className={styles.task}>{log.ratingMessage}</p>}
               {scheduled && <div className={styles.task}>
                 <p role="status">«{scheduled.card.lesson.turns[scheduled.card.index].meaning}» vuelve el {scheduled.due.split("-").reverse().join("/")}.</p>
                 <button className={styles.link} onClick={() => apply(scheduled.card.lesson.id, scheduled.card.index)}>Usarla en una charla →</button>
               </div>}
-              {due.length ? <Recall key={due[0].key} card={due[0]} count={due.length} level={level}
+              {cards.length ? <PersonalRecall key={cards[0].call.call_key + cards[0].index} card={cards[0]}
+                practice={practiceNote} log={log} start={session.start}/>
+                : due.length ? <Recall key={due[0].key} card={due[0]} count={due.length} level={level}
                 rate={rate} apply={() => apply(due[0].lesson.id, due[0].index)} />
                 : <p className="mt-3">Estás al día. Podés practicar otra situación cuando quieras.</p>}
-              <details className="mt-6" key={lesson.id} open={!due.length}>
+              <CallHistory calls={log.calls} practice={practiceNote} />
+              <details className="mt-6" key={lesson.id} open={!dueCount}>
                 <summary className="cursor-pointer font-semibold">Frases de «{lesson.title}»</summary>
                 <Review level={level} lesson={lesson} results={results} apply={i => apply(lesson.id, i)} practice={() => {
                   if (results.includes(false)) updateResults(retry(results, true));
@@ -308,6 +331,15 @@ export default function Practice({ owner, date, review }: { owner: string; date:
               </select>
             </label>
             <p className={styles.caption}>{goals[level]}</p>
+            {log.calls.length > 0 && <details>
+              <summary className="cursor-pointer">Progreso en tus llamadas</summary>
+              <p className="my-2">Hasta 8 llamadas recientes. Cada área cuenta una vez por charla.</p>
+              {plan.profile.map(({ skill, supported, improving }) => <p key={skill} className="mb-2">
+                <strong>{labels[skill]}</strong><br/>{supported + improving
+                  ? improving + " con avances · " + supported + " para reforzar" : "Sin observaciones"}
+              </p>)}
+              <p>Los avances incluyen los repasos que resolviste sin ayuda.</p>
+            </details>}
             <details>
               <summary className="cursor-pointer">{override === null ? "¿Por qué este nivel?" : "Nivel manual durante esta visita"}</summary>
               <p className="mt-2">{plan.reason}</p>

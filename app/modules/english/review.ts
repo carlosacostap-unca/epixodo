@@ -15,10 +15,14 @@ export function validSchedule(input: unknown): input is Schedule {
     isValidDateOnly(item.due) && Number.isInteger(item.step) && item.step >= 0 && item.step < intervals.length);
 }
 
-function schedule(progress: Progress, key: string, date: string, step: number): Progress {
+export function reviewDate(date: string, step: number) {
   const next = new Date(date + "T00:00:00Z");
   next.setUTCDate(next.getUTCDate() + intervals[step]);
-  const due = next.toISOString().slice(0, 10);
+  return next.toISOString().slice(0, 10);
+}
+
+function schedule(progress: Progress, key: string, date: string, step: number): Progress {
+  const due = reviewDate(date, step);
   return { ...progress, reviews: { ...progress.reviews, [key]: { due, step } } };
 }
 

@@ -9,6 +9,8 @@ import { dueCards, validSchedule, type Schedule } from "../../modules/english/re
 import { report, saveDay } from "../../modules/english/store";
 import { assess, connectLive, historySchema, transcribe, tutor } from "../../modules/english/tutor";
 import { sceneFor } from "../../modules/english/scenes";
+import { draftSchema, history, memory, rateNote, ratingSchema, saveCall, selectionSchema } from "../../modules/english/calls";
+import { personalCards } from "../../modules/english/memory";
 
 function respond(body: unknown, status = 200) {
   return Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -33,10 +35,23 @@ export function GET(request: Request) {
     const query = new URL(request.url).searchParams;
     const date = query.get("date");
     if (!isValidDateOnly(date)) return respond({ error: "Fecha inválida." }, 400);
+    if (query.has("calls")) return respond(await history(owner));
     const result = await report(owner, date);
-    return respond(query.has("summary") ? {
-      started: result.started, seconds: result.day.active_seconds, due: dueCards(result.day.progress, date).length,
-    } : result);
+    if (!query.has("summary")) return respond(result);
+    const calls = await history(owner, date);
+    return respond({
+      started: result.started || calls.length > 0, seconds: result.day.active_seconds,
+      due: dueCards(result.day.progress, date).length + personalCards(calls, date).length,
+    });
+  });
+}
+
+export function PATCH(request: Request) {
+  return authorized(request, async owner => {
+    const rating = ratingSchema.safeParse(await request.json().catch(() => null));
+    if (!rating.success) return respond({ error: "Repaso inválido." }, 400);
+    const call = await rateNote(owner, rating.data);
+    return call ? respond(call) : respond({ error: "No encontramos esa corrección." }, 404);
   });
 }
 
@@ -69,6 +84,7 @@ export function PUT(request: Request) {
 const liveOffer = z.strictObject({
   lesson: z.string(), level: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   correction: z.enum(correctionModes).default(defaultCorrection),
+  selection: selectionSchema.optional(),
   scene: z.number().int().nonnegative().optional(),
   sdp: z.string().max(65536).startsWith("v=0").refine(value =>
     /^m=audio /m.test(value) && /^m=application /m.test(value) && !/^m=video /m.test(value)),
@@ -83,15 +99,22 @@ export function POST(request: Request) {
   return authorized(request, async owner => {
     if (request.headers.get("content-type")?.split(";")[0] === "application/json") {
       if (Number(request.headers.get("content-length")) > 70000) return respond({ error: "Solicitud demasiado grande." }, 413);
+      if (new URL(request.url).searchParams.has("calls")) {
+        const draft = draftSchema.safeParse(await request.json().catch(() => null));
+        if (!draft.success || JSON.stringify(draft.data).length > 60000) return respond({ error: "Resumen inválido." }, 400);
+        return respond(await saveCall(owner, draft.data));
+      }
       const parsed = liveOffer.safeParse(await request.json().catch(() => null));
       if (!parsed.success) return respond({ error: "Conexión de voz inválida." }, 400);
-      const { lesson, level, scene, sdp, correction } = parsed.data;
+      const { lesson, level, scene, sdp, correction, selection } = parsed.data;
       const item = lessons.find(entry => entry.id === lesson);
       if (!item || (scene !== undefined && !item.turns[scene])) return respond({ error: "Escena inválida." }, 400);
       try {
         const signal = AbortSignal.any([request.signal, AbortSignal.timeout(18000)]);
-        const context = scene === undefined ? undefined : sceneFor(item, scene);
-        return respond({ sdp: await connectLive(item, level, context, correction, sdp, signal) });
+        const notes = await memory(owner, lesson, selection);
+        if (selection && (!notes.length || scene !== undefined)) return respond({ error: "Corrección inválida." }, 400);
+        const context = selection ? notes[0].scene : scene === undefined ? undefined : sceneFor(item, scene);
+        return respond({ sdp: await connectLive(item, level, context, correction, sdp, signal, notes) });
       } catch {
         return respond({ error: "No se pudo iniciar la charla en vivo. Podés seguir por turnos." }, 502);
       }
@@ -114,7 +137,15 @@ export function POST(request: Request) {
     if ((evaluate || drill !== null) && !(audio instanceof File)) return invalid();
     if (previous !== undefined && (drill === null || !validRecording(previous))) return invalid();
     if (variant !== null && (drill !== null || typeof variant !== "string" || !/^\d$/.test(variant) || !lesson.turns[Number(variant)])) return invalid();
-    const scene = variant === null ? undefined : sceneFor(lesson, Number(variant));
+    const selected = form?.get("selection");
+    let selection;
+    if (selected != null) {
+      if (variant != null || typeof selected !== "string") return invalid();
+      try { selection = selectionSchema.parse(JSON.parse(selected)); } catch { return invalid(); }
+    }
+    const notes = selection || drill === null ? await memory(owner, lesson.id, selection) : [];
+    if (selection && !notes.length) return invalid();
+    const scene = selection ? notes[0].scene : variant === null ? undefined : sceneFor(lesson, Number(variant));
     if (!process.env.OPENAI_API_KEY?.trim()) return respond({ error: "Falta configurar la IA en el servidor." }, 503);
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(45000)]);
     let student = typeof text === "string" ? text.trim() : "";
@@ -124,7 +155,8 @@ export function POST(request: Request) {
       if (drill !== null) {
         if (typeof drill !== "string" || !/^\d+$/.test(drill) || !lesson.turns[Number(drill)]) return invalid();
         try {
-          return respond({ assessment: await assess(owner, audio, signal, lesson.turns[Number(drill)].answer, previous) });
+          const target = selection ? notes[0].target : lesson.turns[Number(drill)].answer;
+          return respond({ assessment: await assess(owner, audio, signal, target, previous) });
         } catch {
           return respond({ error: "No se pudo evaluar la pronunciación. Probá otra vez. Tu nivel no cambió." }, 502);
         }
@@ -144,7 +176,7 @@ export function POST(request: Request) {
     }
     if (!student || student.length > 600) return invalid();
     try {
-      const result = await tutor(owner, lesson, context.data, student, signal, Number(level) as Level, scene);
+      const result = await tutor(owner, lesson, context.data, student, signal, Number(level) as Level, scene, notes);
       return respond({ ...result, assessment: await assessment });
     } catch {
       return respond({ student, error: "La IA no pudo responder. Podés reenviar el texto." }, 502);

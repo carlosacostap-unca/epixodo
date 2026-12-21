@@ -1,5 +1,6 @@
 import { lessons } from "./course";
 import type { Progress } from "./progress";
+import { labels, skillProfile, type Call } from "./memory";
 
 export const levels = ["Con apoyo", "Cotidiano", "Desafío"] as const;
 export type Level = 0 | 1 | 2;
@@ -44,7 +45,7 @@ export function addAttempt(progress: Progress, turn: number, result: Attempt["re
   return { ...progress, attempts: [...progress.attempts, attempt].slice(-historyLimit) };
 }
 
-export function recommend(progress: Progress) {
+export function recommend(progress: Progress, calls: Call[] = []) {
   const answers = Object.values(progress.results).flat();
   const mastered = answers.filter(Boolean).length;
   const oral = progress.attempts.filter(item => Object.hasOwn(focus, item.result)).slice(-6);
@@ -55,8 +56,15 @@ export function recommend(progress: Progress) {
     (oral.length >= 3 && clear <= oral.length / 2);
   const strong = mastered >= 10 && clear >= 3 && clear / oral.length >= 0.75 &&
     (exercises.length === 0 || recent / exercises.length >= 0.75);
-  const level: Level = struggling ? 0 : strong ? 2 : mastered >= 4 || clear >= 3 ? 1 : 0;
-  const reason = struggling ? "Tus últimos intentos indican que conviene bajar el ritmo."
+  const profile = skillProfile(calls);
+  const repeatedSkill = profile.find(item => item.supported >= 2 && item.supported > item.improving);
+  const advancing = profile.filter(item => item.improving >= 2 && item.improving > item.supported).length;
+  const base = struggling ? 0 : strong ? 2 : mastered >= 4 || clear >= 3 ? 1 : 0;
+  const level: Level = struggling ? 0 : repeatedSkill ? (base === 2 ? 1 : 0)
+    : advancing >= 3 && base === 1 && mastered >= 6 ? 2 : advancing >= 2 && !base ? 1 : base;
+  const reason = repeatedSkill ? "En varias charlas necesitaste apoyo en " + labels[repeatedSkill.skill].toLowerCase() + ". Vamos a reforzarlo."
+    : struggling ? "Tus últimos intentos indican que conviene bajar el ritmo."
+    : level > base ? "Avanzaste en " + advancing + " áreas en tus últimas llamadas y repasos."
     : level === 2 ? "Ya resolviste diez frases o más y se te entiende bien en los últimos intentos."
     : level === 1 ? "Ya resolviste cuatro frases o lograste tres intentos claros."
     : "Empezá con cuatro aciertos o tres intentos de voz claros para subir el ritmo.";
@@ -75,5 +83,5 @@ export function recommend(progress: Progress) {
     .sort((a,b) => b.count - a.count)[0];
   const drill = repeated.count >= 2 && oral.slice(-2).some(item => item.result === repeated.key)
     ? { title: focus[repeated.key], advice: advice[repeated.key] } : null;
-  return { level, reason, clear, oral: oral.length, suggested, drill };
+  return { level, reason, clear, oral: oral.length, suggested, drill, profile };
 }

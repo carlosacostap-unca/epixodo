@@ -8,13 +8,15 @@ import { openLive, type ChangeCorrection } from "./live";
 import { correctionModes, corrections, defaultCorrection, type CorrectionMode } from "./correction";
 import { sceneFor } from "./scenes";
 import styles from "./english.module.css";
+import type { PersonalCard, TranscriptLine } from "./memory";
 
 type Status = "idle" | "opening" | "recording" | "waiting" | "connecting" | "live";
 
-export default function Voice({ owner, lesson, start, spoken, ref, level, initialTurn, sceneIndex }: {
+export default function Voice({ owner, lesson, start, spoken, ref, level, initialTurn, sceneIndex, card, ended, starting }: {
   owner: string; lesson: Lesson; start: () => void; spoken: (assessment?: Assessment, turn?: number) => void;
   level: Level; initialTurn?: number; sceneIndex?: number;
   ref: Ref<{ pause: () => void }>;
+  card?: PersonalCard; ended: (lesson: string, lines: TranscriptLine[]) => void; starting: () => void;
 }) {
   const [history, setHistory] = useState<Exchange[]>([]);
   const [text, setText] = useState("");
@@ -36,8 +38,9 @@ export default function Voice({ owner, lesson, start, spoken, ref, level, initia
   const change = useRef<ChangeCorrection | null>(null);
   const [captions, setCaptions] = useState({ student: "", teacher: "" });
   const [notice, setNotice] = useState("");
-  const scene = sceneIndex === undefined ? undefined : sceneFor(lesson, sceneIndex);
-  const drill = turn === undefined ? undefined : lesson.turns[turn];
+  const selection = card && { call_key: card.call.call_key, index: card.index };
+  const scene = card ? turn === undefined ? card.note.scene : undefined : sceneIndex === undefined ? undefined : sceneFor(lesson, sceneIndex);
+  const drill = turn === undefined ? undefined : card ? { answer: card.note.target, meaning: card.note.meaning } : lesson.turns[turn];
   const last = history.at(-1);
   const prompt = drill?.answer ?? last?.english ?? scene?.prompt ?? lesson.turns[0].prompt;
   const assessment = drill ? attempts.at(-1) : last?.assessment;
@@ -78,6 +81,7 @@ export default function Voice({ owner, lesson, start, spoken, ref, level, initia
 
   function call() {
     if (busy) return;
+    starting();
     audio.stop();
     setPending(null);
     setError("");
@@ -93,7 +97,8 @@ export default function Voice({ owner, lesson, start, spoken, ref, level, initia
       setNotice(message);
     }
     void openLive({
-      owner, lesson: lesson.id, level, correction, scene: sceneIndex, signal: controller.signal,
+      owner, lesson: lesson.id, level, correction, selection, scene: sceneIndex, signal: controller.signal,
+      ended: lines => ended(lesson.id, lines),
       ready: update => { change.current = update; start(); setStatus("live"); },
       spoken: () => spoken(),
       caption: (speaker, line) => setCaptions(previous => ({ ...previous, [speaker]: line })),
@@ -128,6 +133,7 @@ export default function Voice({ owner, lesson, start, spoken, ref, level, initia
     const form = new FormData();
     form.set("lesson", lesson.id);
     form.set("level", String(level));
+    if (selection) form.set("selection", JSON.stringify(selection));
     if (sceneIndex !== undefined) form.set("scene", String(sceneIndex));
     if (turn !== undefined && compare && priorTake.current) form.set("previous", priorTake.current, "previous");
     if (turn !== undefined) form.set("turn", String(turn));
@@ -149,7 +155,7 @@ export default function Voice({ owner, lesson, start, spoken, ref, level, initia
       if (turn !== undefined) {
         setAttempts([...attempts, result.assessment]);
         if (result.assessment.outcome !== "uncertain" && typeof input !== "string") priorTake.current = input;
-        spoken(result.assessment, turn);
+        spoken(result.assessment, card ? -1 : turn);
         return;
       }
       setHistory([...history.slice(-9), result]);
@@ -261,9 +267,11 @@ export default function Voice({ owner, lesson, start, spoken, ref, level, initia
       </div>
       <p className={styles.caption}>Al iniciar, el micrófono transmite directamente a OpenAI durante hasta 9 minutos.
         La llamada consume saldo de la API. Podés interrumpir a la IA o pedirle que hable más lento.</p>
-      <p className={styles.caption}>Los subtítulos son aproximados. Para recibir una evaluación de pronunciación por frase, elegí «Por turnos».</p>
+      <p className={styles.caption}>Al terminar, OpenAI analiza los subtítulos aproximados en una consulta adicional.
+        En PocketBase se guardan el resumen y las frases corregidas para tus próximas prácticas. No guardamos el audio ni la charla completa.</p>
     </> : <>
-    {turn !== undefined && <div className={styles.row}>
+    {turn !== undefined && card && <p className={styles.task}>{card.note.tip}</p>}
+    {turn !== undefined && !card && <div className={styles.row}>
       <p className={styles.caption}>Escuchá y repetí la frase en voz alta.</p>
       <div className={styles.turns} role="group" aria-label="Elegir frase">
         {lesson.turns.map((item, i) => <button key={item.answer} disabled={busy}
@@ -274,7 +282,7 @@ export default function Voice({ owner, lesson, start, spoken, ref, level, initia
     </div>}
     <div className={styles.bubble}>
       <div className={styles.row}>
-        <span className={styles.speaker}>{turn === undefined ? lesson.speaker + " · IA" : "Frase " + (turn + 1)}</span>
+        <span className={styles.speaker}>{turn === undefined ? lesson.speaker + " · IA" : card ? "De tu llamada" : "Frase " + (turn + 1)}</span>
         {audio.supported && <>
           <button disabled={busy} className={styles.listen} onClick={() => audio.speak(prompt)}>
             <SoundIcon active={audio.playing === prompt} /> Escuchar
@@ -312,7 +320,7 @@ export default function Voice({ owner, lesson, start, spoken, ref, level, initia
       {last && !busy && <button className={styles.link} onClick={() => {
         audio.stop(); setHistory([]); setText(""); setError(""); setTranslation(false);
       }}>Reiniciar charla</button>}
-      {turn !== undefined && assessment && !busy && <button className={styles.link}
+      {turn !== undefined && !card && assessment && !busy && <button className={styles.link}
         onClick={() => selectTurn((turn + 1) % lesson.turns.length)}>Otra frase →</button>}
     </div>
     {!drill && <label className="flex items-center gap-2 text-sm">

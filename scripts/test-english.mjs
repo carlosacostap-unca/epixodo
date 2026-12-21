@@ -9,7 +9,8 @@ import { modules, resolveWorkspaceView, workspaceHref } from "../app/lib/module-
 import { lessons } from "../app/modules/english/course.ts";
 import { cards, dueCards, introduce, recall, validSchedule } from "../app/modules/english/review.ts";
 import { sceneFor } from "../app/modules/english/scenes.ts";
-import { changeCorrection, liveCaptions } from "../app/modules/english/live.ts";
+import { changeCorrection, liveCaptions, transcript } from "../app/modules/english/live.ts";
+import { personalCards, skillProfile, focusNotes } from "../app/modules/english/memory.ts";
 import { defaultCorrection } from "../app/modules/english/correction.ts";
 import { correct, nextLesson, readProgress, retry, storageKey } from "../app/modules/english/progress.ts";
 
@@ -127,9 +128,26 @@ assert.equal(reconcile(base, recorded, { ...concurrent, progress: recorded.progr
 let user = null;
 let record;
 let writes = 0;
+let savedCall;
+let callWrites = 0;
 mock.module("../app/lib/auth.ts", { namedExports: { getAuthenticatedUser: async () => user } });
 mock.module("../app/lib/pocketbase-server.ts", { namedExports: {
   pocketBaseRequest: async (path, options) => {
+    if (path.includes("english_live_calls")) {
+      if (!options) {
+        const filter = new URL(path, "https://pb.test").searchParams.get("filter");
+        assert.ok(filter.startsWith('owner = "' + user.id + '"'));
+        const match = savedCall && savedCall.owner === user.id &&
+          (!filter.includes("call_key") || filter.includes(savedCall.call_key));
+        return { items: match ? [structuredClone(savedCall)] : [] };
+      }
+      assert.equal(options.method, savedCall ? "PATCH" : "POST");
+      assert.equal("lines" in options.body, false);
+      assert.equal("quote" in options.body.summary.notes[0], false);
+      callWrites++;
+      savedCall = { id: "callId", ...savedCall, ...options.body };
+      return savedCall;
+    }
     if (!options) {
       const filter = new URL(path, "https://pb.test").searchParams.get("filter");
       assert.ok(filter.startsWith('owner = "owner" && practice_date '));
@@ -143,15 +161,15 @@ mock.module("../app/lib/pocketbase-server.ts", { namedExports: {
     return record;
   },
 } });
-const { GET, PUT, POST } = await import("../app/api/english/route.ts");
+const { GET, PUT, POST, PATCH } = await import("../app/api/english/route.ts");
 const url = "https://app.test/api/english?date=" + date;
 const write = (data, owner = "owner") => PUT(new Request(url, {
   method: "PUT", headers: { "X-Workspace-Owner": owner }, body: JSON.stringify(data),
 }));
 const draft = { ...local, previous: "" };
-for (const route of [GET, PUT, POST]) assert.equal((await route(new Request(url))).status, 401);
+for (const route of [GET, PUT, POST, PATCH]) assert.equal((await route(new Request(url))).status, 401);
 user = { id: "owner", policy: { areas: [] } };
-for (const route of [GET, PUT, POST]) assert.equal((await route(new Request(url))).status, 403);
+for (const route of [GET, PUT, POST, PATCH]) assert.equal((await route(new Request(url))).status, 403);
 user.policy.areas.push("workspace");
 assert.equal((await write(draft, "another")).status, 403);
 assert.equal((await write({ ...draft, owner: "another" })).status, 400);
@@ -198,6 +216,19 @@ globalThis.fetch = async (endpoint, options) => {
   }
   assert.ok(endpoint.endsWith("/responses"));
   assert.equal(body.store, false);
+  if (body.text.format.name === "live_recap") {
+    const note = {
+      original: "I want coffee", target: "I'd like a coffee", tip: "Usá una forma más amable.",
+      skill: "vocabulary", quote: "Probá con I'd like a coffee", meaning: "Quisiera un café.",
+      scene: { task: "Pedí algo.", prompt: "What can I get you?", translation: "¿Qué te traigo?" },
+    };
+    return Response.json({output_text: JSON.stringify({
+      strength: "Lograste pedir un café.", next: "Practicá el pedido.",
+      positives: [{skill:"intonation", quote:"Perfecta entonación"}],
+      notes: [note, note, {...note, skill:"grammar", original:"never said"},
+        {...note, skill:"pronunciation", quote:"invented"}],
+    })});
+  }
   if (body.text.format.name === "pronunciation") {
     if (failAudio) return Response.json({}, { status: 503 });
     const prompt = body.input[0].content[0];
@@ -292,6 +323,55 @@ for (const [correction, expected] of [
 }
 assert.equal(liveInstructions[0], liveInstructions[2]);
 assert.equal(writes, 2);
+
+const dialogue = transcript();
+dialogue.append("student", "I want ", 100, 320);
+dialogue.append("teacher", "Probá con ", 300, 500);
+dialogue.append("student", "coffee", 320, 520);
+dialogue.append("teacher", "I'd like a coffee", 500, 1500);
+dialogue.append("student", "Thank you", 2600, 3200);
+const logData = { call_key: crypto.randomUUID(), lesson:"coffee", practice_date:date, lines:dialogue.read() };
+assert.equal(logData.lines[0].text,"I want coffee");
+assert.equal(logData.lines[1].text,"Probá con I'd like a coffee");
+assert.equal(logData.lines[2].text,"Thank you");
+const callsUrl = url + "&calls=1";
+const logRequest = (data, method = "POST") => new Request(callsUrl, {
+  method, headers: { "Content-Type":"application/json", "X-Workspace-Owner":user.id }, body:JSON.stringify(data),
+});
+assert.equal((await POST(logRequest({...logData, owner:"another"}))).status,400);
+assert.equal((await POST(logRequest({...logData, lines:[]}))).status,400);
+const [firstCall, retryCall] = await Promise.all([POST(logRequest(logData)), POST(logRequest(logData))]);
+assert.equal(firstCall.status,200);
+assert.equal(retryCall.status,200);
+assert.equal(callWrites,1);
+const [entryCall] = await (await GET(new Request(callsUrl))).json();
+assert.equal(entryCall.summary.notes.length,1);
+assert.deepEqual(entryCall.summary.positives,[]);
+assert.equal(personalCards([entryCall],date).length,1);
+assert.equal((await (await GET(new Request(url+"&summary=1"))).json()).due,2);
+assert.equal(focusNotes([entryCall])[0].target,"I'd like a coffee");
+assert.equal(skillProfile([entryCall]).length,5);
+assert.equal((await live(offer)).status,200);
+assert.match(liveInstructions.at(-1),/I'd like a coffee/);
+assert.doesNotMatch(liveInstructions.at(-1),/I want coffee/);
+const selection = {call_key:logData.call_key,index:0};
+const rating = {...selection,date,remembered:true};
+user.id="other";
+assert.deepEqual(await (await GET(new Request(callsUrl))).json(),[]);
+assert.equal((await PATCH(logRequest(rating,"PATCH"))).status,404);
+user.id="owner";
+assert.equal((await PATCH(logRequest(rating,"PATCH"))).status,200);
+assert.equal((await PATCH(logRequest(rating,"PATCH"))).status,200);
+assert.equal(callWrites,2);
+assert.equal(savedCall.summary.notes[0].step,2);
+assert.equal(personalCards([savedCall],date).length,0);
+assert.equal(personalCards([savedCall],savedCall.next_due).length,1);
+assert.equal(focusNotes([savedCall]).length,0);
+assert.equal(recommend(student,[entryCall,entryCall]).level,1);
+assert.equal(recommend(student,[savedCall,savedCall]).level,2);
+const improved = {summary:{notes:[],positives:["intonation","grammar"]}};
+assert.equal(recommend(initial,[improved,improved]).level,1);
+assert.equal(recommend(initial,[improved]).level,0);
 
 const storage = new Map();
 globalThis.localStorage = {

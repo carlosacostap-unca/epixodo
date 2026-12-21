@@ -1,5 +1,6 @@
 import type { Level } from "./coach";
 import { correctionInstruction, type CorrectionMode } from "./correction";
+import type { TranscriptLine } from "./memory";
 
 export type ChangeCorrection = (mode: CorrectionMode) => Promise<boolean>;
 
@@ -7,6 +8,8 @@ type Config = {
   owner: string; lesson: string; scene?: number; level: Level;
   correction: CorrectionMode; signal: AbortSignal; ready: (change: ChangeCorrection) => void;
   caption: (speaker: "student" | "teacher", text: string) => void;
+  selection?: { call_key: string; index: number };
+  ended: (lines: TranscriptLine[]) => void;
   finish: (reason: string) => void; spoken: () => void;
 };
 
@@ -55,8 +58,28 @@ export function liveCaptions(caption: Config["caption"], spoken: Config["spoken"
   };
 }
 
-// The browser exchanges only SDP with Epixodo. Media flows on the negotiated audio track.
-export async function openLive({ owner, lesson, scene, level, correction, signal, ready, caption, finish, spoken }: Config) {
+// Keep the dialogue in memory only, independently of the short visible captions.
+export function transcript() {
+  const lines: TranscriptLine[] = [];
+  type Speaker = TranscriptLine["speaker"];
+  const current: Partial<Record<Speaker, { line: TranscriptLine; end: number }>> = {};
+  return {
+    append(speaker: Speaker, text: string, start: number, end: number) {
+      const active = current[speaker];
+      if (active && (start - active.end <= 1400 || !/[\p{L}\p{N}]/u.test(text))) {
+        active.line.text += text;
+        active.end = end;
+      } else {
+        const line = { speaker, text };
+        lines.push(line);
+        current[speaker] = { line, end };
+      }
+    },
+    read: () => lines.filter(line => line.text.trim()),
+  };
+}
+
+export async function openLive({ owner, lesson, scene, level, correction, signal, ready, caption, finish, spoken, selection, ended }: Config) {
   if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
     finish("Este navegador no admite voz en vivo. Podés seguir por turnos.");
     return;
@@ -68,12 +91,14 @@ export async function openLive({ owner, lesson, scene, level, correction, signal
   let timer: number | undefined;
   let started = false;
   const append = liveCaptions(caption, spoken);
+  const dialogue = transcript();
   const fail = () => finish("Se cortó la conexión. Podés volver a llamar o seguir por turnos.");
   signal.addEventListener("abort", () => {
     window.clearTimeout(timer);
     microphone?.getTracks().forEach(track => track.stop());
     audio.pause();
     audio.srcObject = null;
+    if (started) ended(dialogue.read());
     const cleanup = () => { window.clearTimeout(timer); events.close(); peer.close(); };
     if (events.readyState !== "open") return cleanup();
     events.onclose = cleanup;
@@ -109,6 +134,7 @@ export async function openLive({ owner, lesson, scene, level, correction, signal
     else if (started && typeof item.delta === "string" && item.delta &&
         ["session.input_transcript.delta", "session.output_transcript.delta"].includes(item.type)) {
       const speaker = item.type === "session.input_transcript.delta" ? "student" : "teacher";
+      dialogue.append(speaker, item.delta, item.start_ms, item.end_ms);
       append(speaker, item.delta, item.start_ms, item.end_ms);
     }
   };
@@ -142,7 +168,7 @@ export async function openLive({ owner, lesson, scene, level, correction, signal
     if (signal.aborted) return;
     const response = await fetch("/api/english", {
       method: "POST", signal, headers: { "Content-Type": "application/json", "X-Workspace-Owner": owner },
-      body: JSON.stringify({ sdp: peer.localDescription?.sdp, lesson, level, scene, correction }),
+      body: JSON.stringify({ sdp: peer.localDescription?.sdp, lesson, level, scene, correction, selection }),
     });
     const answer = await response.json();
     if (signal.aborted) return;
