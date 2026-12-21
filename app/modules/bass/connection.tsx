@@ -1,7 +1,11 @@
 import { useState, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
+import type { BassTuner } from "./tuner";
 import type { BassInput } from "./input";
 import ui from "../../components/workspace-screen.module.css";
 import styles from "./bass.module.css";
+
+const Tuner = dynamic(() => import("./tuner-panel"));
 
 function ListenButton({ input }: { input: BassInput }) {
   const [confirm, setConfirm] = useState(false);
@@ -12,7 +16,8 @@ function ListenButton({ input }: { input: BassInput }) {
   </> : <button className={ui.button} onClick={() => setConfirm(true)}>Escuchar mi bajo</button>;
 }
 
-export default function Connection({ input, stopMusic }: { input: BassInput; stopMusic: () => void }) {
+export default function Connection({ input, tuner, stopMusic }: { input: BassInput; tuner: BassTuner; stopMusic: () => void }) {
+  const [showTuner, setShowTuner] = useState(false);
   const state = useSyncExternalStore(input.subscribe, input.snapshot, input.snapshot);
   const { status, level, monitoring } = state;
   const open = status !== "off" && status !== "error";
@@ -36,6 +41,12 @@ export default function Connection({ input, stopMusic }: { input: BassInput; sto
           <span>{strength}</span>
         </div>}
       </div>
+      <button className={ui.button} aria-expanded={showTuner} onClick={() => setShowTuner(!showTuner)}>
+        <svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path d="M4 1v7a4 4 0 0 0 8 0V1M8 12v5" />
+        </svg>
+        Afinador
+      </button>
       {monitoring && <button className={ui.button} onClick={() => input.listen(false)}>Silenciar</button>}
       <button className={ui.button} onClick={() => open ? input.disconnect() : void input.connect()}>
         {open ? "Desconectar" : status === "error" ? "Reintentar conexión" : "Conectar bajo"}
@@ -87,5 +98,6 @@ export default function Connection({ input, stopMusic }: { input: BassInput; sto
       </>}
     </div>}
     {state.error && <p role="alert" className="mt-2 text-sm text-orange-200">{state.error}</p>}
+    {showTuner && <Tuner tuner={tuner} stopMusic={stopMusic} />}
   </section>;
 }

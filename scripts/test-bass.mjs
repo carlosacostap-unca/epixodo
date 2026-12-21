@@ -108,3 +108,4 @@ assert.equal((await (await GET(request())).json()).summary.total, 720);
 console.log("API, permisos, historial y reintentos verificados.");
 
 await import("./test-bass-audio.mjs");
+await import("./test-bass-tuner.mjs");

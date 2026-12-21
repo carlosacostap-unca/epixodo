@@ -157,7 +157,7 @@ export default function Studio({ date, owner }: { date: string; owner: string })
           <progress max={goal} value={Math.min(today, goal)} aria-label="Tiempo de práctica de hoy" />
         </div>}
       </header>
-      {!history && !draft?.closing && <Connection input={audio.input} stopMusic={audio.stopMusic} />}
+      {!history && !draft?.closing && <Connection input={audio.input} tuner={audio.tuner} stopMusic={audio.stopMusic} />}
       {notice && <p role="status" className="mb-3 text-(--accent)">{notice}</p>}
       {session.storageError && <p role="alert">El navegador no pudo conservar el borrador. Guardá antes de salir.</p>}
       {!report && (loaded?.key !== key ? <p role="status">Cargando tu progreso…</p> :

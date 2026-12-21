@@ -48,7 +48,9 @@ export type Progress = ReturnType<typeof progress>;
 
 const notes = ["Do C", "Do♯ C♯", "Re D", "Re♯ D♯", "Mi E", "Fa F", "Fa♯ F♯", "Sol G", "Sol♯ G♯", "La A", "La♯ A♯", "Si B"];
 export function pitch(string: number, fret: number) {
-  const midi = 28 + (4 - string) * 5 + fret;
+  return noteAt(28 + (4 - string) * 5 + fret);
+}
+export function noteAt(midi: number) {
   const octave = Math.floor(midi / 12) - 1;
   const [name, letter] = notes[midi % 12].split(" ");
   return { label: name + octave + " (" + letter + octave + ")", name, letter, hz: 440 * 2 ** ((midi - 69) / 12) };

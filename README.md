@@ -331,8 +331,32 @@ Si la entrada no figura, comprobá el dispositivo de grabación en el sistema,
 los permisos del sitio y si otra aplicación está usando la interfaz.
 El análisis de nivel y la escucha son locales. No se graban ni se transmiten
 el audio, los identificadores o las mediciones. Esta calibración comprueba
-el nivel de señal y el ruido. La afinación y la evaluación automática se
-reservan para cambios posteriores.
+el nivel de señal y el ruido.
+
+### Afinador
+
+Abrí **Afinador** junto a **Conectar bajo**, antes de iniciar la rutina o
+durante la preparación. Abrirlo no inicia el reloj ni solicita permisos.
+Para medir, conectá la entrada, calibrala y tocá una cuerda por vez, apagando
+las demás. El volumen y el refuerzo de escucha no cambian la lectura.
+
+- **Automático** busca la cuerda al aire más cercana entre Mi1, La1, Re2 y
+  Sol2. Si está a más de un semitono, elegí la cuerda manualmente.
+- **Manual** mantiene el objetivo que elijas en **Cuerdas al aire**. «Subí»
+  indica que la nota está grave y «Bajá» que está aguda. Ajustá de a poco.
+  La escala mide cents (100 por semitono). «Afinada» requiere mantenerse
+  a 5 cents o menos del objetivo durante al menos 300 ms.
+- **Cromático** reconoce una nota por vez de Mi1 a Sol3. Probá el quinto
+  traste de Mi y después La al aire. Ambos producen La1. La lectura identifica
+  la nota sin deducir qué cuerda tocaste.
+
+El botón ▶ de cada cuerda reproduce la referencia para afinar de oído, incluso
+sin entrada o si el navegador no admite el análisis. La medición se pausa
+durante la referencia y la reproducción del curso. Apagá las cuerdas y volvé
+a pulsar cuando termine el sonido. Si la lectura es inestable, reducí el
+ruido de fondo y repetí la calibración. Cerrá **Afinador** para dejar de
+analizar notas o pulsá **Desconectar** para liberar también la entrada.
+El reconocimiento es local y no califica ejercicios ni guarda notas tocadas.
 
 ### Preparación y despliegue
 

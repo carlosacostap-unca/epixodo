@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createPlayer, idle, type Playback } from "./audio";
 import { createAudioBus } from "./context";
 import { createInput } from "./input";
+import { createTuner } from "./tuner";
 import { sequence } from "./sequence";
 import { initialMix, timbres, type Mix, type Timbre } from "./sounds";
 import type { Lesson, Position } from "./course";
@@ -15,12 +16,14 @@ export function useInstruments() {
   const [bus] = useState(createAudioBus);
   const [player] = useState(() => createPlayer(bus, display, setMessage));
   const [input] = useState(() => createInput(bus));
+  const [tuner] = useState(() => createTuner(input, bus));
   const [timbre, setTimbre] = useState<Timbre>("clean");
   const [mix, setMix] = useState(initialMix);
   const stopMusic = useCallback(() => {
+    tuner.stopReference();
     player.stop();
     player.stopPreview();
-  }, [player]);
+  }, [player, tuner]);
   const stop = useCallback(() => {
     stopMusic();
     input.disconnect();
@@ -39,7 +42,7 @@ export function useInstruments() {
   }, [stop]);
 
   return {
-    playback, message, player, input, timbre, mix, stop, stopMusic,
+    playback, message, player, input, tuner, timbre, mix, stop, stopMusic,
     select(value: Timbre) { player.timbre(value); setTimbre(value); },
     level(key: keyof Mix, value: number) {
       player.volume(key, value);

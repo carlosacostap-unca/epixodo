@@ -169,6 +169,7 @@
   border-radius: var(--workspace-radius);
   background: var(--workspace-inset);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: .75rem;
   padding: 1rem;
   font-size: .9rem;
@@ -233,6 +234,8 @@
 .channels input { width: 100%; min-width: 0; height: 2.5rem; }
 .channels span { text-align: right; font-family: var(--font-geist-mono), monospace; }
 @media (max-width: 40rem) {
+  .setup .row > p { flex-basis: 11rem; }
+  .setup .row > label { min-width: 0; }
   .inputBar { flex-wrap: wrap; padding: .6rem; gap: .45rem; }
   .inputBar > div { flex-basis: 100%; }
   .inputBar[data-active=true] p { white-space: nowrap; max-width: 13rem; }
