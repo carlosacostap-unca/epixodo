@@ -1,0 +1,327 @@
+import { mock } from "node:test";
+import { phase, goal, newDay, reconcile, clock } from "../app/modules/english/day.ts";
+import { createSession } from "../app/modules/english/session.ts";
+import { addAttempt, historyLimit, recommend } from "../app/modules/english/coach.ts";
+import { getTodayDateOnly } from "../app/lib/tasks.ts";
+import assert from "node:assert/strict";
+import { destinationArea } from "../app/lib/access.ts";
+import { modules, resolveWorkspaceView, workspaceHref } from "../app/lib/module-navigation.ts";
+import { lessons } from "../app/modules/english/course.ts";
+import { cards, dueCards, introduce, recall, validSchedule } from "../app/modules/english/review.ts";
+import { sceneFor } from "../app/modules/english/scenes.ts";
+import { liveCaptions } from "../app/modules/english/live.ts";
+import { correct, nextLesson, readProgress, retry, storageKey } from "../app/modules/english/progress.ts";
+
+const entry = modules.find(item => item.id === "ingles");
+assert.equal(destinationArea(entry.id), "workspace");
+assert.equal(resolveWorkspaceView(entry.views), "english");
+assert.equal(workspaceHref("english"), "/ingles");
+assert.equal(new Set(lessons.map(item => item.id)).size, lessons.length);
+for (const lesson of lessons) {
+  assert.ok(lesson.title && lesson.speaker && lesson.turns.length);
+  for (const turn of lesson.turns) {
+    assert.ok(turn.prompt && turn.translation && turn.answer && turn.meaning && turn.note);
+    assert.equal(correct(turn, ""), false);
+    if ("gap" in turn) {
+      assert.equal(turn.answer.split(turn.gap).length, 2, turn.answer);
+      assert.equal(correct(turn, " " + turn.gap.toUpperCase() + " "), true);
+      assert.equal(correct(turn, turn.gap + "x"), false);
+    } else {
+      assert.equal(new Set(turn.options).size, 3);
+      assert.deepEqual(turn.options.filter(value => correct(turn, value)), [turn.answer]);
+    }
+  }
+}
+
+const initial = readProgress(null);
+let spoken = 0;
+const captions = {};
+const append = liveCaptions((who, text) => { captions[who] = text; }, () => spoken++);
+append("student","Hello",20,100);
+append("teacher","Nice",200,300);
+append("student","!",100,150);
+append("teacher"," to meet you.",300,900);
+assert.deepEqual(captions,{student:"Hello!",teacher:"Nice to meet you."});
+assert.equal(spoken,1);
+append("student","Thanks",2500,2800);
+assert.equal(spoken,2);
+assert.equal(captions.student,"Thanks");
+for (const { lesson, index } of cards) {
+  const scene = sceneFor(lesson,index);
+  assert.ok(scene.task && scene.translation && scene.prompt !== lesson.turns[index].prompt);
+}
+assert.equal(dueCards(initial,"2026-12-31").length,0);
+let practice = introduce(initial,0,true,"2026-12-31");
+assert.equal(practice.reviews["hello-0"].due,"2027-01-01");
+practice = introduce(practice,1,false,"2026-12-31");
+assert.equal(dueCards(practice,"2027-01-01")[0].index,1);
+practice = recall(practice,"hello-1","2026-12-31",true);
+assert.equal(practice.reviews["hello-1"].due,"2027-01-03");
+assert.equal(recall(practice,"hello-1","2026-12-31",true),practice);
+practice = recall(practice,"hello-1","2027-01-03",true);
+assert.equal(practice.reviews["hello-1"].due,"2027-01-10");
+practice = recall(practice,"hello-1","2027-01-10",false);
+assert.equal(practice.reviews["hello-1"].due,"2027-01-11");
+assert.equal(validSchedule({"hello-0":{due:"2026-02-31",step:1}}),false);
+assert.deepEqual(readProgress(JSON.stringify(practice)),practice);
+assert.notEqual(storageKey("a"), storageKey("b"));
+assert.deepEqual(readProgress("malformed"), initial);
+assert.deepEqual(readProgress('{"selected":"old","results":{"hello":[1,"yes",{}]}}'), initial);
+assert.equal(nextLesson(initial), lessons[1]);
+const progress = readProgress(JSON.stringify(initial));
+progress.results.hello = [false, true, true, false];
+assert.deepEqual(readProgress(JSON.stringify(progress)), progress);
+assert.deepEqual(retry(progress.results.hello, true), [null, true, true, null]);
+assert.deepEqual(retry(progress.results.hello, false), [null, null, null, null]);
+for (const results of Object.values(progress.results)) results.fill(true);
+assert.equal(nextLesson(progress), undefined);
+progress.results.hello[0] = false;
+progress.selected = lessons.at(-1).id;
+assert.equal(nextLesson(progress), lessons[0]);
+console.log("Inglés · navegación, diálogos, corrección, progreso y repaso verificados.");
+
+assert.equal(goal, 900);
+assert.equal(clock(goal), "15:00");
+assert.deepEqual([0, 180, 720, 900].map(phase), ["3 min de escucha", "9 min de conversación", "3 min de repaso", "Meta cumplida"]);
+const date = getTodayDateOnly();
+const base = newDay(date);
+const local = { ...structuredClone(base), revision: crypto.randomUUID(), active_seconds: 30, voice_turns: 1 };
+const remote = { ...structuredClone(base), revision: crypto.randomUUID(), active_seconds: 890 };
+local.progress.results.hello[0] = true;
+remote.progress.results.coffee[0] = false;
+const merged = reconcile(base, local, remote);
+assert.equal(merged.active_seconds, goal);
+assert.equal(merged.voice_turns, 1);
+assert.equal(merged.progress.results.hello[0], true);
+assert.equal(merged.progress.results.coffee[0], false);
+assert.equal(reconcile(base, local, local), local);
+const one = introduce(initial,0,false,date);
+const two = introduce(initial,1,true,date);
+assert.deepEqual(reconcile(base,{...local,progress:one},{...remote,progress:two}).progress.reviews,
+  {...one.reviews,...two.reviews});
+assert.equal(recommend(initial).level, 0);
+let student = structuredClone(initial);
+student.results.hello.fill(true);
+assert.equal(recommend(student).level, 1);
+student.results.coffee.fill(true);
+student.results.directions.fill(true);
+for (let i = 0; i < 3; i++) student = addAttempt(student, i, "clear");
+assert.equal(recommend(student).level, 2);
+assert.equal(recommend(student).suggested, 3);
+for (let i = 0; i < 3; i++) student = addAttempt(student, 2, "stress");
+assert.equal(recommend(student).level, 0);
+assert.equal(recommend(student).suggested, 2);
+assert.equal(recommend(student).drill.title, "Acento de las palabras");
+for (let i = 0; i < 20; i++) student = addAttempt(student, -1, "clear");
+assert.equal(student.attempts.length, historyLimit);
+assert.equal(recommend(student).drill, null);
+assert.equal(recommend(student).level, 2);
+assert.ok(JSON.stringify(student).length < 8192);
+assert.deepEqual(readProgress(JSON.stringify(student)), student);
+const concurrent = { ...remote, progress: addAttempt(remote.progress, 1, "right") };
+const recorded = { ...local, progress: addAttempt(local.progress, 0, "sound") };
+assert.equal(reconcile(base, recorded, concurrent).progress.attempts.length, 2);
+assert.equal(reconcile(base, recorded, { ...concurrent, progress: recorded.progress }).progress.attempts.length, 1);
+
+let user = null;
+let record;
+let writes = 0;
+mock.module("../app/lib/auth.ts", { namedExports: { getAuthenticatedUser: async () => user } });
+mock.module("../app/lib/pocketbase-server.ts", { namedExports: {
+  pocketBaseRequest: async (path, options) => {
+    if (!options) {
+      const filter = new URL(path, "https://pb.test").searchParams.get("filter");
+      assert.ok(filter.startsWith('owner = "owner" && practice_date '));
+      return { items: record ? [record] : [] };
+    }
+    assert.equal(options.body.owner, "owner");
+    assert.equal(options.method, record ? "PATCH" : "POST");
+    assert.equal("student" in options.body, false);
+    writes++;
+    record = { id: "abc", ...options.body };
+    return record;
+  },
+} });
+const { GET, PUT, POST } = await import("../app/api/english/route.ts");
+const url = "https://app.test/api/english?date=" + date;
+const write = (data, owner = "owner") => PUT(new Request(url, {
+  method: "PUT", headers: { "X-Workspace-Owner": owner }, body: JSON.stringify(data),
+}));
+const draft = { ...local, previous: "" };
+for (const route of [GET, PUT, POST]) assert.equal((await route(new Request(url))).status, 401);
+user = { id: "owner", policy: { areas: [] } };
+for (const route of [GET, PUT, POST]) assert.equal((await route(new Request(url))).status, 403);
+user.policy.areas.push("workspace");
+assert.equal((await write(draft, "another")).status, 403);
+assert.equal((await write({ ...draft, owner: "another" })).status, 400);
+assert.equal((await write({ ...draft, active_seconds: 901 })).status, 400);
+assert.equal((await write({ ...draft, practice_date: "2026-02-30" })).status, 400);
+assert.equal((await write({ ...draft, progress: { selected: "hello", results: {} } })).status, 400);
+const attempt = student.attempts[0];
+for (const attempts of [[{ ...attempt, text: "private" }], [{ ...attempt, result: "uncertain" }],
+  [{ ...attempt, turn: 20 }], [attempt, attempt], [null], [...student.attempts, attempt]]) {
+  assert.equal((await write({ ...draft, progress: { ...initial, attempts } })).status, 400);
+}
+assert.equal(writes, 0);
+assert.equal((await write(draft)).status, 200);
+assert.equal((await write(draft)).status, 200);
+assert.equal(writes, 1);
+assert.equal((await write({ ...draft, revision: crypto.randomUUID() })).status, 409);
+assert.equal((await write({ ...draft, previous: draft.revision, revision: crypto.randomUUID(), active_seconds: 35 })).status, 200);
+assert.equal(writes, 2);
+assert.equal((await (await GET(new Request(url))).json()).day.active_seconds, 35);
+assert.deepEqual(await (await GET(new Request(url + "&summary=1"))).json(), { started: true, seconds: 35, due: 1 });
+
+process.env.OPENAI_API_KEY = "test-only";
+const ai = { english: "Hello! Where are you from?", spanish: "¡Hola! ¿De dónde sos?", tip: "Muy bien." };
+let requests = 0;
+let failAudio = false;
+let level = "A1";
+const assessment = { outcome: "sound", feedback: "Probá de nuevo.", phrase: "Hi" };
+globalThis.fetch = async (endpoint, options) => {
+  requests++;
+  if (endpoint.endsWith("/transcriptions")) {
+    assert.equal(options.body.get("file").type, "audio/webm");
+    assert.match(options.body.get("prompt"), /Maya/);
+    return Response.json({ text: "Hi!" });
+  }
+  const body = JSON.parse(options.body);
+  if (endpoint.endsWith("/live/sessions")) {
+    assert.equal(body.session.store, false);
+    assert.equal(body.transport.type,"webrtc");
+    assert.match(body.session.instructions,/panadería/);
+    assert.equal(body.session.model,"gpt-live-1.2");
+    return Response.json({ transport: {sdp:"sample-answer"},session:{id:"private"} });
+  }
+  assert.ok(endpoint.endsWith("/responses"));
+  assert.equal(body.store, false);
+  if (body.text.format.name === "pronunciation") {
+    if (failAudio) return Response.json({}, { status: 503 });
+    const prompt = body.input[0].content[0];
+    const audio = body.input[0].content.at(-1);
+    if(body.input[0].content.length>2) assert.equal(body.input[0].content[2].audio_url,"data:audio/webm;base64,cHJpb3I=");
+    assert.equal(audio.type, "input_audio");
+    assert.equal(audio.audio_url, "data:audio/webm;base64,dGVzdA==");
+    assert.ok(prompt.text.includes(lessons[0].turns[0].answer) || prompt.text.includes("libre"));
+    return Response.json({ output_text: JSON.stringify(assessment) });
+  }
+  assert.ok(body.instructions.includes(level));
+  assert.equal(body.input.at(-1).content, "Hi!");
+  assert.equal(body.input[0].role, "assistant");
+  assert.ok(!JSON.stringify(body).includes("owner"));
+  return Response.json({ output: [{ content: [{ type: "output_text", text: JSON.stringify(ai) }] }] });
+};
+const form = new FormData();
+form.set("lesson", "hello");
+form.set("history", "[]");
+const chat = () => POST(new Request(url, { method: "POST", headers: { "X-Workspace-Owner": "owner" }, body: form }));
+form.set("audio", new File(["test"], "bad.txt", { type: "text/plain" }));
+assert.equal((await chat()).status, 400);
+assert.equal(requests, 0);
+form.set("audio", new File(["test"], "input.webm", { type: "audio/webm" }));
+assert.deepEqual(await (await chat()).json(), { ...ai, student: "Hi!" });
+assert.equal(requests, 2);
+form.set("turn","0");
+assert.deepEqual(await (await chat()).json(), { assessment });
+assert.equal(requests, 3);
+form.set("previous", new File(["prior"], "input.webm", { type: "audio/webm" }));
+assert.deepEqual(await (await chat()).json(), {assessment});
+form.delete("previous");
+form.set("turn","99");
+assert.equal((await chat()).status, 400);
+form.delete("turn");
+form.set("evaluate","true");
+form.set("level","2");
+level = "B1";
+assert.deepEqual(await (await chat()).json(), { ...ai, student: "Hi!", assessment });
+failAudio = true;
+const fallback = await (await chat()).json();
+assert.equal(fallback.assessment.outcome, "uncertain");
+assert.equal(fallback.english, ai.english);
+form.delete("audio");
+form.set("text","Hi!");
+assert.equal((await chat()).status, 400);
+form.delete("evaluate");
+assert.deepEqual(await (await chat()).json(), { ...ai, student: "Hi!" });
+form.set("level","3");
+assert.equal((await chat()).status, 400);
+const live = data => POST(new Request(url, { method: "POST", headers: { "X-Workspace-Owner":"owner","Content-Type":"application/json" }, body: JSON.stringify(data) }));
+const offer = {lesson:"coffee",level:1,scene:0,sdp:"v=0\r\nm=audio 9\r\nm=application 9\r\n"};
+assert.equal((await live({...offer,scene:50})).status,400);
+assert.equal((await live({...offer,sdp:offer.sdp+"m=video 9"})).status,400);
+assert.equal((await live({...offer,instructions:"override"})).status,400);
+assert.deepEqual(await (await live(offer)).json(),{sdp:"sample-answer"});
+assert.equal(writes, 2);
+
+const storage = new Map();
+globalThis.localStorage = {
+  getItem: key => storage.get(key) ?? null, setItem: (key,value) => storage.set(key,value), removeItem: key => storage.delete(key),
+};
+globalThis.document = new EventTarget();
+globalThis.window = Object.assign(new EventTarget(), { setInterval, clearInterval });
+let now = 0;
+mock.method(performance, "now", () => now);
+let offline = false;
+globalThis.fetch = async (path, options) => {
+  const req = new Request(new URL(path, url), options);
+  if (req.method === "GET") return GET(req);
+  const response = await PUT(req);
+  if (offline) throw new Error("lost acknowledgement");
+  return response;
+};
+const settled = () => new Promise(resolve => setImmediate(resolve));
+const session = createSession("owner", date);
+const disconnect = session.connect();
+await settled();
+assert.equal(session.snapshot().ready, true);
+session.spoken({ ...assessment, outcome: "uncertain" }, 0);
+assert.equal(session.snapshot().day.progress.attempts.length, 0);
+assert.equal(session.snapshot().day.voice_turns, 1);
+session.start();
+now = 2350;
+document.hidden = true;
+document.dispatchEvent(new Event("visibilitychange"));
+await settled();
+assert.equal(session.snapshot().running, false);
+assert.equal(record.active_seconds, 37);
+document.hidden = false;
+offline = true;
+session.spoken(assessment);
+await settled();
+assert.equal(session.snapshot().pending, true);
+assert.ok(session.snapshot().error);
+disconnect();
+offline = false;
+const reload = createSession("owner", date);
+const leave = reload.connect();
+await settled();
+assert.equal(reload.snapshot().day.voice_turns, 2);
+assert.equal(reload.snapshot().day.progress.attempts[0].result, "sound");
+assert.ok(!JSON.stringify(record).includes(assessment.feedback));
+assert.equal(reload.snapshot().pending, false);
+reload.start();
+now += 950000;
+reload.pause();
+await settled();
+assert.equal(record.active_seconds, goal);
+leave();
+record = undefined;
+storage.set(storageKey("owner"), JSON.stringify(progress));
+const first = createSession("owner", date);
+const end = first.connect();
+await settled();
+assert.deepEqual(record.progress, progress);
+assert.equal(record.active_seconds, 0);
+assert.equal(first.snapshot().pending, false);
+end();
+const tomorrow = new Date();
+tomorrow.setDate(tomorrow.getDate() + 1);
+record.active_seconds = 80;
+record.voice_turns = 5;
+const fresh = await (await GET(new Request("https://app.test/api/english?date=" + getTodayDateOnly(tomorrow)))).json();
+assert.equal(fresh.day.active_seconds, 0);
+assert.equal(fresh.day.voice_turns, 0);
+assert.deepEqual(fresh.day.progress, progress);
+assert.equal(fresh.history[0].active_seconds, 80);
+mock.restoreAll();
+console.log("Inglés · permisos, API de voz, sincronización, pausa, reintentos y meta diaria verificados.");

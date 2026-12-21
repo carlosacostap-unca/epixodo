@@ -2,26 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { getTodayDateOnly } from "../../lib/tasks";
+import { useLocalDay } from "../../hooks/use-local-day";
 import ui from "../../components/workspace-screen.module.css";
 
-export function useLocalDay() {
-  const [day, setDay] = useState("");
-  useEffect(() => {
-    let timer: number;
-    function refresh() {
-      window.clearTimeout(timer);
-      const now = new Date();
-      setDay(getTodayDateOnly(now));
-      const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-      timer = window.setTimeout(refresh, tomorrow.getTime() - now.getTime() + 100);
-    }
-    refresh();
-    window.addEventListener("focus", refresh);
-    return () => { window.clearTimeout(timer); window.removeEventListener("focus", refresh); };
-  }, []);
-  return day;
-}
+export { useLocalDay };
 
 type Summary = { started: boolean; date: string; today: number; recommendation: string; learned: number; total: number; goal: number };
 

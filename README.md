@@ -16,6 +16,79 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+## Inglés
+
+Abrí **Inicio → Inglés** (`/ingles`) con acceso a Espacio personal. Cada
+diálogo combina preguntas de opción múltiple y frases para completar.
+En **Solo audio**, pulsá **Escuchar** o **Más lento**. La reproducción usa
+la síntesis de voz en inglés del navegador. También podés leer la frase
+y ver su traducción. Al terminar, **Repasar errores** conserva los aciertos.
+
+Pulsá **Empezar** para iniciar la práctica de 15 minutos. La rutina sugiere
+3 minutos de escucha, 9 de conversación con IA y 3 de repaso. Podés cambiar
+de actividad cuando quieras. La primera respuesta también inicia el reloj.
+El tiempo se pausa al salir de la pantalla o cambiar de pestaña. En **Hoy**
+aparece un acceso para retomar la práctica después del primer guardado.
+
+En **Conversación con IA → Por turnos**, pulsá **Hablar** y autorizá el micrófono en
+HTTPS o localhost. Al detener o llegar a 30 segundos se envía la grabación
+a OpenAI. **Cancelar** descarta la toma antes de enviarla. El servidor usa
+la transcripción y hasta seis intercambios recientes para responder.
+La voz de la respuesta depende del navegador. Podés corregir la transcripción
+o participar por escrito. La sugerencia de vocabulario se basa en el texto de la frase.
+
+En **Conversación con IA → En vivo**, elegí **Iniciar llamada** para practicar
+sin pulsar un botón en cada turno. GPT-Live recibe y devuelve audio por WebRTC.
+La clave se usa solo en el servidor al negociar la conexión. Los subtítulos son
+aproximados y el contador estima tus intervenciones a partir de sus pausas.
+Epixodo no persiste audio ni subtítulos. La llamada consume saldo de la API
+y termina al pulsar **Finalizar llamada**, pausar la práctica, ocultar la
+pestaña, salir de la actividad o llegar a nueve minutos de llamada.
+Si tu red bloquea WebRTC, usá **Por turnos**.
+
+En una instalación nueva, ejecutá `npm run schema:english` con las credenciales
+de servidor de PocketBase. La colección privada `english_practice_days` contiene
+una fila por cuenta y fecha local con segundos, cantidad de turnos de voz,
+lección y resultados. La charla y el audio se descartan al salir de la
+actividad. El navegador conserva los cambios pendientes hasta su confirmación.
+Si todavía no hay registros en PocketBase, se importa el progreso local previo.
+
+En **Pronunciación**, escuchá la frase, grabá tu versión y compará los
+intentos. En **Conversación con IA** podés desactivar la evaluación oral.
+Cuando está activa, el servidor envía la grabación a OpenAI para analizar
+el sonido por separado de la transcripción. La devolución es orientativa.
+Si la IA detecta ruido, silencio o una consigna diferente, el intento queda
+sin calificar. Si falla el análisis, la conversación puede continuar.
+Para comparar dos tomas de la misma frase, seleccioná la casilla antes
+de volver a grabar. La última toma evaluada se mantiene en memoria hasta
+que cambies de frase o salgas. Si activás la comparación, se envían ambas
+grabaciones y se califica únicamente la nueva.
+
+**Repaso** reúne frases de todas las lecciones. Los errores se pueden
+repasar de inmediato. Los aciertos entran al día siguiente. Si necesitaste
+ayuda, la frase vuelve mañana. Si la recordaste sin ayuda, los intervalos
+son de 3, 7, 14 y hasta 30 días. **Probar en otra situación** abre una
+escena distinta para practicar la misma intención. En **Hoy** podés ver
+cuántas frases tenés pendientes. Las fechas y etapas se guardan en
+`progress.reviews` dentro del registro diario existente.
+
+La dificultad **Automática** ajusta las pistas, la velocidad de la voz y las
+preguntas del tutor. En **¿Por qué este nivel?** podés ver el motivo. Podés
+elegir un nivel manual durante la visita. El campo existente `progress`
+guarda hasta 16 resultados recientes entre respuestas y prácticas orales,
+solo con identificador, lección, turno y categoría. La recomendación usa los
+aciertos del curso y hasta seis resultados recientes de cada tipo.
+
+Configurá `OPENAI_API_KEY` en el servidor. Podés elegir el modelo de respuestas
+con `OPENAI_ENGLISH_MODEL`, el de voz en vivo con `OPENAI_ENGLISH_LIVE_MODEL`
+(por defecto `gpt-live-1.2`), el de transcripción con
+`OPENAI_ENGLISH_TRANSCRIPTION_MODEL` (por defecto `gpt-transcribe`) y el de
+pronunciación con `OPENAI_ENGLISH_PRONUNCIATION_MODEL` (por defecto
+`gpt-6.3-astra`). Este último debe admitir entradas de audio y respuestas
+estructuradas en la API Responses. Cada evaluación consume una llamada adicional.
+El contenido está en `app/modules/english/course.ts`. Ejecutá
+`npm run test:english` para verificar el módulo sin llamar a servicios externos.
+
 ## Authentication and PocketBase
 
 ### Usuarios y agentes MCP

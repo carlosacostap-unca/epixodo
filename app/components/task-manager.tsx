@@ -9,6 +9,7 @@ import { workspaceHref, type LegacyWorkspaceView, type WorkspaceView } from "../
 import { useWorkspace, WorkspaceLoading } from "./workspace-provider";
 import TodayOverview from "./today-overview";
 import BassToday from "../modules/bass/today";
+import EnglishToday from "../modules/english/today";
 import ViewIcon from "./view-icon";
 import dailyStyles from "./daily-workspace.module.css";
 import ui from "./workspace-screen.module.css";
@@ -2115,6 +2116,7 @@ export default function TaskManager({ activeView, tabs, initialSubjectId, planni
             </div>
           </header>
           {!searchQuery.trim() && <BassToday />}
+          {!searchQuery.trim() && <EnglishToday />}
           <TodayOverview
             workspace={workspace}
             searchQuery={searchQuery}

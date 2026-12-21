@@ -1,0 +1,121 @@
+import type { Level } from "./coach";
+
+type Config = {
+  owner: string; lesson: string; scene?: number; level: Level;
+  signal: AbortSignal; ready: () => void; caption: (speaker: "student" | "teacher", text: string) => void;
+  finish: (reason: string) => void; spoken: () => void;
+};
+
+// GPT-Live interleaves speakers' fragments and has no fixed turn boundaries.
+export function liveCaptions(caption: Config["caption"], spoken: Config["spoken"]) {
+  const lines = { student: { text: "", end: 0 }, teacher: { text: "", end: 0 } };
+  return (speaker: "student" | "teacher", delta: string, start: number, end: number) => {
+    const line = lines[speaker];
+    const words = /[\p{L}\p{N}]/u.test(delta);
+    if (words && start - line.end > 1400) line.text = "";
+    if (speaker === "student" && words && !line.text.trim()) spoken();
+    if (!words && !line.text) return;
+    line.end = end;
+    line.text = (line.text + delta).slice(-350);
+    caption(speaker, line.text);
+  };
+}
+
+// The browser exchanges only SDP with Epixodo. Media flows on the negotiated audio track.
+export async function openLive({ owner, lesson, scene, level, signal, ready, caption, finish, spoken }: Config) {
+  if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
+    finish("Este navegador no admite voz en vivo. Podés seguir por turnos.");
+    return;
+  }
+  const peer = new RTCPeerConnection();
+  const audio = new Audio();
+  const events = peer.createDataChannel("oai-events");
+  let microphone: MediaStream | undefined;
+  let timer: number | undefined;
+  let started = false;
+  const append = liveCaptions(caption, spoken);
+  const fail = () => finish("Se cortó la conexión. Podés volver a llamar o seguir por turnos.");
+  signal.addEventListener("abort", () => {
+    window.clearTimeout(timer);
+    microphone?.getTracks().forEach(track => track.stop());
+    audio.pause();
+    audio.srcObject = null;
+    const cleanup = () => { window.clearTimeout(timer); events.close(); peer.close(); };
+    if (events.readyState !== "open") return cleanup();
+    events.onclose = cleanup;
+    events.onmessage = event => {
+      try { if (JSON.parse(event.data).type === "session.closed") cleanup(); } catch { /* pending events */ }
+    };
+    timer = window.setTimeout(cleanup, 3000);
+    try { events.send(JSON.stringify({ type: "session.close" })); } catch { cleanup(); }
+  }, { once: true });
+
+  peer.onconnectionstatechange = () => {
+    if (!signal.aborted && ["failed", "disconnected", "closed"].includes(peer.connectionState)) fail();
+  };
+  peer.ontrack = event => {
+    if (signal.aborted) return;
+    audio.srcObject = new MediaStream([event.track]);
+    void audio.play().catch(() => {
+      if (!signal.aborted) finish("Activá la reproducción de audio en el navegador y volvé a intentar.");
+    });
+  };
+  events.onclose = () => { if (!signal.aborted) fail(); };
+  events.onmessage = event => {
+    if (signal.aborted) return;
+    let item;
+    try { item = JSON.parse(event.data); } catch { return; }
+    if (item.type === "session.started" && !started) {
+      started = true;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => finish("Terminó la charla de 9 minutos."), 9 * 60000);
+      ready();
+    } else if (item.type === "session.closed") finish("Charla finalizada.");
+    else if (item.type === "error" || item.type === "session.error") fail();
+    else if (started && typeof item.delta === "string" && item.delta &&
+        ["session.input_transcript.delta", "session.output_transcript.delta"].includes(item.type)) {
+      const speaker = item.type === "session.input_transcript.delta" ? "student" : "teacher";
+      append(speaker, item.delta, item.start_ms, item.end_ms);
+    }
+  };
+
+  try {
+    microphone = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } });
+    if (signal.aborted) {
+      microphone.getTracks().forEach(track => track.stop());
+      return;
+    }
+    timer = window.setTimeout(fail, 30000);
+    const track = microphone.getAudioTracks()[0];
+    track.onended = () => { if (!signal.aborted) fail(); };
+    peer.addTrack(track, microphone);
+    await peer.setLocalDescription(await peer.createOffer());
+    if (peer.iceGatheringState !== "complete" && !signal.aborted) {
+      await new Promise<void>((resolve, reject) => {
+        const timeout = window.setTimeout(() => reject(new Error("ICE")), 9000);
+        function done() {
+          if (peer.iceGatheringState !== "complete" && !signal.aborted) return;
+          window.clearTimeout(timeout);
+          peer.removeEventListener("icegatheringstatechange", done);
+          signal.removeEventListener("abort", done);
+          resolve();
+        }
+        peer.addEventListener("icegatheringstatechange", done);
+        signal.addEventListener("abort", done);
+        done();
+      });
+    }
+    if (signal.aborted) return;
+    const response = await fetch("/api/english", {
+      method: "POST", signal, headers: { "Content-Type": "application/json", "X-Workspace-Owner": owner },
+      body: JSON.stringify({ sdp: peer.localDescription?.sdp, lesson, level, scene }),
+    });
+    const answer = await response.json();
+    if (signal.aborted) return;
+    if (!response.ok) return finish(answer.error || "No se pudo iniciar la llamada.");
+    await peer.setRemoteDescription({ type: "answer", sdp: answer.sdp });
+  } catch {
+    if (!signal.aborted) finish(microphone ? "No se pudo conectar la llamada. Podés usar el modo por turnos."
+      : "Revisá el permiso del micrófono para iniciar la charla.");
+  }
+}

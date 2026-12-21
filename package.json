@@ -14,6 +14,8 @@
     "openspec": "openspec",
     "schema:bass": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types --experimental-loader ./scripts/ts-extension-loader.mjs scripts/ensure-bass-schema.mjs",
     "test:bass": "node --experimental-strip-types --experimental-test-module-mocks --experimental-loader ./scripts/ts-extension-loader.mjs scripts/test-bass.mjs",
+    "test:english": "node --experimental-strip-types --experimental-test-module-mocks --experimental-loader ./scripts/ts-extension-loader.mjs scripts/test-english.mjs",
+    "schema:english": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types --experimental-loader ./scripts/ts-extension-loader.mjs scripts/ensure-english-schema.mjs",
     "schema:pocketbase": "node scripts/ensure_workspaces_collection.mjs",
     "schema:companion": "node scripts/ensure-companion-schema.mjs",
     "schema:deliverables": "node scripts/ensure-deliverables-schema.mjs",

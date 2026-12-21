@@ -8,6 +8,7 @@ export const modules = [
   { id: "finanzas", label: "Finanzas", description: "Consultá tus saldos, movimientos y pagos pendientes.", views: ["finances"] },
   { id: "nutricion", label: "Nutrición", description: "Planificá comidas, registrá consumos y prepará compras.", views: ["nutrition"] },
   { id: "bajo", label: "Bajo", description: "Aprendé a tocar el bajo con 30 minutos de práctica diaria.", views: ["bass"] },
+  { id: "ingles", label: "Inglés", description: "Practicá 15 minutos al día con diálogos y conversaciones por voz con IA.", views: ["english"] },
   { id: "compania", label: "Compañía", description: "Conversá con la IA y retomá tus charlas.", views: ["companion"] },
   { id: "cierre-del-dia", label: "Cierre del día", description: "Revisá tu día con tres preguntas estoicas y volvé a tus respuestas.", views: ["daily-review"] },
 ] as const;
@@ -15,7 +16,7 @@ export const modules = [
 export const todayDestination = { id: "hoy", label: "Hoy", views: ["today"] } as const;
 export const destinations = [todayDestination, ...modules];
 export type WorkspaceView = (typeof destinations)[number]["views"][number];
-export type LegacyWorkspaceView = Exclude<WorkspaceView, "finances" | "capture" | "inbox" | "daily-review" | "bass">;
+export type LegacyWorkspaceView = Exclude<WorkspaceView, "finances" | "capture" | "inbox" | "daily-review" | "bass" | "english">;
 
 const viewSlugs: Partial<Record<WorkspaceView, string>> = {
   inbox: "bandeja",
