@@ -46,6 +46,13 @@ y termina al pulsar **Finalizar llamada**, pausar la práctica, ocultar la
 pestaña, salir de la actividad o llegar a nueve minutos de llamada.
 Si tu red bloquea WebRTC, usá **Por turnos**.
 
+En **Corrección en vivo**, **Equilibrada** viene seleccionada y ofrece consejos
+breves de pronunciación, entonación o gramática mientras continúa la charla.
+**Suave** interviene cuando cuesta entender el mensaje. **Intensiva** propone
+repetir un fragmento cuando hay un error claro. Podés cambiar el modo durante
+la llamada. La selección cambia cuando el servicio confirma la actualización.
+Las correcciones orales son orientativas y no modifican el nivel automático.
+
 En una instalación nueva, ejecutá `npm run schema:english` con las credenciales
 de servidor de PocketBase. La colección privada `english_practice_days` contiene
 una fila por cuenta y fecha local con segundos, cantidad de turnos de voz,

@@ -4,7 +4,8 @@ import { SoundIcon, useSpeech } from "./audio";
 import { focus, type Assessment, type Level } from "./coach";
 import type { Lesson } from "./course";
 import type { Exchange } from "./tutor";
-import { openLive } from "./live";
+import { openLive, type ChangeCorrection } from "./live";
+import { correctionModes, corrections, defaultCorrection, type CorrectionMode } from "./correction";
 import { sceneFor } from "./scenes";
 import styles from "./english.module.css";
 
@@ -30,6 +31,9 @@ export default function Voice({ owner, lesson, start, spoken, ref, level, initia
   const priorTake = useRef<Blob | null>(null);
   const [compare, setCompare] = useState(false);
   const [liveMode, setLiveMode] = useState(false);
+  const [correction, setCorrection] = useState<CorrectionMode>(defaultCorrection);
+  const [pending, setPending] = useState<CorrectionMode | null>(null);
+  const change = useRef<ChangeCorrection | null>(null);
   const [captions, setCaptions] = useState({ student: "", teacher: "" });
   const [notice, setNotice] = useState("");
   const scene = sceneIndex === undefined ? undefined : sceneFor(lesson, sceneIndex);
@@ -58,9 +62,24 @@ export default function Voice({ owner, lesson, start, spoken, ref, level, initia
     },
   }));
 
+  async function chooseCorrection(mode: CorrectionMode) {
+    if (mode === correction || status === "connecting" || (status === "live" && pending)) return;
+    setError("");
+    if (status === "idle") return setCorrection(mode);
+    const controller = current.current;
+    if (!controller || !change.current) return;
+    setPending(mode);
+    const accepted = await change.current(mode);
+    if (controller.signal.aborted) return;
+    setPending(null);
+    if (accepted) setCorrection(mode);
+    else setError("No se pudo confirmar el cambio. Volvé a elegir el modo o reiniciá la llamada.");
+  }
+
   function call() {
     if (busy) return;
     audio.stop();
+    setPending(null);
     setError("");
     setNotice("");
     setCaptions({ student: "", teacher: "" });
@@ -74,8 +93,8 @@ export default function Voice({ owner, lesson, start, spoken, ref, level, initia
       setNotice(message);
     }
     void openLive({
-      owner, lesson: lesson.id, level, scene: sceneIndex, signal: controller.signal,
-      ready: () => { start(); setStatus("live"); },
+      owner, lesson: lesson.id, level, correction, scene: sceneIndex, signal: controller.signal,
+      ready: update => { change.current = update; start(); setStatus("live"); },
       spoken: () => spoken(),
       caption: (speaker, line) => setCaptions(previous => ({ ...previous, [speaker]: line })),
       finish,
@@ -211,14 +230,24 @@ export default function Voice({ owner, lesson, start, spoken, ref, level, initia
 
   return <section className={styles.voice}>
     {!drill && <div className={styles.mode} role="group" aria-label="Tipo de conversación">
-      <button disabled={busy} aria-pressed={!liveMode} onClick={() => { setLiveMode(false); setNotice(""); }}>Por turnos</button>
+      <button disabled={busy} aria-pressed={!liveMode} onClick={() => { setLiveMode(false); setNotice(""); setError(""); }}>Por turnos</button>
       <button disabled={busy} aria-pressed={liveMode} onClick={() => { audio.stop(); setLiveMode(true); setError(""); }}>En vivo</button>
     </div>}
     {scene && <p className={styles.task}>{scene.task}</p>}
     {liveMode ? <>
+      <fieldset className={styles.correction} disabled={status === "connecting" || (status === "live" && !!pending)}>
+        <legend>Corrección en vivo</legend>
+        <div className={styles.mode}>
+          {correctionModes.map(mode => <button key={mode} type="button" aria-pressed={mode === correction}
+            onClick={() => chooseCorrection(mode)}>{corrections[mode].label}</button>)}
+        </div>
+        <p className={styles.caption} role="status">{status === "live" && pending
+          ? "Cambiando a " + corrections[pending].label + "…" : corrections[correction].description}</p>
+        {status === "live" && error && <p role="alert" className={styles.notice}>{error}</p>}
+      </fieldset>
       <div className={styles.bubble}>
         <p className={styles.speaker}>{lesson.speaker} · Voz generada por IA</p>
-        <p className={styles.quote} lang="en">{captions.teacher || scene?.prompt || lesson.turns[0].prompt}</p>
+        <p className={styles.quote} lang={captions.teacher ? undefined : "en"}>{captions.teacher || scene?.prompt || lesson.turns[0].prompt}</p>
       </div>
       {captions.student && <p className={styles.feedback}><span className={styles.caption}>Vos · </span><span lang="en">{captions.student}</span></p>}
       <div className={styles.row}>

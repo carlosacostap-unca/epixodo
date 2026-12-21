@@ -9,7 +9,8 @@ import { modules, resolveWorkspaceView, workspaceHref } from "../app/lib/module-
 import { lessons } from "../app/modules/english/course.ts";
 import { cards, dueCards, introduce, recall, validSchedule } from "../app/modules/english/review.ts";
 import { sceneFor } from "../app/modules/english/scenes.ts";
-import { liveCaptions } from "../app/modules/english/live.ts";
+import { changeCorrection, liveCaptions } from "../app/modules/english/live.ts";
+import { defaultCorrection } from "../app/modules/english/correction.ts";
 import { correct, nextLesson, readProgress, retry, storageKey } from "../app/modules/english/progress.ts";
 
 const entry = modules.find(item => item.id === "ingles");
@@ -176,6 +177,7 @@ process.env.OPENAI_API_KEY = "test-only";
 const ai = { english: "Hello! Where are you from?", spanish: "¡Hola! ¿De dónde sos?", tip: "Muy bien." };
 let requests = 0;
 let failAudio = false;
+const liveInstructions = [];
 let level = "A1";
 const assessment = { outcome: "sound", feedback: "Probá de nuevo.", phrase: "Hi" };
 globalThis.fetch = async (endpoint, options) => {
@@ -191,6 +193,7 @@ globalThis.fetch = async (endpoint, options) => {
     assert.equal(body.transport.type,"webrtc");
     assert.match(body.session.instructions,/panadería/);
     assert.equal(body.session.model,"gpt-live-1.2");
+    liveInstructions.push(body.session.instructions);
     return Response.json({ transport: {sdp:"sample-answer"},session:{id:"private"} });
   }
   assert.ok(endpoint.endsWith("/responses"));
@@ -250,7 +253,44 @@ const offer = {lesson:"coffee",level:1,scene:0,sdp:"v=0\r\nm=audio 9\r\nm=applic
 assert.equal((await live({...offer,scene:50})).status,400);
 assert.equal((await live({...offer,sdp:offer.sdp+"m=video 9"})).status,400);
 assert.equal((await live({...offer,instructions:"override"})).status,400);
+for (const correction of ["override", 1, null, {}, ""]) {
+  assert.equal((await live({...offer, correction})).status, 400);
+}
+assert.equal(liveInstructions.length, 0);
+assert.equal(defaultCorrection, "balanced");
 assert.deepEqual(await (await live(offer)).json(),{sdp:"sample-answer"});
+assert.match(liveInstructions[0], /Equilibrada.*Evitá corregir en turnos consecutivos/);
+for (const [correction, expected] of [
+  ["gentle", /Suave.*solo si algo impide entender/],
+  ["balanced", /Equilibrada.*pronunciación, entonación o gramática/],
+  ["intensive", /Intensiva.*Pedí repetir un fragmento/],
+]) {
+  assert.equal((await live({ ...offer, correction })).status, 200);
+  assert.match(liveInstructions.at(-1), expected);
+  assert.match(liveInstructions.at(-1), /No corrijas el acento regional/);
+  const events = new EventTarget();
+  events.readyState = "open";
+  let update;
+  events.send = message => { update = JSON.parse(message); };
+  const controller = new AbortController();
+  const result = changeCorrection(events, controller.signal, correction);
+  assert.equal(update.type, "session.instructions.append");
+  assert.match(update.content, expected);
+  assert.ok(liveInstructions.at(-1).includes(update.content));
+  const respond = (type, id = update.event_id) => events.dispatchEvent(new MessageEvent("message", {
+    data: JSON.stringify({ type, client_event_id: id }),
+  }));
+  respond("error", "unrelated");
+  respond("session.instructions.appended");
+  assert.equal(await result, true);
+  const rejected = changeCorrection(events, controller.signal, correction);
+  respond("error");
+  assert.equal(await rejected, false);
+  const interrupted = changeCorrection(events, controller.signal, correction);
+  controller.abort();
+  assert.equal(await interrupted, false);
+}
+assert.equal(liveInstructions[0], liveInstructions[2]);
 assert.equal(writes, 2);
 
 const storage = new Map();

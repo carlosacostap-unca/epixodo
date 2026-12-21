@@ -1,10 +1,44 @@
 import type { Level } from "./coach";
+import { correctionInstruction, type CorrectionMode } from "./correction";
+
+export type ChangeCorrection = (mode: CorrectionMode) => Promise<boolean>;
 
 type Config = {
   owner: string; lesson: string; scene?: number; level: Level;
-  signal: AbortSignal; ready: () => void; caption: (speaker: "student" | "teacher", text: string) => void;
+  correction: CorrectionMode; signal: AbortSignal; ready: (change: ChangeCorrection) => void;
+  caption: (speaker: "student" | "teacher", text: string) => void;
   finish: (reason: string) => void; spoken: () => void;
 };
+
+export function changeCorrection(events: RTCDataChannel, signal: AbortSignal, mode: CorrectionMode) {
+  return new Promise<boolean>(resolve => {
+    if (signal.aborted || events.readyState !== "open") return resolve(false);
+    const id = crypto.randomUUID();
+    const timeout = setTimeout(() => complete(false), 12000);
+    function complete(accepted: boolean) {
+      clearTimeout(timeout);
+      signal.removeEventListener("abort", cancel);
+      events.removeEventListener("message", receive);
+      resolve(accepted);
+    }
+    function cancel() { complete(false); }
+    function receive(event: MessageEvent) {
+      let item;
+      try { item = JSON.parse(event.data); } catch { return; }
+      if (item?.client_event_id !== id) return;
+      if (item.type === "session.instructions.appended") complete(true);
+      else if (item.type === "error" || item.type === "session.error") cancel();
+    }
+    signal.addEventListener("abort", cancel, { once: true });
+    events.addEventListener("message", receive);
+    try {
+      events.send(JSON.stringify({
+        type: "session.instructions.append", event_id: id, delegation_id: null,
+        content: correctionInstruction(mode),
+      }));
+    } catch { cancel(); }
+  });
+}
 
 // GPT-Live interleaves speakers' fragments and has no fixed turn boundaries.
 export function liveCaptions(caption: Config["caption"], spoken: Config["spoken"]) {
@@ -22,7 +56,7 @@ export function liveCaptions(caption: Config["caption"], spoken: Config["spoken"
 }
 
 // The browser exchanges only SDP with Epixodo. Media flows on the negotiated audio track.
-export async function openLive({ owner, lesson, scene, level, signal, ready, caption, finish, spoken }: Config) {
+export async function openLive({ owner, lesson, scene, level, correction, signal, ready, caption, finish, spoken }: Config) {
   if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
     finish("Este navegador no admite voz en vivo. Podés seguir por turnos.");
     return;
@@ -69,9 +103,9 @@ export async function openLive({ owner, lesson, scene, level, signal, ready, cap
       started = true;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => finish("Terminó la charla de 9 minutos."), 9 * 60000);
-      ready();
+      ready(mode => changeCorrection(events, signal, mode));
     } else if (item.type === "session.closed") finish("Charla finalizada.");
-    else if (item.type === "error" || item.type === "session.error") fail();
+    else if ((item.type === "error" || item.type === "session.error") && !item.client_event_id) fail();
     else if (started && typeof item.delta === "string" && item.delta &&
         ["session.input_transcript.delta", "session.output_transcript.delta"].includes(item.type)) {
       const speaker = item.type === "session.input_transcript.delta" ? "student" : "teacher";
@@ -108,7 +142,7 @@ export async function openLive({ owner, lesson, scene, level, signal, ready, cap
     if (signal.aborted) return;
     const response = await fetch("/api/english", {
       method: "POST", signal, headers: { "Content-Type": "application/json", "X-Workspace-Owner": owner },
-      body: JSON.stringify({ sdp: peer.localDescription?.sdp, lesson, level, scene }),
+      body: JSON.stringify({ sdp: peer.localDescription?.sdp, lesson, level, scene, correction }),
     });
     const answer = await response.json();
     if (signal.aborted) return;

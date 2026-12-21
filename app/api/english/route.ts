@@ -2,6 +2,7 @@ import { z } from "zod";
 import { getAuthenticatedUser } from "../../lib/auth";
 import { isValidDateOnly } from "../../lib/tasks";
 import { lessons } from "../../modules/english/course";
+import { correctionModes, defaultCorrection } from "../../modules/english/correction";
 import { historyLimit, validAttempt, type Attempt, type Level } from "../../modules/english/coach";
 import { goal } from "../../modules/english/day";
 import { dueCards, validSchedule, type Schedule } from "../../modules/english/review";
@@ -67,6 +68,7 @@ export function PUT(request: Request) {
 
 const liveOffer = z.strictObject({
   lesson: z.string(), level: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+  correction: z.enum(correctionModes).default(defaultCorrection),
   scene: z.number().int().nonnegative().optional(),
   sdp: z.string().max(65536).startsWith("v=0").refine(value =>
     /^m=audio /m.test(value) && /^m=application /m.test(value) && !/^m=video /m.test(value)),
@@ -83,12 +85,13 @@ export function POST(request: Request) {
       if (Number(request.headers.get("content-length")) > 70000) return respond({ error: "Solicitud demasiado grande." }, 413);
       const parsed = liveOffer.safeParse(await request.json().catch(() => null));
       if (!parsed.success) return respond({ error: "Conexión de voz inválida." }, 400);
-      const { lesson, level, scene, sdp } = parsed.data;
+      const { lesson, level, scene, sdp, correction } = parsed.data;
       const item = lessons.find(entry => entry.id === lesson);
       if (!item || (scene !== undefined && !item.turns[scene])) return respond({ error: "Escena inválida." }, 400);
       try {
         const signal = AbortSignal.any([request.signal, AbortSignal.timeout(18000)]);
-        return respond({ sdp: await connectLive(item, level, scene === undefined ? undefined : sceneFor(item, scene), sdp, signal) });
+        const context = scene === undefined ? undefined : sceneFor(item, scene);
+        return respond({ sdp: await connectLive(item, level, context, correction, sdp, signal) });
       } catch {
         return respond({ error: "No se pudo iniciar la charla en vivo. Podés seguir por turnos." }, 502);
       }

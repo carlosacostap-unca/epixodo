@@ -178,6 +178,13 @@
 .timer .progress { margin-top: .35rem; }
 .voice { display: grid; gap: .9rem; overflow-wrap: anywhere; }
 .voice .mode { justify-self: start; }
+.correction { min-width: 0; }
+.correction legend { font-weight: 600; font-size: .9rem; }
+.correction .mode { width: min(100%, 23rem); margin-block: .4rem; }
+.correction .mode button { flex: 1 0 auto; padding-inline: .35rem; }
+@media (max-width: 25rem) {
+  .correction .mode button { font-size: .8rem; padding-inline: .125rem; }
+}
 .task, .cue {
   margin-top: .8rem;
   padding: 1rem 1.2rem;
