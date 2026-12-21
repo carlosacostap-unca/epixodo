@@ -1,5 +1,5 @@
 import { getTodayDateOnly, isValidDateOnly } from "../../lib/tasks";
-import { goal, newDay, reconcile, type Day, type History, type Report } from "./day";
+import { goal, newDay, reconcile, stageAt, stages, type Day, type History, type Report } from "./day";
 import { readProgress, storageKey, type Progress } from "./progress";
 import { addAttempt, type Assessment } from "./coach";
 import { introduce } from "./review";
@@ -36,6 +36,7 @@ export function createSession(owner: string, date: string) {
   let since = 0;
   let fraction = 0;
   let mounted = false;
+  let guided = false;
 
   function update(change: Partial<State>) {
     state = { ...state, ...change };
@@ -145,11 +146,12 @@ export function createSession(owner: string, date: string) {
     if (!state.running) return;
     const now = performance.now();
     const elapsed = fraction + now - since;
-    const seconds = Math.min(goal, state.day.active_seconds + Math.floor(elapsed / 1000));
+    const limit = guided ? stages[stageAt(state.day.active_seconds)]?.end ?? goal : goal;
+    const seconds = Math.min(limit, state.day.active_seconds + Math.floor(elapsed / 1000));
     since = now;
     fraction = elapsed % 1000;
     if (seconds !== state.day.active_seconds) edit({ active_seconds: seconds }, false);
-    if (pause || seconds >= goal || getTodayDateOnly() !== date) update({ running: false });
+    if (pause || seconds >= limit || getTodayDateOnly() !== date) update({ running: false });
     if (!state.running || seconds - base.active_seconds >= 30 && !state.error) void flush();
   }
 
@@ -182,10 +184,16 @@ export function createSession(owner: string, date: string) {
 
   return {
     connect, start, pause: () => tick(true), retry: startSync,
+    guide: (enabled: boolean) => { guided = enabled; },
     save: (progress: Progress) => edit({ progress }),
     spoken: (assessment?: Assessment, turn = -1) => {
-      const progress = assessment && assessment.outcome !== "uncertain"
+      let progress = assessment && assessment.outcome !== "uncertain"
         ? addAttempt(state.day.progress, turn, assessment.outcome) : state.day.progress;
+      const result = progress.guided;
+      if (guided && result?.date === date && assessment && assessment.outcome !== "uncertain") {
+        progress = { ...progress, guided: { ...result, oral: result.oral + 1,
+          clear: result.clear + Number(assessment.outcome === "clear") } };
+      }
       if (turn >= 0 && progress === state.day.progress) return;
       edit({
         voice_turns: Math.min(10000, state.day.voice_turns + 1),

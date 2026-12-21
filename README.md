@@ -24,11 +24,26 @@ En **Solo audio**, pulsá **Escuchar** o **Más lento**. La reproducción usa
 la síntesis de voz en inglés del navegador. También podés leer la frase
 y ver su traducción. Al terminar, **Repasar errores** conserva los aciertos.
 
-Pulsá **Empezar** para iniciar la práctica de 15 minutos. La rutina sugiere
-3 minutos de escucha, 9 de conversación con IA y 3 de repaso. Podés cambiar
-de actividad cuando quieras. La primera respuesta también inicia el reloj.
-El tiempo se pausa al salir de la pantalla o cambiar de pestaña. En **Hoy**
-aparece un acceso para retomar la práctica después del primer guardado.
+Pulsá **Empezar práctica de hoy** para generar el plan de 15 minutos. El
+servidor elige ejercicios a partir de las correcciones pendientes, los
+resultados del curso y las evaluaciones orales. OpenAI prepara las consignas,
+una expresión nueva, una escena y la evaluación. El pedido usa saldo de la API.
+Si la generación falla, se ofrece un plan adaptado con material del curso.
+La colección privada `english_daily_plans` conserva un plan por cuenta y fecha local.
+
+La guía dedica 2 minutos a escuchar, 3 a practicar pronunciación, 7 a
+conversar, 2 a repasar y 1 a evaluar lo aprendido. Al cambiar de paso, el
+reloj espera tu primera respuesta, grabación o llamada, o que pulses
+**Continuar**. El micrófono se abre por acción tuya. Al terminar el tramo
+de conversación se cierra la llamada y se prepara el resumen. También podés
+conversar por turnos. Las respuestas de escucha, la frase seleccionada, los
+resultados de voz y el resultado del cierre se guardan en `progress.guided`.
+La siguiente sesión puede retomar el desafío si no lo resolviste.
+
+**Práctica libre** y la guía comparten el reloj diario. El tiempo se pausa
+al salir de la pantalla o cambiar de pestaña. Pulsá **Retomar práctica de
+hoy** para continuar el tramo correspondiente. En **Hoy** aparece un acceso
+después del primer guardado.
 
 En **Conversación con IA → Por turnos**, pulsá **Hablar** y autorizá el micrófono en
 HTTPS o localhost. Al detener o llegar a 30 segundos se envía la grabación

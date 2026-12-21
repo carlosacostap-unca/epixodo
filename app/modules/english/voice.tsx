@@ -9,14 +9,16 @@ import { correctionModes, corrections, defaultCorrection, type CorrectionMode } 
 import { sceneFor } from "./scenes";
 import styles from "./english.module.css";
 import type { PersonalCard, TranscriptLine } from "./memory";
+import type { DailyPlan } from "./daily";
 
 type Status = "idle" | "opening" | "recording" | "waiting" | "connecting" | "live";
 
-export default function Voice({ owner, lesson, start, spoken, ref, level, initialTurn, sceneIndex, card, ended, starting }: {
+export default function Voice({ owner, lesson, start, spoken, ref, level, initialTurn, sceneIndex, card, ended, starting, daily, onPhrase, onHold }: {
   owner: string; lesson: Lesson; start: () => void; spoken: (assessment?: Assessment, turn?: number) => void;
   level: Level; initialTurn?: number; sceneIndex?: number;
   ref: Ref<{ pause: () => void }>;
   card?: PersonalCard; ended: (lesson: string, lines: TranscriptLine[]) => void; starting: () => void;
+  daily?: DailyPlan; onPhrase?: (index: number) => void; onHold?: (stage: number | null) => void;
 }) {
   const [history, setHistory] = useState<Exchange[]>([]);
   const [text, setText] = useState("");
@@ -32,26 +34,33 @@ export default function Voice({ owner, lesson, start, spoken, ref, level, initia
   const [attempts, setAttempts] = useState<Assessment[]>([]);
   const priorTake = useRef<Blob | null>(null);
   const [compare, setCompare] = useState(false);
-  const [liveMode, setLiveMode] = useState(false);
+  const [liveMode, setLiveMode] = useState(!!daily && initialTurn === undefined);
   const [correction, setCorrection] = useState<CorrectionMode>(defaultCorrection);
   const [pending, setPending] = useState<CorrectionMode | null>(null);
   const change = useRef<ChangeCorrection | null>(null);
   const [captions, setCaptions] = useState({ student: "", teacher: "" });
   const [notice, setNotice] = useState("");
   const selection = card && { call_key: card.call.call_key, index: card.index };
-  const scene = card ? turn === undefined ? card.note.scene : undefined : sceneIndex === undefined ? undefined : sceneFor(lesson, sceneIndex);
-  const drill = turn === undefined ? undefined : card ? { answer: card.note.target, meaning: card.note.meaning } : lesson.turns[turn];
+  const scene = turn !== undefined ? undefined : daily?.scene ?? card?.note.scene ?? (sceneIndex === undefined ? undefined : sceneFor(lesson, sceneIndex));
+  const phrases = daily?.phrases ?? lesson.turns;
+  const drill = turn === undefined ? undefined : card ? { answer: card.note.target, meaning: card.note.meaning } : phrases[turn];
   const last = history.at(-1);
   const prompt = drill?.answer ?? last?.english ?? scene?.prompt ?? lesson.turns[0].prompt;
   const assessment = drill ? attempts.at(-1) : last?.assessment;
   const previous = attempts.slice(0,-1).findLast(item => item.outcome !== "uncertain");
   const busy = status !== "idle";
+  useEffect(() => {
+    const hold = status === "recording" || status === "waiting" || status === "opening";
+    onHold?.(hold ? turn === undefined ? 2 : 1 : null);
+    return () => onHold?.(null);
+  }, [onHold, status, turn]);
 
   function selectTurn(index: number) {
     audio.stop();
     priorTake.current = null;
     setCompare(false);
     setTurn(index);
+    onPhrase?.(index);
     setAttempts([]);
     setTranslation(false);
     setError("");
@@ -97,7 +106,7 @@ export default function Voice({ owner, lesson, start, spoken, ref, level, initia
       setNotice(message);
     }
     void openLive({
-      owner, lesson: lesson.id, level, correction, selection, scene: sceneIndex, signal: controller.signal,
+      owner, lesson: lesson.id, level, correction, selection, scene: sceneIndex, signal: controller.signal, planDate: daily?.date,
       ended: lines => ended(lesson.id, lines),
       ready: update => { change.current = update; start(); setStatus("live"); },
       spoken: () => spoken(),
@@ -133,6 +142,7 @@ export default function Voice({ owner, lesson, start, spoken, ref, level, initia
     const form = new FormData();
     form.set("lesson", lesson.id);
     form.set("level", String(level));
+    if (daily) form.set("planDate", daily.date);
     if (selection) form.set("selection", JSON.stringify(selection));
     if (sceneIndex !== undefined) form.set("scene", String(sceneIndex));
     if (turn !== undefined && compare && priorTake.current) form.set("previous", priorTake.current, "previous");
@@ -155,7 +165,7 @@ export default function Voice({ owner, lesson, start, spoken, ref, level, initia
       if (turn !== undefined) {
         setAttempts([...attempts, result.assessment]);
         if (result.assessment.outcome !== "uncertain" && typeof input !== "string") priorTake.current = input;
-        spoken(result.assessment, card ? -1 : turn);
+        spoken(result.assessment, card || daily ? -1 : turn);
         return;
       }
       setHistory([...history.slice(-9), result]);
@@ -265,7 +275,7 @@ export default function Voice({ owner, lesson, start, spoken, ref, level, initia
           {status === "live" ? "En vivo · Micrófono activo" : busy ? "Conectando…" : notice}
         </span>
       </div>
-      <p className={styles.caption}>Al iniciar, el micrófono transmite directamente a OpenAI durante hasta 9 minutos.
+      <p className={styles.caption}>Al iniciar, el micrófono transmite directamente a OpenAI {daily ? "hasta terminar este tramo de conversación" : "durante hasta 9 minutos"}.
         La llamada consume saldo de la API. Podés interrumpir a la IA o pedirle que hable más lento.</p>
       <p className={styles.caption}>Al terminar, OpenAI analiza los subtítulos aproximados en una consulta adicional.
         En PocketBase se guardan el resumen y las frases corregidas para tus próximas prácticas. No guardamos el audio ni la charla completa.</p>
@@ -274,12 +284,13 @@ export default function Voice({ owner, lesson, start, spoken, ref, level, initia
     {turn !== undefined && !card && <div className={styles.row}>
       <p className={styles.caption}>Escuchá y repetí la frase en voz alta.</p>
       <div className={styles.turns} role="group" aria-label="Elegir frase">
-        {lesson.turns.map((item, i) => <button key={item.answer} disabled={busy}
+        {phrases.map((item, i) => <button key={i} disabled={busy}
           className={ui.tab} aria-pressed={i === turn} onClick={() => { if (i !== turn) selectTurn(i); }}>
           {i + 1}
         </button>)}
       </div>
     </div>}
+    {turn !== undefined && daily && <p className={styles.caption}>{daily.phrases[turn].note}</p>}
     <div className={styles.bubble}>
       <div className={styles.row}>
         <span className={styles.speaker}>{turn === undefined ? lesson.speaker + " · IA" : card ? "De tu llamada" : "Frase " + (turn + 1)}</span>
@@ -321,7 +332,7 @@ export default function Voice({ owner, lesson, start, spoken, ref, level, initia
         audio.stop(); setHistory([]); setText(""); setError(""); setTranslation(false);
       }}>Reiniciar charla</button>}
       {turn !== undefined && !card && assessment && !busy && <button className={styles.link}
-        onClick={() => selectTurn((turn + 1) % lesson.turns.length)}>Otra frase →</button>}
+        onClick={() => selectTurn((turn + 1) % phrases.length)}>Otra frase →</button>}
     </div>
     {!drill && <label className="flex items-center gap-2 text-sm">
       <input type="checkbox" checked={evaluate} disabled={busy} onChange={event => setEvaluate(event.target.checked)} />

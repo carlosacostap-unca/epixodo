@@ -11,6 +11,8 @@ import { assess, connectLive, historySchema, transcribe, tutor } from "../../mod
 import { sceneFor } from "../../modules/english/scenes";
 import { draftSchema, history, memory, rateNote, ratingSchema, saveCall, selectionSchema } from "../../modules/english/calls";
 import { personalCards } from "../../modules/english/memory";
+import { preparePlan, savedPlan } from "../../modules/english/planner";
+import { validGuide, type GuidedResults } from "../../modules/english/progress";
 
 function respond(body: unknown, status = 200) {
   return Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -62,6 +64,7 @@ const checkpoint = z.strictObject({
   voice_turns: z.number().int().min(0).max(10000),
   revision: z.uuid(),
   progress: z.strictObject({
+    guided: z.custom<GuidedResults>(validGuide).optional(),
     selected: z.string().refine(id => lessons.some(lesson => lesson.id === id)),
     reviews: z.custom<Schedule>(validSchedule).default({}),
     attempts: z.array(z.custom<Attempt>(validAttempt)).max(historyLimit)
@@ -82,6 +85,7 @@ export function PUT(request: Request) {
 }
 
 const liveOffer = z.strictObject({
+  planDate: z.string().refine(isValidDateOnly).optional(),
   lesson: z.string(), level: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   correction: z.enum(correctionModes).default(defaultCorrection),
   selection: selectionSchema.optional(),
@@ -99,6 +103,13 @@ export function POST(request: Request) {
   return authorized(request, async owner => {
     if (request.headers.get("content-type")?.split(";")[0] === "application/json") {
       if (Number(request.headers.get("content-length")) > 70000) return respond({ error: "Solicitud demasiado grande." }, 413);
+      if (new URL(request.url).searchParams.has("plan")) {
+        const parsed = z.strictObject({ date: z.string().refine(isValidDateOnly) }).safeParse(await request.json().catch(() => null));
+        if (!parsed.success || Math.abs(Date.parse(parsed.data.date + "T12:00:00Z") - Date.now()) > 27 * 3600000) {
+          return respond({ error: "Revisá la fecha del dispositivo." }, 400);
+        }
+        return respond(await preparePlan(owner, parsed.data.date));
+      }
       if (new URL(request.url).searchParams.has("calls")) {
         const draft = draftSchema.safeParse(await request.json().catch(() => null));
         if (!draft.success || JSON.stringify(draft.data).length > 60000) return respond({ error: "Resumen inválido." }, 400);
@@ -106,15 +117,17 @@ export function POST(request: Request) {
       }
       const parsed = liveOffer.safeParse(await request.json().catch(() => null));
       if (!parsed.success) return respond({ error: "Conexión de voz inválida." }, 400);
-      const { lesson, level, scene, sdp, correction, selection } = parsed.data;
+      const { lesson, level, scene, sdp, correction, selection, planDate } = parsed.data;
       const item = lessons.find(entry => entry.id === lesson);
       if (!item || (scene !== undefined && !item.turns[scene])) return respond({ error: "Escena inválida." }, 400);
       try {
         const signal = AbortSignal.any([request.signal, AbortSignal.timeout(18000)]);
+        const plan = planDate && await savedPlan(owner, planDate);
+        if (planDate && (!plan || plan.lesson !== lesson || selection || scene !== undefined)) return respond({ error: "Plan inválido." }, 400);
         const notes = await memory(owner, lesson, selection);
         if (selection && (!notes.length || scene !== undefined)) return respond({ error: "Corrección inválida." }, 400);
-        const context = selection ? notes[0].scene : scene === undefined ? undefined : sceneFor(item, scene);
-        return respond({ sdp: await connectLive(item, level, context, correction, sdp, signal, notes) });
+        const context = plan ? plan.scene : selection ? notes[0].scene : scene === undefined ? undefined : sceneFor(item, scene);
+        return respond({ sdp: await connectLive(item, level, context, correction, sdp, signal, notes, plan || undefined) });
       } catch {
         return respond({ error: "No se pudo iniciar la charla en vivo. Podés seguir por turnos." }, 502);
       }
@@ -138,6 +151,10 @@ export function POST(request: Request) {
     if (previous !== undefined && (drill === null || !validRecording(previous))) return invalid();
     if (variant !== null && (drill !== null || typeof variant !== "string" || !/^\d$/.test(variant) || !lesson.turns[Number(variant)])) return invalid();
     const selected = form?.get("selection");
+    const planDate = form?.get("planDate");
+    if (planDate != null && (!isValidDateOnly(planDate) || selected != null || variant != null)) return invalid();
+    const plan = typeof planDate === "string" ? await savedPlan(owner, planDate) : undefined;
+    if (planDate && plan?.lesson !== lesson.id) return invalid();
     let selection;
     if (selected != null) {
       if (variant != null || typeof selected !== "string") return invalid();
@@ -145,7 +162,7 @@ export function POST(request: Request) {
     }
     const notes = selection || drill === null ? await memory(owner, lesson.id, selection) : [];
     if (selection && !notes.length) return invalid();
-    const scene = selection ? notes[0].scene : variant === null ? undefined : sceneFor(lesson, Number(variant));
+    const scene = plan ? plan.scene : selection ? notes[0].scene : variant === null ? undefined : sceneFor(lesson, Number(variant));
     if (!process.env.OPENAI_API_KEY?.trim()) return respond({ error: "Falta configurar la IA en el servidor." }, 503);
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(45000)]);
     let student = typeof text === "string" ? text.trim() : "";
@@ -155,7 +172,8 @@ export function POST(request: Request) {
       if (drill !== null) {
         if (typeof drill !== "string" || !/^\d+$/.test(drill) || !lesson.turns[Number(drill)]) return invalid();
         try {
-          const target = selection ? notes[0].target : lesson.turns[Number(drill)].answer;
+          if (plan && !plan.phrases[Number(drill)]) return invalid();
+          const target = plan ? plan.phrases[Number(drill)].answer : selection ? notes[0].target : lesson.turns[Number(drill)].answer;
           return respond({ assessment: await assess(owner, audio, signal, target, previous) });
         } catch {
           return respond({ error: "No se pudo evaluar la pronunciación. Probá otra vez. Tu nivel no cambió." }, 502);
@@ -176,7 +194,7 @@ export function POST(request: Request) {
     }
     if (!student || student.length > 600) return invalid();
     try {
-      const result = await tutor(owner, lesson, context.data, student, signal, Number(level) as Level, scene, notes);
+      const result = await tutor(owner, lesson, context.data, student, signal, Number(level) as Level, scene, notes, plan);
       return respond({ ...result, assessment: await assessment });
     } catch {
       return respond({ student, error: "La IA no pudo responder. Podés reenviar el texto." }, 502);

@@ -1,5 +1,6 @@
 import { mock } from "node:test";
-import { phase, goal, newDay, reconcile, clock } from "../app/modules/english/day.ts";
+import { phase, goal, newDay, reconcile, clock, stageAt, stages } from "../app/modules/english/day.ts";
+import { dailyBase } from "../app/modules/english/daily.ts";
 import { createSession } from "../app/modules/english/session.ts";
 import { addAttempt, historyLimit, recommend } from "../app/modules/english/coach.ts";
 import { getTodayDateOnly } from "../app/lib/tasks.ts";
@@ -84,7 +85,10 @@ console.log("Inglés · navegación, diálogos, corrección, progreso y repaso v
 
 assert.equal(goal, 900);
 assert.equal(clock(goal), "15:00");
-assert.deepEqual([0, 180, 720, 900].map(phase), ["3 min de escucha", "9 min de conversación", "3 min de repaso", "Meta cumplida"]);
+assert.deepEqual(stages.map(stage => stage.end), [120,300,720,840,900]);
+assert.deepEqual([0,119,120,299,300,719,720,839,840,899,900].map(stageAt), [0,0,1,1,2,2,3,3,4,4,5]);
+assert.equal(phase(300),"Conversación · quedan 07:00");
+assert.equal(phase(goal),"Meta cumplida");
 const date = getTodayDateOnly();
 const base = newDay(date);
 const local = { ...structuredClone(base), revision: crypto.randomUUID(), active_seconds: 30, voice_turns: 1 };
@@ -129,10 +133,23 @@ let user = null;
 let record;
 let writes = 0;
 let savedCall;
+let daily;
+let generated = 0;
 let callWrites = 0;
 mock.module("../app/lib/auth.ts", { namedExports: { getAuthenticatedUser: async () => user } });
 mock.module("../app/lib/pocketbase-server.ts", { namedExports: {
   pocketBaseRequest: async (path, options) => {
+    if (path.includes("english_daily_plans")) {
+      if (options) {
+        assert.equal(options.method, "POST");
+        assert.equal(options.body.owner, user.id);
+        daily = options.body;
+        return daily;
+      }
+      const filter = new URL(path, "https://pb.test").searchParams.get("filter");
+      assert.ok(filter.startsWith('owner = "' + user.id + '" && practice_date = '));
+      return { items: daily && daily.owner === user.id && filter.includes(daily.practice_date) ? [daily] : [] };
+    }
     if (path.includes("english_live_calls")) {
       if (!options) {
         const filter = new URL(path, "https://pb.test").searchParams.get("filter");
@@ -209,13 +226,23 @@ globalThis.fetch = async (endpoint, options) => {
   if (endpoint.endsWith("/live/sessions")) {
     assert.equal(body.session.store, false);
     assert.equal(body.transport.type,"webrtc");
-    assert.match(body.session.instructions,/panadería/);
+    assert.match(body.session.instructions,/panadería|plan de prueba/);
     assert.equal(body.session.model,"gpt-live-1.2");
     liveInstructions.push(body.session.instructions);
     return Response.json({ transport: {sdp:"sample-answer"},session:{id:"private"} });
   }
   assert.ok(endpoint.endsWith("/responses"));
   assert.equal(body.store, false);
+  if (body.text.format.name === "daily_english") {
+    generated++;
+    assert.match(body.input, /I'd like a coffee/);
+    return Response.json({ output_text: JSON.stringify({
+      goal:"plan de prueba", warmup:"Escuchá.", speaking:"Repetí.", review:"Recordá.",
+      extra:{ answer:"With milk, please.", meaning:"Con leche, por favor.", note:"Uní las palabras." },
+      scene:{ task:"Pedí un café con leche", prompt:"What would you like?", translation:"¿Qué querés tomar?" },
+      quiz:{ prompt:"¿Cómo pedís leche?", right:"Milk, please.", wrong:["Water","Tea"], tip:"Usá please." },
+    }) });
+  }
   if (body.text.format.name === "live_recap") {
     const note = {
       original: "I want coffee", target: "I'd like a coffee", tip: "Usá una forma más amable.",
@@ -355,8 +382,35 @@ assert.equal((await live(offer)).status,200);
 assert.match(liveInstructions.at(-1),/I'd like a coffee/);
 assert.doesNotMatch(liveInstructions.at(-1),/I want coffee/);
 const selection = {call_key:logData.call_key,index:0};
+const prepare = data => POST(new Request(url + "&plan=1", { method:"POST",
+  headers: {"Content-Type":"application/json","X-Workspace-Owner":"owner"}, body:JSON.stringify(data) }));
+assert.equal((await prepare({date, owner:"other"})).status,400);
+assert.equal((await prepare({date:"2020-02-30"})).status,400);
+assert.equal(dailyBase(date,initial,[]).lesson,"hello");
+const failedDay = structuredClone(initial);
+failedDay.results.shop[2] = false;
+assert.equal(dailyBase(date,failedDay,[]).lesson,"shop");
+assert.equal(dailyBase(date,failedDay,[]).listen[0],2);
+const plans = await Promise.all([prepare({date}), prepare({date})]);
+assert.equal(generated,1);
+const guided = await plans[0].json();
+assert.deepEqual(await plans[1].json(),guided);
+assert.equal(guided.ai,true);
+assert.equal(guided.lesson,"coffee");
+assert.equal(guided.phrases[0].answer,"I'd like a coffee");
+const repeatPhrase = structuredClone(entryCall);
+repeatPhrase.summary.notes[0].target = "I'd like a coffee, please.";
+assert.notEqual(dailyBase(date,initial,[repeatPhrase]).phrases[1].answer,"I’d like a coffee, please.");
+assert.equal(guided.phrases[2].answer,"With milk, please.");
+assert.equal((await live({...offer,planDate:date})).status,400);
+assert.equal((await live({...offer,scene:undefined,planDate:date})).status,200);
+assert.match(liveInstructions.at(-1), /With milk, please/);
+const guidedData = {date,listening:[true,false],phrase:2,oral:2,clear:1,quiz:false};
+assert.deepEqual(readProgress(JSON.stringify({...initial,guided:guidedData})).guided,guidedData);
+assert.equal(readProgress(JSON.stringify({...initial,guided:{...guidedData,clear:4}})).guided,undefined);
 const rating = {...selection,date,remembered:true};
 user.id="other";
+assert.equal((await prepare({date})).status,403);
 assert.deepEqual(await (await GET(new Request(callsUrl))).json(),[]);
 assert.equal((await PATCH(logRequest(rating,"PATCH"))).status,404);
 user.id="owner";
@@ -419,10 +473,15 @@ assert.equal(reload.snapshot().day.voice_turns, 2);
 assert.equal(reload.snapshot().day.progress.attempts[0].result, "sound");
 assert.ok(!JSON.stringify(record).includes(assessment.feedback));
 assert.equal(reload.snapshot().pending, false);
-reload.start();
-now += 950000;
-reload.pause();
-await settled();
+reload.guide(true);
+for (const stage of stages) {
+  reload.start();
+  now += 950000;
+  reload.pause();
+  await settled();
+  assert.equal(record.active_seconds,stage.end);
+  assert.equal(reload.snapshot().running,false);
+}
 assert.equal(record.active_seconds, goal);
 leave();
 record = undefined;

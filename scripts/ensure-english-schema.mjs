@@ -15,6 +15,10 @@ const fields = [
 const indexes = ["CREATE UNIQUE INDEX idx_english_owner_day ON english_practice_days (owner, practice_date)"];
 const rules = { listRule: null, viewRule: null, createRule: null, updateRule: null, deleteRule: null };
 await ensure(name, fields, indexes);
+await ensure("english_daily_plans", [
+  fields[0], fields[1],
+  { name: "plan", type: "json", required: true, maxSize: 32768 },
+], ["CREATE UNIQUE INDEX idx_english_plan_day ON english_daily_plans (owner, practice_date)"]);
 await ensure("english_live_calls", [
   fields[0], fields[1],
   { name: "call_key", type: "text", required: true, min: 36, max: 36 },

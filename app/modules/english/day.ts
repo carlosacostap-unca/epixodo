@@ -2,6 +2,17 @@ import { readProgress, type Progress } from "./progress";
 import { historyLimit } from "./coach";
 
 export const goal = 15 * 60;
+export const stages = [
+  { title: "Escucha", end: 120 },
+  { title: "Pronunciación", end: 300 },
+  { title: "Conversación", end: 720 },
+  { title: "Repaso", end: 840 },
+  { title: "Evaluación", end: goal },
+];
+
+export function stageAt(seconds: number) {
+  return stages.filter(stage => stage.end <= seconds).length;
+}
 export type Day = {
   practice_date: string;
   active_seconds: number;
@@ -21,16 +32,25 @@ export function clock(seconds: number) {
 }
 
 export function phase(seconds: number) {
-  if (seconds >= goal) return "Meta cumplida";
-  if (seconds < 180) return "3 min de escucha";
-  if (seconds < 720) return "9 min de conversación";
-  return "3 min de repaso";
+  const stage = stages[stageAt(seconds)];
+  return stage ? stage.title + " · quedan " + clock(stage.end - seconds) : "Meta cumplida";
 }
 
 // Replay only local edits over another device's latest checkpoint.
 export function reconcile(base: Day, local: Day, remote: Day): Day {
   if (remote.revision === local.revision) return remote;
   const progress = { ...remote.progress, results: { ...remote.progress.results } };
+  const mine = local.progress.guided;
+  const other = remote.progress.guided;
+  if (mine?.date === local.practice_date) {
+    progress.guided = other?.date !== mine.date ? mine : {
+      ...mine,
+      listening: other.listening.length > mine.listening.length ? other.listening : mine.listening,
+      quiz: other.quiz ?? mine.quiz,
+      oral: Math.max(mine.oral, other.oral), clear: Math.max(mine.clear, other.clear),
+      phrase: mine.phrase === base.progress.guided?.phrase ? other.phrase : mine.phrase,
+    };
+  }
   progress.reviews = { ...remote.progress.reviews };
   for (const [key, entry] of Object.entries(local.progress.reviews)) {
     const before = base.progress.reviews[key];

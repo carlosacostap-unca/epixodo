@@ -9,6 +9,7 @@ type Config = {
   correction: CorrectionMode; signal: AbortSignal; ready: (change: ChangeCorrection) => void;
   caption: (speaker: "student" | "teacher", text: string) => void;
   selection?: { call_key: string; index: number };
+  planDate?: string;
   ended: (lines: TranscriptLine[]) => void;
   finish: (reason: string) => void; spoken: () => void;
 };
@@ -79,7 +80,7 @@ export function transcript() {
   };
 }
 
-export async function openLive({ owner, lesson, scene, level, correction, signal, ready, caption, finish, spoken, selection, ended }: Config) {
+export async function openLive({ owner, lesson, scene, level, correction, signal, ready, caption, finish, spoken, selection, ended, planDate }: Config) {
   if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
     finish("Este navegador no admite voz en vivo. Podés seguir por turnos.");
     return;
@@ -168,7 +169,7 @@ export async function openLive({ owner, lesson, scene, level, correction, signal
     if (signal.aborted) return;
     const response = await fetch("/api/english", {
       method: "POST", signal, headers: { "Content-Type": "application/json", "X-Workspace-Owner": owner },
-      body: JSON.stringify({ sdp: peer.localDescription?.sdp, lesson, level, scene, correction, selection }),
+      body: JSON.stringify({ sdp: peer.localDescription?.sdp, lesson, level, scene, correction, selection, planDate }),
     });
     const answer = await response.json();
     if (signal.aborted) return;

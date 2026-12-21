@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import ui from "../../components/workspace-screen.module.css";
-import { lessons, type Lesson, type Turn } from "./course";
-import { correct, nextLesson, retry, type Results } from "./progress";
+import { lessons, type Lesson } from "./course";
+import { nextLesson, retry, type Results } from "./progress";
+import Conversation from "./listening";
+import Guided from "./guided";
+import type { DailyPlan } from "./daily";
 import { hasSpeech, SoundIcon, useSpeech } from "./audio";
 import { createSession } from "./session";
-import { clock, goal, phase } from "./day";
+import { clock, goal, phase, stageAt, stages } from "./day";
 import { addAttempt, goals, levels, recommend, type Level } from "./coach";
 import Voice from "./voice";
 import Recall from "./recall";
@@ -16,103 +19,6 @@ import styles from "./english.module.css";
 
 const primary = ui.button + " " + ui.primary;
 
-function ResponseInput({ turn, answer, level }: { turn: Turn; answer: (value: string) => void; level: Level }) {
-  const [word, setWord] = useState("");
-  const [hint, setHint] = useState(level === 0);
-  if ("options" in turn) {
-    return <fieldset className={styles.responses}>
-      <legend className={ui.panelTitle}>¿Cómo responderías?</legend>
-      {turn.options.map((option, index) =>
-        <button className={styles.option} key={option} onClick={() => answer(option)}>
-          <span aria-hidden="true">{String.fromCharCode(65 + index)}</span>
-          <span lang="en">{option}</span>
-        </button>
-      )}
-    </fieldset>;
-  }
-
-  const [before, after] = turn.answer.split(turn.gap);
-  return <form className={styles.responses} onSubmit={event => {
-    event.preventDefault();
-    if (word.trim()) answer(word);
-  }}>
-    <h3 className={ui.panelTitle}>Completá la respuesta</h3>
-    <p>{turn.meaning}</p>
-    <label className={styles.sentence} lang="en">
-      {before}
-      <input className={ui.control} value={word} onChange={event => setWord(event.target.value)}
-        aria-label="Palabra que falta" autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={32} />
-      {after}
-    </label>
-    <div className={styles.row}>
-      <button className={primary} disabled={!word.trim()}>Comprobar</button>
-      {hint ? <span role="status">Empieza con “{turn.gap[0]}” · {turn.gap.length} letras</span>
-        : <button type="button" className={styles.link} onClick={() => setHint(true)}>Dame una pista</button>}
-    </div>
-  </form>;
-}
-
-function Conversation({ lesson, index, listening, record, advance, last, level, apply }: {
-  lesson: Lesson; index: number; listening: boolean; record: (right: boolean) => void;
-  advance: () => void; last: boolean; level: Level; apply: () => void;
-}) {
-  const turn = lesson.turns[index];
-  const audio = useSpeech(level);
-  const [translation, setTranslation] = useState(false);
-  const [reveal, setReveal] = useState(false);
-  const [response, setResponse] = useState("");
-  const show = !listening || reveal || !audio.supported || audio.failed || !!response;
-  const right = correct(turn, response);
-
-  return <>
-    <div className={styles.bubble}>
-      <div className={styles.row}>
-        <span className={styles.speaker}>{lesson.speaker}</span>
-        {audio.supported && <>
-          <button className={styles.listen} onClick={() => audio.speak(turn.prompt)}>
-            <SoundIcon active={audio.playing === turn.prompt} /> Escuchar
-          </button>
-          <button className={styles.slower} onClick={() => audio.speak(turn.prompt, true)}>Más lento</button>
-        </>}
-      </div>
-      {show ? <p className={styles.quote} lang="en">{turn.prompt}</p>
-        : <p className={styles.hiddenPrompt}>Escuchá la frase y respondé sin leer.</p>}
-      {show ? <>
-        <div className={styles.row}>
-          <button className={styles.help} aria-expanded={translation} onClick={() => setTranslation(!translation)}>
-            {translation ? "Ocultar traducción" : "Ver traducción"}
-          </button>
-          {listening && reveal && !response && !audio.failed &&
-            <button className={styles.help} onClick={() => { setReveal(false); setTranslation(false); }}>Ocultar frase</button>}
-        </div>
-        {translation && <p>{turn.translation}</p>}
-      </> : <button className={styles.help} onClick={() => setReveal(true)}>Mostrar frase</button>}
-    </div>
-    {(!audio.supported || audio.failed) && <p role="status" className={styles.notice}>
-      No se pudo reproducir la voz en inglés. Podés seguir con el texto.
-    </p>}
-    {!response ? <ResponseInput key={level} level={level} turn={turn} answer={value => {
-      setResponse(value.trim());
-      record(correct(turn, value));
-    }} /> :
-      <section className={styles.responses}>
-        <div role="status">
-          <h3 className={right ? styles.good : styles.notice}>{right ? "¡Muy bien!" : "Para repasar"}</h3>
-          {!right && <p className={styles.caption}>Tu respuesta fue “<span lang="en">{response}</span>”.</p>}
-          <p className={styles.model} lang="en">{turn.answer}</p>
-          <p className={styles.caption}>{turn.meaning}</p>
-          <p className="mt-3">{turn.note}</p>
-        </div>
-        <div className={styles.row}>
-          <button className={primary} onClick={advance}>{last ? "Ver resultado" : "Siguiente frase"} →</button>
-          {audio.supported && <button className={styles.link} onClick={() => audio.speak(turn.answer)}>
-            <SoundIcon active={audio.playing === turn.answer} /> Escuchar respuesta
-          </button>}
-          <button className={styles.link} onClick={apply}>Probar en otra situación →</button>
-        </div>
-      </section>}
-  </>;
-}
 
 function Summary({ results, next, restart, select }: {
   results: Results; next?: Lesson; restart: (missedOnly: boolean) => void; select: (id: string) => void;
@@ -161,6 +67,9 @@ export default function Practice({ owner, date, review }: { owner: string; date:
   const state = useSyncExternalStore(session.subscribe, session.snapshot);
   const { progress, active_seconds: seconds, voice_turns: turns } = state.day;
   const [activity, setActivity] = useState(review ? 3 : 0);
+  const [daily, setDaily] = useState<DailyPlan>();
+  const [preparing, setPreparing] = useState(false);
+  const [failure, setFailure] = useState("");
   const [scene, setScene] = useState<number>();
   const [personal, setPersonal] = useState<PersonalCard>();
   const log = useCalls(owner, date);
@@ -183,6 +92,30 @@ export default function Practice({ owner, date, review }: { owner: string; date:
   const mastered = total.filter(Boolean).length;
 
   const save = session.save;
+  async function begin() {
+    if (preparing) return;
+    setPreparing(true);
+    setFailure("");
+    voice.current?.pause();
+    session.pause();
+    try {
+      const response = await fetch("/api/english?plan=1", {
+        method: "POST", headers: { "Content-Type": "application/json", "X-Workspace-Owner": owner },
+        body: JSON.stringify({ date }),
+      });
+      if (!response.ok) throw new Error();
+      const prepared: DailyPlan = await response.json();
+      if (prepared?.date !== date || prepared.phrases?.length !== 3) throw new Error();
+      const day = session.snapshot().day;
+      const guide = day.progress.guided;
+      session.guide(true);
+      save({ ...day.progress, selected: prepared.lesson, guided: guide?.date === date ? guide :
+        { date, listening: [], phrase: 0, oral: 0, clear: 0, quiz: null } });
+      setDaily(prepared);
+      if (!document.hidden && ![1, 2].includes(stageAt(day.active_seconds))) session.start();
+    } catch { setFailure("No se pudo preparar el plan. Volvé a intentarlo o practicá por tu cuenta."); }
+    finally { setPreparing(false); }
+  }
   function updateResults(values: Results, answer?: boolean) {
     const updated = answer === undefined ? progress :
       introduce(addAttempt(progress, index, answer ? "right" : "miss"), index, answer, date);
@@ -242,6 +175,13 @@ export default function Practice({ owner, date, review }: { owner: string; date:
   </main>;
 
   const previous = state.history.filter(item => item.practice_date !== date);
+  if (daily) return <Guided plan={daily} owner={owner} session={session} state={state} log={log}
+    leave={review => {
+      session.pause();
+      session.guide(false);
+      setDaily(undefined);
+      changeActivity(review ? 3 : 0);
+    }} />;
   return <main className={ui.screen + " " + styles.screen}>
     <div className={styles.frame}>
       <header className={ui.header}>
@@ -252,27 +192,40 @@ export default function Practice({ owner, date, review }: { owner: string; date:
               <p className="font-semibold tabular-nums">Hoy · {clock(seconds)} / 15:00</p>
               <progress className={styles.progress} aria-label="Tiempo de práctica" value={seconds} max={goal} />
             </div>
-            {seconds < goal && <button className={state.running ? ui.button : primary}
+            {seconds < goal && <button className={ui.button} disabled={preparing}
               onClick={state.running ? () => { voice.current?.pause(); session.pause(); } : session.start}>
-              {state.running ? "Pausar" : seconds ? "Continuar" : "Empezar"}
+              {state.running ? "Pausar" : "Práctica libre"}
             </button>}
           </div>
         </div>
-        <div className={styles.plan}>
+      </header>
+      {(!review || activity !== 3) && (seconds < goal || progress.guided?.date === date) && <section className={styles.invite}>
+        <div>
+          <span className={styles.speaker}>Tu plan con IA · 15 min</span>
+          <h2 className={styles.title}>{seconds >= goal ? "Completaste la práctica de hoy" :
+            seconds ? "Seguimos con " + stages[stageAt(seconds)].title.toLowerCase() : "Una práctica a tu medida"}</h2>
+          <p className={styles.caption}>{preparing ? "Preparando tu sesión con tus resultados y repasos pendientes…" :
+            "Escucha, pronunciación, conversación, repaso y evaluación. El plan se guarda para hoy."}</p>
+          {failure && <p role="alert" className={styles.notice}>{failure}</p>}
+        </div>
+        <button className={primary} onClick={begin} disabled={preparing}>
+          {preparing ? "Preparando…" : seconds >= goal ? "Ver cierre de hoy" : seconds ? "Retomar práctica de hoy" : "Empezar práctica de hoy"}
+        </button>
+      </section>}
+      <div className={styles.plan + " mb-4"}>
           <div className={ui.tabs + " " + styles.activities} role="group" aria-label="Actividad">
             {activities.map((label, i) => <button key={label} className={ui.tab}
               aria-pressed={i === activity} onClick={() => { if (activity !== i) changeActivity(i); }}>
               {label}{i === 3 && dueCount > 0 ? " · " + dueCount : ""}
             </button>)}
           </div>
-          <span className={styles.caption} role="status">{seconds >= goal ? "✓ " : "Sugerencia · "}{phase(seconds)}</span>
+          <span className={styles.caption}>{seconds >= goal ? "✓ " : "Sugerencia · "}{phase(seconds)}</span>
         </div>
-      </header>
       {state.error && <div className={styles.row + " mb-4"} role="alert">
         <p className={styles.notice}>{state.error}</p><button className={ui.button} onClick={session.retry}>Reintentar</button>
       </div>}
       {state.localError && <p className={styles.notice}>No hay respaldo local. Esperá a que se confirme el guardado antes de salir.</p>}
-      <div className={styles.layout}>
+      <div className={styles.layout} inert={preparing}>
         <article className={ui.panel + " " + styles.practice}>
           <div className={styles.row}>
             <h2 className={styles.title} ref={heading} tabIndex={-1}>{activity === 3 ? "Repaso de hoy" : lesson.title}</h2>
@@ -378,11 +331,8 @@ export default function Practice({ owner, date, review }: { owner: string; date:
             <p>{state.pending ? "Guardado pendiente" : state.day.revision ? "Guardado en PocketBase" : "Guardado automático en PocketBase"}</p>
             <details className="mt-3">
               <summary className="cursor-pointer">Rutina de 15 minutos</summary>
-              <ol className="mt-2 grid gap-2">
-                <li>3 min · Escuchá un diálogo y respondé sin mirar la traducción.</li>
-                <li>9 min · Hablá con la IA sobre esa misma situación.</li>
-                <li>3 min · Usá Pronunciación y Repaso para repetir las frases que te costaron.</li>
-              </ol>
+              <ol className="mt-2 grid gap-2">{stages.map((stage, i) =>
+                <li key={stage.title}>{(stage.end - (stages[i-1]?.end ?? 0)) / 60} min · {stage.title}</li>)}</ol>
             </details>
             {previous.length > 0 && <details className="mt-3">
               <summary className="cursor-pointer">Prácticas anteriores</summary>

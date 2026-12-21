@@ -1,6 +1,20 @@
 import { lessons, type Turn } from "./course";
 import { historyLimit, validAttempt, type Attempt } from "./coach";
 import { validSchedule, type Schedule } from "./review";
+import { isValidDateOnly } from "../../lib/tasks";
+
+export type GuidedResults = {
+  date: string; listening: boolean[]; phrase: number; oral: number; clear: number; quiz: boolean | null;
+};
+
+export function validGuide(value: unknown): value is GuidedResults {
+  if (!value || typeof value !== "object" || Object.keys(value).length !== 6) return false;
+  const { date, listening, phrase, oral, clear, quiz } = value as GuidedResults;
+  return isValidDateOnly(date) && Array.isArray(listening) && listening.length <= 3 &&
+    listening.every(answer => typeof answer === "boolean") && Number.isInteger(phrase) && phrase >= 0 && phrase < 3 &&
+    Number.isInteger(oral) && oral >= 0 && oral <= 10000 && Number.isInteger(clear) && clear >= 0 && clear <= oral &&
+    (quiz === null || typeof quiz === "boolean");
+}
 
 export type Results = (boolean | null)[];
 export type Progress = {
@@ -8,6 +22,7 @@ export type Progress = {
   results: Record<string, Results>;
   attempts: Attempt[];
   reviews: Schedule;
+  guided?: GuidedResults;
 };
 
 export function storageKey(owner: string) {
@@ -30,7 +45,8 @@ export function readProgress(raw: string | null): Progress {
     );
   }
   const attempts = Array.isArray(saved?.attempts) ? saved.attempts.filter(validAttempt).slice(-historyLimit) : [];
-  return { selected: selected.id, results, attempts, reviews: validSchedule(saved?.reviews) ? saved.reviews : {} };
+  return { selected: selected.id, results, attempts, reviews: validSchedule(saved?.reviews) ? saved.reviews : {},
+    ...(validGuide(saved?.guided) && { guided: saved.guided }) };
 }
 
 export function correct(turn: Turn, value: string) {
