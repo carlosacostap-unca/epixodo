@@ -9,5 +9,5 @@ const Studio = dynamic(() => import("./studio"), {
 
 export default function BassScreen({ owner }: { owner: string }) {
   const date = useLocalDay();
-  return date ? <Studio date={date} owner={owner} /> : null;
+  return date ? <Studio key={owner} date={date} owner={owner} /> : null;
 }

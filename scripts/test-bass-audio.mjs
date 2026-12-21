@@ -84,21 +84,59 @@ globalThis.window = {
 };
 const active = { currentTime: 0, state: "closed" };
 let signal = 0;
-let lastGain;
-let limiter;
+const destinations = new Set();
+const param = () => ({
+  value: 1, cancelScheduledValues() {},
+  setTargetAtTime(value) { this.value = value; },
+  setValueAtTime(value) { this.value = value; },
+  linearRampToValueAtTime(value) { this.value = value; },
+  exponentialRampToValueAtTime(value) { this.value = value; },
+});
+function node(context, properties = {}) {
+  const links = new Set();
+  return {
+    context, links, ...properties,
+    connect(next) {
+      if (next === context.destination) destinations.add(this);
+      links.add(next);
+      return next;
+    },
+    disconnect(next) {
+      if (!next || next === context.destination) destinations.delete(this);
+      if (next) assert.ok(links.delete(next));
+      else links.clear();
+    },
+  };
+}
+// Feed a constant sample through the actual routing and waveshaper tables.
+// The filter and compressor responses are checked separately in Web Audio.
+function feed(current, sample) {
+  if (current.gain && !current.frequency) sample *= current.gain.value;
+  if (current.curve) {
+    const x = Math.max(-1,Math.min(1,sample));
+    sample = current.curve[Math.round((x + 1) * (current.curve.length - 1) / 2)];
+  }
+  if (!current.links) return sample;
+  if (current.getFloatTimeDomainData) current.sample = sample;
+  let sum = 0;
+  for (const next of current.links) sum += feed(next,sample);
+  return sum;
+}
 const clicks = [];
 class Context {
+  destination = {};
   get currentTime() { return active.currentTime; }
   get state() { return active.state; }
   async resume() {}
   constructor() { active.currentTime = 0; active.state = "running"; }
   async close() { active.state = "closed"; }
-  createMediaStreamSource() { return { context:this, connect: next => next, disconnect() {} }; }
-  createWaveShaper() {
-    limiter = { connect: next => next, disconnect() {} };
-    return limiter;
+  createMediaStreamSource() { return node(this); }
+  createWaveShaper() { return node(this); }
+  createBiquadFilter() { return node(this, { frequency:param(), gain:param() }); }
+  createDynamicsCompressor() {
+    return node(this, { attack:param(), release:param(), knee:param(), threshold:param(), ratio:param() });
   }
-  createAnalyser() { return { connect() {}, getFloatTimeDomainData(data) { data.fill(signal); }, disconnect() {} }; }
+  createAnalyser() { return node(this, { getFloatTimeDomainData(data) { data.fill(this.sample ?? signal); } }); }
   createOscillator() {
     let hz;
     return {
@@ -106,17 +144,7 @@ class Context {
       start(time) { clicks.push([+(time.toFixed(3)), hz]); },
     };
   }
-  createGain() {
-    const gain = {
-      cancelScheduledValues() {},
-      setTargetAtTime(value) { this.value = value; },
-      setValueAtTime(value) { this.value = value; },
-      linearRampToValueAtTime() {},
-      exponentialRampToValueAtTime() {},
-    };
-    lastGain = gain;
-    return { context:this, connect: next => next, disconnect() {}, gain };
-  }
+  createGain() { return node(this, { gain:param() }); }
 }
 globalThis.AudioContext = Context;
 const bus=createAudioBus();
@@ -174,7 +202,7 @@ await stale;
 assert.equal(late.getTracks()[0].readyState,"ended");
 assert.equal(input.snapshot().selected,"mic");
 assert.equal(input.snapshot().monitoring,false);
-input.listen(true);
+input.enable("direct");
 await player.metronome(60);
 player.stop();
 assert.ok(input.analysis());
@@ -183,37 +211,109 @@ response=null;
 await input.connect("usb");
 assert.equal(tracks[0].readyState,"ended");
 assert.equal(input.snapshot().monitoring,false);
-const monitorGain = lastGain;
-assert.equal(monitorGain.value,0);
+assert.equal(destinations.size,0);
 input.calibrate();
 advance(2);
 assert.equal(input.snapshot().status,"notes");
 signal = .01;
 for (const time of [3,4,5,6,7]) advance(time);
 assert.equal(input.snapshot().status,"ready");
-assert.equal(monitorGain.value,0);
-input.listen(true);
-function monitored(sample) {
-  const x = Math.max(-1,Math.min(1,sample * monitorGain.value));
-  return limiter.curve[Math.round((x + 1) * (limiter.curve.length - 1) / 2)];
-}
+assert.equal(destinations.size,0);
+input.enable("direct");
+const original = input.analysis();
+const monitored = sample => feed(original.source, sample);
 assert.ok(Math.abs(monitored(.01) - 16 * .15 * .01) < .001);
-input.listen(true, 50);
+input.adjust("volume",50);
 assert.ok(Math.abs(monitored(.01) - .08) < .001);
-input.listen(true,50,12);
+input.adjust("extraDb",12);
 assert.ok(Math.abs(monitored(.01) - .08 * 10 ** .6) < .001);
 assert.ok(monitored(.03) > .8 && monitored(.03) < .96);
 assert.ok(monitored(-1) >= -1);
-input.listen(false);
-assert.equal(monitorGain.value,0);
+input.mute();
+assert.equal(destinations.size,0);
 assert.equal(input.snapshot().extraDb,0);
+monitored(signal);
 advance(8);
 assert.ok(Math.abs(input.analysis().level.rms - signal) < 1e-6);
 assert.equal(input.snapshot().output.rms,0);
+input.enable("clean");
+assert.equal(input.snapshot().volume,15);
+input.adjust("gain",99);
+input.adjust("volume",101);
+assert.equal(input.snapshot().gain,18);
+assert.equal(input.snapshot().volume,100);
+assert.ok(monitored(.02) <= 1);
+advance(8.1);
+assert.ok(input.snapshot().overloaded && !input.snapshot().clipped);
+input.adjust("gain",-99);
+input.adjust("volume",0);
+assert.equal(input.snapshot().gain,-12);
+assert.equal(monitored(-1),0);
+advance(9.2);
+assert.ok(!input.snapshot().overloaded && input.snapshot().clipped);
+input.reset();
+assert.equal(input.snapshot().monitoring,false);
+input.enable("clean");
+const clean = monitored(.05);
+input.selectSound("drive");
+assert.ok(monitored(.05) < clean);
+for (const [key,value] of Object.entries({bass:12,middle:-12,treble:6,compression:80,gain:12})) {
+  input.adjust(key,value);
+  monitored(signal);
+  advance(active.currentTime + .1);
+  const analysis = input.analysis();
+  assert.equal(analysis.source,original.source);
+  assert.equal(analysis.time,active.currentTime);
+  assert.equal(analysis.threshold,original.threshold);
+  assert.ok(Math.abs(analysis.level.rms-signal)<1e-6);
+}
+for (let i=0;i<10;i++) {
+  input.selectSound("direct");
+  assert.equal(monitored(.05),clean);
+  input.selectSound("drive");
+  assert.equal(destinations.size,1);
+}
+input.mute();
+assert.equal(original.source.links.size,1);
+assert.equal(destinations.size,0);
+input.adjust("gain",5);
+assert.equal(input.snapshot().monitoring,false);
+input.reset();
+for (const key of ["gain","bass","middle","treble","compression"]) assert.equal(input.snapshot()[key],0);
+assert.equal(input.snapshot().sound,"clean");
+input.enable("direct");
+original.source.context.createBiquadFilter=()=>{throw new Error("unsupported");};
+input.selectSound("drive");
+assert.equal(destinations.size,0);
+assert.match(input.snapshot().monitorError,/directa/);
+assert.equal(input.analysis().source,original.source);
+input.enable("direct");
+assert.equal(monitored(.05),clean);
+assert.equal(input.snapshot().monitorError,"");
+input.mute();
+original.source.context.createWaveShaper=()=>{throw new Error("unsupported");};
+input.enable("drive");
+assert.equal(destinations.size,0);
+assert.equal(input.snapshot().monitoring,false);
+input.enable("direct");
+assert.equal(input.snapshot().directOnly,true);
+input.adjust("extraDb",12);
+assert.ok(Math.abs(monitored(.1)-.015)<1e-6);
+input.adjust("volume",95);
+input.adjust("gain",18);
+await input.connect("usb");
+assert.equal(destinations.size,0);
+assert.equal(input.snapshot().gain,0);
+assert.equal(input.snapshot().volume,15);
+assert.equal(input.snapshot().monitoring,false);
+input.enable("drive");
+input.selectSound("clean");
+console.log("Amplificador, límites, análisis independiente, cambios de modo y recuperación verificados.");
 options=["mic"];
 api.dispatchEvent(new Event("devicechange"));
 await new Promise(resolve=>setImmediate(resolve));
 assert.equal(input.snapshot().status,"error");
+assert.equal(destinations.size,0);
 assert.ok(tracks.every(t=>t.readyState==="ended"));
 assert.equal(intervals.size,0);
 await input.connect();

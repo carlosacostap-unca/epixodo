@@ -1,9 +1,10 @@
 import type { AudioBus } from "./context";
+import { createMonitor, defaults, limitingPeak, limits, type MonitorSettings, type Sound } from "./amplifier";
 
 type Device = { id: string; name: string };
 type Status = "off" | "requesting" | "choosing" | "connected" | "noise" | "notes" | "ready" | "error";
 type Level = { rms: number; peak: number };
-type InputState = {
+type InputState = MonitorSettings & {
   status: Status;
   devices: Device[];
   selected: string;
@@ -12,19 +13,22 @@ type InputState = {
   issue: string;
   level: Level;
   output: Level;
-  boost: number;
-  extraDb: number;
+  clipped: boolean;
+  overloaded: boolean;
+  monitorError: string;
+  directOnly: boolean;
+  timing: string;
   threshold: number;
   monitoring: boolean;
-  volume: number;
   remaining: number;
   processing: boolean;
 };
 
 const initial: InputState = {
   status: "off", devices: [], selected: "", active: "", error: "", issue: "",
-  level: { rms: 0, peak: 0 }, output: { rms: 0, peak: 0 }, boost: 1, extraDb: 0,
-  threshold: 0, monitoring: false, volume: 15, remaining: 0, processing: false,
+  level: { rms: 0, peak: 0 }, output: { rms: 0, peak: 0 }, boost: 1, ...defaults,
+  clipped: false, overloaded: false, monitorError: "", directOnly: false, timing: "", sound: "clean",
+  threshold: 0, monitoring: false, remaining: 0, processing: false,
 };
 
 export function measure(samples: Float32Array): Level {
@@ -35,15 +39,6 @@ export function measure(samples: Float32Array): Level {
   }
   return { rms: Math.sqrt(energy / samples.length), peak };
 }
-
-// A static curve avoids adding look-ahead latency to live monitoring.
-// Keep the signal linear up to 80% and round off unexpectedly loud attacks.
-const headroom = 4;
-const monitorCurve = Float32Array.from({ length: 8193 }, (_, i) => {
-  const x = headroom * (i / 4096 - 1);
-  if (Math.abs(x) <= 0.8) return x;
-  return Math.sign(x) * (0.8 + 0.2 * Math.tanh((Math.abs(x) - 0.8) / 0.2));
-});
 
 export function calibrate(silence: Level[], notes: Level[]) {
   const noise = Math.sqrt(silence.reduce((sum, frame) => sum + frame.rms ** 2, 0) / Math.max(1, silence.length));
@@ -76,6 +71,16 @@ function stopTracks(stream?: MediaStream) {
   stream?.getTracks().forEach(track => track.stop());
 }
 
+function timing(ctx: AudioContext, settings: MediaTrackSettings & { latency?: number }) {
+  const parts = [ctx.sampleRate + " Hz"];
+  for (const [name, seconds] of Object.entries({
+    Entrada: settings.latency, Procesamiento: ctx.baseLatency, Salida: ctx.outputLatency,
+  })) {
+    if (seconds != null && seconds > 0) parts.push(name + " " + Math.round(seconds * 10000) / 10 + " ms");
+  }
+  return parts.join(" · ");
+}
+
 export function createInput(bus: AudioBus) {
   let state = initial;
   const listeners = new Set<() => void>();
@@ -90,9 +95,8 @@ export function createInput(bus: AudioBus) {
   let stream: MediaStream | undefined;
   let source: MediaStreamAudioSourceNode | undefined;
   let analyser: AnalyserNode | undefined;
-  let monitor: GainNode | undefined;
-  let limiter: WaveShaperNode | undefined;
-  let output: AnalyserNode | undefined;
+  let monitor: ReturnType<typeof createMonitor> | undefined;
+  let clipUntil = 0, overloadUntil = 0;
   let timer: number | undefined;
   let started = 0;
   let silence: Level[] = [], notes: Level[] = [];
@@ -102,15 +106,14 @@ export function createInput(bus: AudioBus) {
     refreshId++;
     devices?.removeEventListener("devicechange", refresh);
     window.clearInterval(timer);
-    if (monitor) monitor.gain.value = 0;
-    monitor?.disconnect();
-    limiter?.disconnect();
-    limiter = undefined;
-    output?.disconnect();
-    output = undefined;
+    monitor?.close();
+    clipUntil = overloadUntil = 0;
     source?.disconnect();
     analyser?.disconnect();
-    stream?.getTracks().forEach(track => track.removeEventListener("ended", lost));
+    stream?.getTracks().forEach(track => {
+      track.removeEventListener("ended", lost);
+      track.removeEventListener("mute", lost);
+    });
     stopTracks(stream);
     stream = source = analyser = monitor = devices = undefined;
     silence = [];
@@ -148,25 +151,30 @@ export function createInput(bus: AudioBus) {
     if (ctx.state !== "running") return fail("Se interrumpió la entrada de audio. Volvé a conectarla.");
     analyser.getFloatTimeDomainData(data);
     const level = measure(data);
+    if (level.peak >= .98) clipUntil = ctx.currentTime + 1;
+    const clipped = ctx.currentTime < clipUntil;
     const elapsed = ctx.currentTime - started;
     if (state.status === "noise") {
       silence.push(level);
       if (elapsed >= 2) {
         started = ctx.currentTime;
-        update({ status: "notes", remaining: 5, level });
-      } else update({ level, remaining: Math.ceil(2 - elapsed) });
+        update({ status: "notes", remaining: 5, level, clipped });
+      } else update({ level, clipped, remaining: Math.ceil(2 - elapsed) });
     } else if (state.status === "notes") {
       notes.push(level);
       if (elapsed >= 5) {
         const result = calibrate(silence, notes);
-        update({ ...result, status: result.issue ? "connected" : "ready", remaining: 0, level });
+        update({ ...result, status: result.issue ? "connected" : "ready", remaining: 0, level, clipped });
         silence = [];
         notes = [];
-      } else update({ level, remaining: Math.ceil(5 - elapsed) });
-    } else if (state.monitoring && output) {
-      output.getFloatTimeDomainData(data);
-      update({ level, output: measure(data) });
-    } else update({ level });
+      } else update({ level, clipped, remaining: Math.ceil(5 - elapsed) });
+    } else if (monitor) {
+      monitor.collect();
+      monitor.before.getFloatTimeDomainData(data);
+      if (monitor.protected && measure(data).peak >= limitingPeak) overloadUntil = ctx.currentTime + 1;
+      monitor.output.getFloatTimeDomainData(data);
+      update({ level, clipped, output: measure(data), overloaded: ctx.currentTime < overloadUntil });
+    } else update({ level, clipped });
   }
 
   async function connect(selected = "") {
@@ -209,6 +217,7 @@ export function createInput(bus: AudioBus) {
         return fail("No se pudo confirmar la entrada elegida. Volvé a seleccionarla.");
       }
       track.addEventListener("ended", lost);
+      track.addEventListener("mute", lost);
       api.addEventListener("devicechange", refresh);
       if (ctx.state !== "running") {
         await Promise.race([ctx.resume(), new Promise(resolve => window.setTimeout(resolve, 700))]);
@@ -219,43 +228,57 @@ export function createInput(bus: AudioBus) {
       analyser = ctx.createAnalyser();
       analyser.fftSize = 4096;
       source.connect(analyser);
-      monitor = ctx.createGain();
-      monitor.channelCount = 1;
-      monitor.channelCountMode = "explicit";
-      monitor.gain.value = 0;
-      limiter = ctx.createWaveShaper();
-      limiter.curve = monitorCurve;
-      output = ctx.createAnalyser();
-      output.fftSize = analyser.fftSize;
-      source.connect(monitor).connect(limiter).connect(output).connect(ctx.destination);
       const data = new Float32Array(analyser.fftSize);
       timer = window.setInterval(() => sample(ctx, data), 65);
-      update({ status: "connected", active: track.label || list.find(d => d.id === selected)?.name || "Entrada",
+      update({ status: "connected", timing: timing(ctx, settings),
+        active: track.label || list.find(d => d.id === selected)?.name || "Entrada",
         processing: !!(settings.echoCancellation || settings.noiseSuppression || settings.autoGainControl) });
       void refresh();
     } catch (error) { if (operation === generation) fail(explain(error)); }
   }
 
-  function listen(enabled: boolean, volume = state.volume, extraDb = state.extraDb) {
-    if (!monitor) return;
-    const gain = monitor.gain;
-    const time = monitor.context.currentTime;
-    gain.cancelScheduledValues(time);
-    if (enabled) {
-      if (monitor.context.state === "suspended") bus.open("input");
-      const level = state.boost * (volume / 100) * 10 ** (extraDb / 20);
-      gain.setTargetAtTime(level / headroom, time, 0.015);
-    } else gain.setValueAtTime(0, time);
-    update({ monitoring: enabled, volume, extraDb: enabled ? extraDb : 0, output: initial.output });
+  function mute(monitorError = "") {
+    monitor?.close();
+    monitor = undefined;
+    overloadUntil = 0;
+    update({ monitoring: false, volume: defaults.volume, extraDb: 0, output: initial.output,
+      overloaded: false, directOnly: false, monitorError });
+  }
+
+  function configure(changes: Partial<MonitorSettings>, enable = false) {
+    if (!source || (state.status !== "connected" && state.status !== "ready")) return;
+    const settings = { ...state, ...changes };
+    if (enable || monitor) {
+      if (source.context.state !== "running") return lost();
+      try {
+        monitor ??= createMonitor(source);
+        monitor.apply(settings);
+      } catch {
+        return mute(settings.sound === "direct"
+          ? "No se pudo iniciar la escucha directa. Podés seguir practicando en silencio."
+          : "No se pudo iniciar el amplificador. La salida se silenció. Podés activar la escucha directa.");
+      }
+    }
+    update({ ...changes, monitoring: !!monitor, directOnly: monitor?.protected === false, monitorError: "" });
   }
 
   return {
-    connect, disconnect, listen,
+    connect, disconnect, mute,
+    enable(sound: Sound) { configure({ sound, volume: defaults.volume }, true); },
+    selectSound(sound: Sound) { configure({ sound }); },
+    adjust(key: keyof typeof defaults, value: number) {
+      const [min, max] = limits[key];
+      if (Number.isFinite(value)) configure({ [key]: Math.max(min, Math.min(max, value)) });
+    },
+    reset() {
+      mute();
+      update({ ...defaults, sound: "clean" });
+    },
     // Local analysis consumers share this clean branch and the same clock.
     analysis: () => source && { source, time: source.context.currentTime, threshold: state.threshold, level: state.level, status: state.status },
     calibrate() {
       if (!source) return;
-      listen(false, 15);
+      mute();
       silence = [];
       notes = [];
       started = source.context.currentTime;

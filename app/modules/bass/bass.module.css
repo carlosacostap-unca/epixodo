@@ -244,6 +244,11 @@
   .row label { min-height: 2.25rem; }
   .channels > div { grid-template-columns: 7.7rem 1fr 2.4rem; }
 }
+@media (max-width: 22rem) {
+  .studio .inputBar > button { padding-inline: .4rem; font-size: .81rem; }
+  .studio .inputBar > button svg { display: none; }
+  .inputBar[data-active=true] p { max-width: 9rem; }
+}
 .metronome { padding: 1.2rem clamp(1rem,3vw,1.5rem); }
 .pulse {
   display: grid;

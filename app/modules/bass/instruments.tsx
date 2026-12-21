@@ -121,12 +121,19 @@ export function Exercise({ lesson, audio, bpm, onTempo, attached, attach }: {
     <div className={styles.transport}>
       <div className={styles.row}>
         <button className={styles.listen} disabled={playing && playback.state === "loading"}
-          onClick={() => active ? player.pause() : playback.state === "paused" ? player.resume() : play()}>
+          onClick={() => {
+            if (active) { input.mute(); player.pause(); }
+            else if (playback.state === "paused") player.resume();
+            else play();
+          }}>
           <span aria-hidden="true">{active ? "Ⅱ" : "▶"}</span>
           {active ? "Pausar ejemplo" : playback.state === "paused" ? "Retomar ejemplo" :
             playing && playback.state === "loading" ? "Cargando…" : "Escuchar ejercicio"}
         </button>
-        <button className={styles.perform} onClick={() => coaching ? player.stop() : perform()}
+        <button className={styles.perform} onClick={() => {
+          if (coaching) { input.mute(); player.stop(); }
+          else perform();
+        }}
           disabled={status === "noise" || status === "notes"}>
           {coaching ? (calibrating ? "Cancelar calibración" : "Pausar intento") : "Tocar"}
         </button>

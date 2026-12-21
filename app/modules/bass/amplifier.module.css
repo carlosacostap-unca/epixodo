@@ -1,0 +1,76 @@
+.panel {
+  display: grid;
+  gap: .8rem;
+  border-top: 1px solid var(--workspace-border);
+  padding-top: .85rem;
+  container-type: inline-size;
+}
+.modes {
+  display: flex;
+  flex-wrap: wrap;
+  background: var(--workspace-canvas);
+  border-radius: .5rem;
+  border: 1px solid var(--workspace-control-border);
+}
+.modes button {
+  flex: 1;
+  min-height: 2.75rem;
+  padding-inline: clamp(.5rem, 2cqw, 1.25rem);
+  border-radius: .4rem;
+  font-weight: 650;
+}
+.modes button[aria-pressed=true] { background: var(--mint); color: var(--workspace-canvas); }
+.modes button:last-child[aria-pressed=true] { background: var(--accent); }
+.modes button:focus-visible, .slider input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.controls {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1px;
+  border-radius: .5rem;
+  border: 1px solid var(--workspace-border);
+  background: var(--workspace-border);
+  overflow: hidden;
+}
+.controls[data-direct=true] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.slider {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  gap: .1rem .25rem;
+  padding: .9rem .75rem;
+  font-weight: 600;
+  font-size: .83rem;
+  background: var(--workspace-surface);
+  --light: var(--mint);
+}
+.slider[data-output=true] { --light: var(--accent); }
+.slider b { color: var(--light); font: .8rem var(--font-geist-mono), monospace; }
+.slider input {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+  height: 2.75rem;
+  cursor: pointer;
+  accent-color: var(--light);
+  background: repeating-linear-gradient(90deg, var(--workspace-control-border) 0 1px, transparent 1px 10%)
+    center bottom .4rem / calc(100% - 1rem) .3rem no-repeat;
+}
+.slider input:disabled { cursor: default; }
+.slider small {
+  grid-column: 1 / -1;
+  color: var(--workspace-muted);
+  font-size: .76rem;
+  line-height: 1.35;
+  font-weight: 400;
+}
+@container (max-width: 63rem) {
+  .controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (max-width: 33rem) {
+  .controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .slider { grid-template-columns: minmax(0, 1fr); padding: .7rem; }
+  .modes { width: 100%; }
+}

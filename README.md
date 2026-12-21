@@ -333,6 +333,38 @@ El análisis de nivel y la escucha son locales. No se graban ni se transmiten
 el audio, los identificadores o las mediciones. Esta calibración comprueba
 el nivel de señal y el ruido.
 
+### Amplificador virtual
+
+Con el instrumento conectado, abrí **Amplificador virtual**. Empieza en
+**Limpio**, con los ajustes planos y la escucha apagada. Usá auriculares
+con cable, especialmente si captás el bajo por micrófono para evitar acoples.
+Pulsá **Activar amplificador** y confirmá los auriculares. El volumen inicial
+es del 15 %. La calibración previa ayuda si el cable entrega poca señal.
+
+- **Directo** permite comparar el sonido original y conserva el control de
+  refuerzo. **Limpio** permite ecualizar y comprimir. **Saturado** añade
+  distorsión suave al subir la ganancia.
+- **Ganancia** (−12 a +18 dB) regula cuánto entra a los efectos. **Graves**,
+  **Medios** y **Agudos** (−12 a +12 dB) ajustan el cuerpo, la presencia y el
+  brillo. **Compresión** (0 a 100 %) empareja los ataques fuertes y débiles.
+  **Volumen** (0 a 100 %) regula la salida de los tres modos. Con el teclado,
+  usá Tab para elegir el control y las flechas para ajustarlo.
+- Si se recorta la **entrada**, bajá el nivel del instrumento o de la interfaz.
+  Si actúa el limitador de **salida**, bajá la ganancia, el refuerzo o el
+  volumen de escucha. El limitador no repara una entrada ya recortada.
+- **Silenciar** corta el sonido y mantiene el medidor. **Apagar amplificador**
+  tampoco activa la escucha directa. **Restablecer y silenciar** vuelve a
+  Limpio con ganancia y bandas en 0 dB y compresión apagada. Desconectar
+  descarta todos los ajustes. Si fallan los efectos, elegí explícitamente
+  **Activar escucha directa** o seguí practicando sin escucha.
+
+Los efectos se aplican en el navegador, por separado del afinador, la
+evaluación, el ejemplo, el clic y la batería. Si sentís retardo, compará
+Directo y Limpio con la misma cuerda y salida, primero sin compresión.
+**Datos de audio** muestra la frecuencia y los tiempos que informa el
+navegador. El retardo total también depende del equipo. El ajuste de ritmo
+solo modifica la evaluación. No se guardan sonidos ni ajustes del amplificador.
+
 ### Afinador
 
 Abrí **Afinador** junto a **Conectar bajo**, antes de iniciar la rutina o

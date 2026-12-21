@@ -1,20 +1,12 @@
 import { useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
+import AmplifierPanel from "./amplifier-panel";
 import type { BassTuner } from "./tuner";
 import type { BassInput } from "./input";
 import ui from "../../components/workspace-screen.module.css";
 import styles from "./bass.module.css";
 
 const Tuner = dynamic(() => import("./tuner-panel"));
-
-function ListenButton({ input }: { input: BassInput }) {
-  const [confirm, setConfirm] = useState(false);
-  return confirm ? <>
-    <p>Usá auriculares para evitar acoples. Empezá con el volumen bajo.</p>
-    <button className={ui.button + " " + ui.primary} onClick={() => input.listen(true, 15)}>Tengo auriculares · Activar</button>
-    <button className={ui.button} onClick={() => setConfirm(false)}>Cancelar</button>
-  </> : <button className={ui.button} onClick={() => setConfirm(true)}>Escuchar mi bajo</button>;
-}
 
 export default function Connection({ input, tuner, stopMusic }: { input: BassInput; tuner: BassTuner; stopMusic: () => void }) {
   const [showTuner, setShowTuner] = useState(false);
@@ -23,9 +15,8 @@ export default function Connection({ input, tuner, stopMusic }: { input: BassInp
   const open = status !== "off" && status !== "error";
   const testing = status === "noise" || status === "notes";
   const db = Math.round(20 * Math.log10(Math.max(0.001, level.rms)));
-  const clipped = level.peak >= 0.98;
+  const clipped = state.clipped;
   const strength = clipped ? "Saturación" : db <= -60 ? "Silencio" : db + " dB";
-  const outputDb = Math.round(20 * Math.log10(Math.max(0.0001, state.output.rms)));
   return <section aria-label="Entrada de bajo" className={styles.connection}>
     <div className={styles.inputBar} data-active={open}>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
@@ -47,7 +38,7 @@ export default function Connection({ input, tuner, stopMusic }: { input: BassInp
         </svg>
         Afinador
       </button>
-      {monitoring && <button className={ui.button} onClick={() => input.listen(false)}>Silenciar</button>}
+      {monitoring && <button className={ui.button} onClick={() => input.mute()}>Silenciar</button>}
       <button className={ui.button} onClick={() => open ? input.disconnect() : void input.connect()}>
         {open ? "Desconectar" : status === "error" ? "Reintentar conexión" : "Conectar bajo"}
       </button>
@@ -74,27 +65,8 @@ export default function Connection({ input, tuner, stopMusic }: { input: BassInp
           {!testing && <button className={ui.button} onClick={() => { stopMusic(); input.calibrate(); }}>
             {status === "ready" || state.issue ? "Repetir calibración" : "Calibrar entrada"}</button>}
         </div>
-        {clipped && <p>La señal se recorta. Bajá el nivel de entrada.</p>}
-        {!testing && <div className={styles.row}>
-          {monitoring ? <>
-            <label>Volumen de mi bajo
-              <input type="range" value={state.volume} aria-label="Volumen de mi bajo" onChange={e => input.listen(true,e.target.valueAsNumber)} />
-              {state.volume}%
-            </label>
-            <label>Refuerzo de escucha
-              <input type="range" min={0} max={12} step={1} value={state.extraDb} aria-label="Refuerzo de escucha"
-                aria-valuetext={state.extraDb + " dB"} onChange={e => input.listen(true, state.volume, e.target.valueAsNumber)} />
-              +{state.extraDb} dB
-            </label>
-            <span className="font-mono text-xs text-(--mint)">Salida · {outputDb <= -80 ? "Silencio" : outputDb + " dB"}</span>
-            {state.boost > 1 && <span>Compensación · +{Math.round(20 * Math.log10(state.boost))} dB</span>}
-            <p className="basis-full">{state.output.peak >= .95 ? "Picos altos. Bajá el refuerzo o el volumen de escucha." :
-              "Si todavía suena bajo, subí el refuerzo de a poco. Solo cambia lo que escuchás."}</p>
-          </> : <>
-            <ListenButton input={input} />
-            <span className="text-(--workspace-muted)">Escucha apagada · El volumen de la mezcla solo controla el ejemplo.</span>
-          </>}
-        </div>}
+        {clipped && <p role="status" className="text-orange-200">La entrada se recorta. Bajá el volumen del instrumento o de la interfaz.</p>}
+        {!testing && <AmplifierPanel key={state.selected} input={input} state={state} />}
       </>}
     </div>}
     {state.error && <p role="alert" className="mt-2 text-sm text-orange-200">{state.error}</p>}
