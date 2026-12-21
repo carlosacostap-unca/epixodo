@@ -18,8 +18,15 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 ## Inglés
 
-Abrí **Inicio → Inglés** (`/ingles`) con acceso a Espacio personal. Cada
-diálogo combina preguntas de opción múltiple y frases para completar.
+Abrí **Inicio → Inglés** (`/ingles`) con acceso a Espacio personal. En
+**Lecciones** elegí una de las seis situaciones de inglés americano básico.
+**Escena** permite escuchar el diálogo línea por línea y ver su traducción.
+**Gramática** explica la regla, cómo armar la frase y qué errores evitar.
+**Frases y slang** muestra expresiones cotidianas y cuándo conviene usarlas.
+Los dos ejercicios de cada lección se pueden repetir y se guardan en
+`progress.studied` en PocketBase. Al final podés probar una variante con la IA.
+
+En **Escucha**, cada diálogo combina preguntas de opción múltiple y frases para completar.
 En **Solo audio**, pulsá **Escuchar** o **Más lento**. La reproducción usa
 la síntesis de voz en inglés del navegador. También podés leer la frase
 y ver su traducción. Al terminar, **Repasar errores** conserva los aciertos.

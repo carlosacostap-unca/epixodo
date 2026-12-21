@@ -12,7 +12,7 @@ import { sceneFor } from "../../modules/english/scenes";
 import { draftSchema, history, memory, rateNote, ratingSchema, saveCall, selectionSchema } from "../../modules/english/calls";
 import { personalCards } from "../../modules/english/memory";
 import { preparePlan, savedPlan } from "../../modules/english/planner";
-import { validGuide, type GuidedResults } from "../../modules/english/progress";
+import { validGuide, validStudy, type GuidedResults } from "../../modules/english/progress";
 
 function respond(body: unknown, status = 200) {
   return Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -64,6 +64,7 @@ const checkpoint = z.strictObject({
   voice_turns: z.number().int().min(0).max(10000),
   revision: z.uuid(),
   progress: z.strictObject({
+    studied: z.custom<string[]>(validStudy).optional(),
     guided: z.custom<GuidedResults>(validGuide).optional(),
     selected: z.string().refine(id => lessons.some(lesson => lesson.id === id)),
     reviews: z.custom<Schedule>(validSchedule).default({}),

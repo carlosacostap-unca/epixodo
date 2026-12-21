@@ -3,6 +3,7 @@ import ui from "../../components/workspace-screen.module.css";
 import { lessons, type Lesson } from "./course";
 import { nextLesson, retry, type Results } from "./progress";
 import Conversation from "./listening";
+import LessonBook from "./lesson";
 import Guided from "./guided";
 import VoiceClass from "./voice-class";
 import type { DailyPlan } from "./daily";
@@ -60,14 +61,14 @@ function Review({ results, lesson, practice, level, apply }: {
   </div>;
 }
 
-const activities = ["Escucha", "Conversación con IA", "Pronunciación", "Repaso"];
+const activities = ["Escucha", "Conversación con IA", "Pronunciación", "Repaso", "Lecciones"];
 
 export default function Practice({ owner, date, review }: { owner: string; date: string; review: boolean }) {
   const [session] = useState(() => createSession(owner, date));
   useEffect(() => session.connect(), [session]);
   const state = useSyncExternalStore(session.subscribe, session.snapshot);
   const { progress, active_seconds: seconds, voice_turns: turns } = state.day;
-  const [activity, setActivity] = useState(review ? 3 : 0);
+  const [activity, setActivity] = useState(review ? 3 : 4);
   const [daily, setDaily] = useState<DailyPlan>();
   const [handsFree, setHandsFree] = useState(false);
   const preparingCall = useRef<AbortController | null>(null);
@@ -104,6 +105,7 @@ export default function Practice({ owner, date, review }: { owner: string; date:
   const index = answered ?? results.indexOf(null);
   const total = Object.values(progress.results).flat();
   const mastered = total.filter(Boolean).length;
+  const studied = progress.studied ?? [];
 
   const save = session.save;
   async function begin(byVoice: boolean) {
@@ -246,9 +248,9 @@ export default function Practice({ owner, date, review }: { owner: string; date:
       </section>}
       <div className={styles.plan + " mb-4"}>
           <div className={ui.tabs + " " + styles.activities} role="group" aria-label="Actividad">
-            {activities.map((label, i) => <button key={label} className={ui.tab}
+            {[4, 0, 1, 2, 3].map(i => <button key={i} className={ui.tab}
               aria-pressed={i === activity} onClick={() => { if (activity !== i) changeActivity(i); }}>
-              {label}{i === 3 && dueCount > 0 ? " · " + dueCount : ""}
+              {activities[i]}{i === 3 && dueCount > 0 ? " · " + dueCount : ""}
             </button>)}
           </div>
           <span className={styles.caption}>{seconds >= goal ? "✓ " : "Sugerencia · "}{phase(seconds)}</span>
@@ -260,7 +262,8 @@ export default function Practice({ owner, date, review }: { owner: string; date:
       <div className={styles.layout} inert={preparing}>
         <article className={ui.panel + " " + styles.practice}>
           <div className={styles.row}>
-            <h2 className={styles.title} ref={heading} tabIndex={-1}>{activity === 3 ? "Repaso de hoy" : lesson.title}</h2>
+            <h2 className={styles.title} ref={heading} tabIndex={-1}>{activity === 3 ? "Repaso de hoy" :
+              activity === 4 ? "Lección " + (lessons.indexOf(lesson) + 1) + " · " + lesson.title : lesson.title}</h2>
             {activity === 0 && hasSpeech() && <div className={styles.mode} role="group" aria-label="Modo de escucha">
               <button aria-pressed={!listening} onClick={() => setListening(false)}>Con texto</button>
               <button aria-pressed={listening} onClick={() => setListening(true)}>Solo audio</button>
@@ -271,7 +274,10 @@ export default function Practice({ owner, date, review }: { owner: string; date:
           </p>}
           {(scene !== undefined || personal) && <button className={styles.link} onClick={() => changeActivity(3)}>← Volver al repaso</button>}
           <CallResult log={log} practice={practiceNote} review={() => changeActivity(3)} />
-          {activity === 1 || activity === 2 ? <Voice key={[lesson.id, activity, scene, personal?.call.call_key, personal?.index].join("-")} ref={voice} owner={owner} lesson={lesson}
+          {activity === 4 ? <LessonBook key={lesson.id} lesson={lesson} level={level} studied={studied}
+            start={session.start} select={select} listen={() => changeActivity(0)} talk={() => changeActivity(1)}
+            passed={key => save({ ...progress, studied: [...studied, key] })} />
+            : activity === 1 || activity === 2 ? <Voice key={[lesson.id, activity, scene, personal?.call.call_key, personal?.index].join("-")} ref={voice} owner={owner} lesson={lesson}
             sceneIndex={scene} level={level} initialTurn={activity === 2 ? personal ? 0 : plan.suggested : undefined}
             ended={log.ended} starting={log.dismiss} card={personal} start={session.start} spoken={session.spoken} />
             : activity === 3 ? <>
@@ -338,20 +344,27 @@ export default function Practice({ owner, date, review }: { owner: string; date:
             </div>}
           </section>
           <div className="p-5">
-            <h2 className={ui.panelTitle}>Conversaciones</h2>
-            <p className={styles.caption}>{mastered} de {total.length} respuestas correctas</p>
-            <progress className={styles.progress} aria-label="Respuestas correctas" value={mastered} max={total.length} />
+            <h2 className={ui.panelTitle}>{activity === 4 ? "Lecciones" : "Conversaciones"}</h2>
+            {activity === 4 ? <>
+              <p className={styles.caption}>{studied.length} de {lessons.length * 2} ejercicios de teoría resueltos</p>
+              <progress className={styles.progress} aria-label="Ejercicios de teoría resueltos" value={studied.length} max={lessons.length * 2} />
+            </> : <>
+              <p className={styles.caption}>{mastered} de {total.length} respuestas correctas</p>
+              <progress className={styles.progress} aria-label="Respuestas correctas" value={mastered} max={total.length} />
+            </>}
           </div>
           <ol>
             {lessons.map((item, i) => {
               const scores = progress.results[item.id];
+              const done = studied.filter(key => key.startsWith(item.id + "-")).length;
               const missed = scores.includes(false);
               return <li key={item.id} className={styles.lesson}>
                 <button className={ui.selection} aria-current={item === lesson}
                   onClick={() => { if (item !== lesson) select(item.id); }}>
                   <span className={styles.number}>{String(i + 1).padStart(2, "0")}</span>
                   <span>{item.title}</span>
-                  {scores.every(Boolean) ? <span className={styles.good} aria-label="Completada">✓</span>
+                  {activity === 4 ? <span className={done === 2 ? styles.good : styles.caption}>{done}/2</span>
+                    : scores.every(Boolean) ? <span className={styles.good} aria-label="Completada">✓</span>
                     : missed && !scores.includes(null) ? <span className={styles.notice}>Repasar</span>
                     : <span className={styles.caption}>{scores.filter(Boolean).length}/{scores.length}</span>}
                 </button>

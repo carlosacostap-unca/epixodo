@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { destinationArea } from "../app/lib/access.ts";
 import { modules, resolveWorkspaceView, workspaceHref } from "../app/lib/module-navigation.ts";
 import { lessons } from "../app/modules/english/course.ts";
+import { teachingFocus, unitFor } from "../app/modules/english/units.ts";
 import { cards, dueCards, introduce, recall, validSchedule } from "../app/modules/english/review.ts";
 import { sceneFor } from "../app/modules/english/scenes.ts";
 import { changeCorrection, liveCaptions, transcript } from "../app/modules/english/live.ts";
@@ -23,6 +24,17 @@ assert.equal(workspaceHref("english"), "/ingles");
 assert.equal(new Set(lessons.map(item => item.id)).size, lessons.length);
 for (const lesson of lessons) {
   assert.ok(lesson.title && lesson.speaker && lesson.turns.length);
+  const unit = unitFor(lesson);
+  assert.ok(unit.setting && unit.challenge && unit.grammar.pattern && unit.grammar.pitfall && unit.usage.context);
+  assert.equal(unit.dialogue.length, 4);
+  for (const [en,es] of [...unit.dialogue,...unit.grammar.examples,unit.usage.phrase,unit.usage.casual]) {
+    assert.ok(en.trim() && es.trim());
+  }
+  for (const {question,options,answer,why} of [unit.grammar.check,unit.usage.check]) {
+    assert.ok(question && why && options.includes(answer));
+    assert.equal(new Set(options).size,3);
+  }
+  assert.equal(teachingFocus(lesson).regla,unit.grammar.rule);
   for (const turn of lesson.turns) {
     assert.ok(turn.prompt && turn.translation && turn.answer && turn.meaning && turn.note);
     assert.equal(correct(turn, ""), false);
@@ -38,6 +50,11 @@ for (const lesson of lessons) {
 }
 
 const initial = readProgress(null);
+const studied = ["hello-grammar","hello-usage"];
+assert.deepEqual(readProgress(JSON.stringify({studied})).studied,studied);
+for (const invalid of [["hello"],["hello-usage","hello-usage"],["unknown-grammar"],"hello-usage",{}]) {
+  assert.equal(readProgress(JSON.stringify({studied:invalid})).studied,undefined);
+}
 let spoken = 0;
 const captions = {};
 const append = liveCaptions((who, text) => { captions[who] = text; }, () => spoken++);
@@ -110,6 +127,9 @@ const remote = { ...structuredClone(base), revision: crypto.randomUUID(), active
 local.progress.results.hello[0] = true;
 remote.progress.results.coffee[0] = false;
 const merged = reconcile(base, local, remote);
+assert.deepEqual(reconcile(base,
+  {...local,progress:{...local.progress,studied:["hello-usage"]}},
+  {...remote,progress:{...remote.progress,studied:["hello-grammar"]}}).progress.studied,studied);
 assert.equal(merged.active_seconds, goal);
 assert.equal(merged.voice_turns, 1);
 assert.equal(merged.progress.results.hello[0], true);
@@ -439,6 +459,7 @@ for (const handsFreeAt of [0,122,420,730,850,890]) {
   if (handsFreeAt < 875) assert.ok(opening[0].content[0].text.includes(JSON.stringify([es,en].join(" ").trim())));
   if (handsFreeAt >= 720) assert.equal(en,"");
   assert.match(liveInstructions.at(-1),/sin pantalla/);
+  assert.ok(liveInstructions.at(-1).includes(unitFor(lessons[1]).grammar.title));
   assert.match(liveInstructions.at(-1),/más despacio/);
 }
 const { summarize } = await import("../app/modules/english/tutor.ts");
@@ -488,6 +509,9 @@ const session = createSession("owner", date);
 const disconnect = session.connect();
 await settled();
 assert.equal(session.snapshot().ready, true);
+session.save({...session.snapshot().day.progress,studied});
+await settled();
+assert.deepEqual(record.progress.studied,studied);
 session.spoken({ ...assessment, outcome: "uncertain" }, 0);
 assert.equal(session.snapshot().day.progress.attempts.length, 0);
 assert.equal(session.snapshot().day.voice_turns, 1);
@@ -510,6 +534,7 @@ const reload = createSession("owner", date);
 const leave = reload.connect();
 await settled();
 assert.equal(reload.snapshot().day.voice_turns, 2);
+assert.deepEqual(reload.snapshot().day.progress.studied,studied);
 assert.equal(reload.snapshot().day.progress.attempts[0].result, "sound");
 assert.ok(!JSON.stringify(record).includes(assessment.feedback));
 assert.equal(reload.snapshot().pending, false);

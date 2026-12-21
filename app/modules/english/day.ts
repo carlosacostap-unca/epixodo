@@ -40,6 +40,9 @@ export function phase(seconds: number) {
 export function reconcile(base: Day, local: Day, remote: Day): Day {
   if (remote.revision === local.revision) return remote;
   const progress = { ...remote.progress, results: { ...remote.progress.results } };
+  if (local.progress.studied) {
+    progress.studied = [...new Set([...(remote.progress.studied ?? []), ...local.progress.studied])];
+  }
   const mine = local.progress.guided;
   const other = remote.progress.guided;
   if (mine?.date === local.practice_date) {

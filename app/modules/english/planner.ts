@@ -5,6 +5,7 @@ import { withWorkspaceWrite } from "../../lib/workspace-write";
 import { history } from "./calls";
 import { goals, levels } from "./coach";
 import { lessons } from "./course";
+import { teachingFocus } from "./units";
 import { dailyBase, phraseKey, type DailyPlan } from "./daily";
 import { focusNotes, labels } from "./memory";
 import type { Progress } from "./progress";
@@ -43,7 +44,7 @@ async function design(owner: string, plan: DailyPlan, progress: Progress, contex
       "Dale prioridad a correcciones pendientes y resultados recientes. Si faltan, empezá con el objetivo de la lección. Variá el contexto respecto del día anterior.",
       "goal es una meta concreta en hasta 12 palabras. warmup guía dos minutos de escucha con las preguntas indicadas.",
       "speaking da una pista concreta sobre el sonido o ritmo de la primera frase para tres minutos de pronunciación.",
-      "extra introduce una expresión nueva en inglés útil en la escena, traducción al español y consejo breve. No repitas las frases dadas.",
+      "extra introduce una expresión de inglés estadounidense útil en la escena, traducción al español y consejo breve sobre cuándo usarla. Aprovechá la teoría de la lección si encaja. No repitas las frases dadas.",
       "scene es una charla de siete minutos. task sitúa al alumno y le propone usar la primera frase y la nueva expresión sin darle la solución.",
       "prompt es la primera pregunta del interlocutor en inglés. translation es su traducción.",
       "review propone una técnica breve para recordar las frases en dos minutos.",
@@ -52,6 +53,7 @@ async function design(owner: string, plan: DailyPlan, progress: Progress, contex
     ].join(" "),
     input: JSON.stringify({
       fecha: plan.date, nivel: levels[plan.level], ritmo: goals[plan.level], tema: lesson.title,
+      teoria: teachingFocus(lesson), ejerciciosResueltos: progress.studied?.filter(key => key.startsWith(lesson.id + "-")),
       preguntas: plan.listen.map(i => lesson.turns[i].prompt), frases: plan.phrases.slice(0, 2),
       intentos: progress.attempts.slice(-6).map(item => item.result), contexto: context,
     }),

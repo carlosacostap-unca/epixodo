@@ -17,7 +17,14 @@ export function validGuide(value: unknown): value is GuidedResults {
 }
 
 export type Results = (boolean | null)[];
+const studyKeys = new Set(lessons.flatMap(lesson => [lesson.id + "-grammar", lesson.id + "-usage"]));
+export function validStudy(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length <= studyKeys.size &&
+    new Set(value).size === value.length && value.every(key => studyKeys.has(key));
+}
+
 export type Progress = {
+  studied?: string[];
   selected: string;
   results: Record<string, Results>;
   attempts: Attempt[];
@@ -46,6 +53,7 @@ export function readProgress(raw: string | null): Progress {
   }
   const attempts = Array.isArray(saved?.attempts) ? saved.attempts.filter(validAttempt).slice(-historyLimit) : [];
   return { selected: selected.id, results, attempts, reviews: validSchedule(saved?.reviews) ? saved.reviews : {},
+    ...(validStudy(saved?.studied) && { studied: saved.studied }),
     ...(validGuide(saved?.guided) && { guided: saved.guided }) };
 }
 
