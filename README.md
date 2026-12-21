@@ -275,7 +275,7 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 ## Bajo
 
 En **Inicio → Bajo** (`/bajo`), las cuentas con Espacio personal pueden practicar
-con un bajo eléctrico de cuatro cuerdas en afinación Mi–La–Re–Sol. Las doce
+con un bajo eléctrico de cuatro cuerdas en afinación Mi–La–Re–Sol. Las cien
 lecciones incluyen tablatura, diapasón sonoro, metrónomo y una rutina de
 30 minutos. Cada persona evalúa su avance. Para usar el curso, escuchar los
 ejercicios o practicar con el metrónomo no hace falta conectar nada ni dar
@@ -288,6 +288,31 @@ descartar o cerrar sesión. Para continuar en otro dispositivo, elegí
 **Terminar → Guardar práctica**. Las sesiones cuentan para la fecha local
 en que comenzaron. Hoy muestra el resumen a partir del primer guardado.
 
+### Recorrido de diez niveles
+
+Abrí **Tu recorrido** (en móvil, **Ver recorrido**) para desplegar un nivel.
+Cada lección propone una preparación de 5 minutos, técnica de 10, ritmo de 5
+y aplicación de 10. Antes de empezar podés leer **Cómo practicar** y el
+criterio para elegir **Lo logré**. Podés saltar de nivel o repasar en
+cualquier orden. Repetir una lección suma tiempo y conserva un único logro.
+
+- **Iniciación** conserva las doce lecciones originales. Empezá con **Tu
+  primer pulso** a 60 BPM. Al completar las doce, el recorrido muestra
+  12 de 100 y recomienda **Dos dedos, un volumen**.
+- **Fundamentos técnicos**, **Ritmo** y **Diapasón** trabajan ambas manos,
+  subdivisiones y posiciones hasta el traste 12. **Teoría** y
+  **Acompañamiento** conectan escalas, acordes y líneas de bajo.
+- **Estilos** dedica dos estudios a cada género de la lista de rock, blues,
+  pop, funk y reggae. En **Técnicas expresivas** e **Improvisación**, **Tocar** ofrece
+  solo guía. Compará los gestos con el ejemplo o inventá una respuesta.
+  En los demás niveles el informe mide notas, ritmo y silencios. Evaluá
+  vos la digitación, la duración sostenida y la intensidad de los acentos.
+  Si una subdivisión dura menos de 150 ms, bajá el tempo para evaluar.
+- **Interpretación** reúne ocho lecciones. En **Camino de sal** y **Río de
+  vuelta**, elegí una sección en **Ensayar**, practicá el paso entre secciones
+  con los selectores de compás y volvé a **Pieza completa**. Cuando llegues
+  a 100 de 100, podés seguir en **Práctica libre**.
+
 ### Escuchar y repetir
 
 Pulsá **Escuchar ejercicio** para seguir cada columna de la tablatura sin
@@ -295,7 +320,8 @@ iniciar el reloj de práctica. Elegí 50, 75 o 100 % del tempo base. En los
 ejercicios de varios compases podés elegir el primero y el último. Activá
 **Repetir** para ensayar ese fragmento y **Cuenta previa** para tener cuatro
 pulsos de preparación al inicio. **Retomar ejemplo** vuelve a la columna
-pausada. Reiniciar vuelve al principio del tramo.
+pausada. Si estabas sosteniendo una nota, vuelve a su ataque. Reiniciar
+vuelve al principio del tramo.
 
 El selector de sonido se aplica al ejemplo y al diapasón. Los cinco timbres
 usan [muestras de FluidR3 GM y procesamiento local](public/bass/README.md).
@@ -435,6 +461,12 @@ desde la derecha. Tocá cuando el número cruce la línea vertical. Las cuerdas,
 de arriba abajo, son Sol, Re, La y Mi. El 0 indica una cuerda al aire, los
 otros números indican el traste y × pide apagar las cuerdas. La «y» marca
 la segunda corchea del pulso. A 60 BPM, cada pulso dura un segundo.
+Para semicorcheas contá «uno e y a», cuatro partes de 250 ms a ese tempo.
+En vista fija los compases de 16 columnas se leen en dos filas. La raya
+**—** pide sostener sin pulsar otra vez y **>** indica un acento.
+En una misma cuerda, **3s5** desliza del tres al cinco, **0h2** liga desde
+el aire al dos y **2p0** liga desde el dos al aire. **T** indica un golpe
+de pulgar. Las técnicas se escuchan en **Escuchar ejercicio**.
 
 - Podés alternar con **Vista fija** durante el ejemplo o el intento sin
   reiniciarlo. Esta vista marca la columna actual y pasa de compás en
@@ -463,6 +495,15 @@ El ensayo utiliza el mismo reloj de práctica. Para practicar al 50 % o 75 %
 podés usar **Repetir** a velocidad constante.
 
 ### Preparación y despliegue
+
+La ampliación del curso usa el esquema de Bajo existente y no requiere
+migración adicional. Publicá primero el lector de versiones y la API con el
+catálogo completo. Después habilitá los niveles en orden en el cliente.
+Antes de reemplazar una versión publicada, guardala en `historical` de
+`app/modules/bass/course.ts` y aumentá la versión de su reemplazo. Para
+revertir un nivel, pasá sus lecciones a ese registro y retiralo de `levels`.
+Conservá el lector para historial, borradores y guardados pendientes.
+No elimines sesiones. Para instalaciones nuevas, seguí estos pasos.
 
 1. Configurá la URL y las credenciales de servidor de PocketBase como para
    los demás scripts de esquema. Confirmá la instancia de destino. Ejecutá

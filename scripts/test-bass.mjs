@@ -3,8 +3,9 @@ import { mock } from "node:test";
 import { blocks, goal, lessons } from "../app/modules/bass/course.ts";
 import { pitch, position, progress } from "../app/modules/bass/practice.ts";
 
-assert.equal(lessons.length, 12);
-assert.equal(new Set(lessons.map(l => l.id)).size, 12);
+await import("./test-bass-curriculum.mjs");
+assert.equal(lessons.length, 100);
+assert.equal(new Set(lessons.map(l => l.id)).size, 100);
 assert.deepEqual(blocks.map(b => b.seconds), [300, 600, 300, 600]);
 assert.equal(goal, 1800);
 for (const lesson of lessons) {
@@ -12,7 +13,7 @@ for (const lesson of lessons) {
   assert.equal(lesson.steps.filter(Boolean).length, 4);
   assert.ok(lesson.bpm >= 40 && lesson.bpm <= 200);
   for (const bar of lesson.bars) {
-    assert.ok([4, 8].includes(bar.length));
+    assert.ok([4, 8, 16].includes(bar.length));
     for (const note of bar.filter(Boolean)) {
       assert.ok([1, 2, 3, 4].includes(note.string));
       assert.ok(Number.isInteger(note.fret) && note.fret >= 0 && note.fret <= 12);
@@ -21,7 +22,7 @@ for (const lesson of lessons) {
 }
 assert.equal(lessons[0].bpm, 60);
 assert.deepEqual(lessons[0].bars[0], [{string:4,fret:0}, null, {string:4,fret:0}, null]);
-assert.equal(lessons.at(-1).bars.length, 4);
+assert.equal(lessons[11].bars.length, 4);
 assert.deepEqual([4,3,2,1].map(s => pitch(s, 0).label), ["Mi1 (E1)", "La1 (A1)", "Re2 (D2)", "Sol2 (G2)"]);
 assert.deepEqual(pitch(4, 5), pitch(3, 0));
 assert.equal(pitch(4, 12).label, "Mi2 (E2)");
@@ -99,7 +100,7 @@ assert.equal((await PUT(request(rest))).status, 200);
 assert.equal(rows.length, 2);
 const today = await GET(request(undefined, "&summary=1"));
 assert.match(today.headers.get("Cache-Control"), /private, no-store/);
-assert.deepEqual(await today.json(), {date, today:1800, started:true, recommendation:lessons[1].title});
+assert.deepEqual(await today.json(), {date, today:1800, started:true, recommendation:lessons[1].title, learned:1, total:100, goal:1800});
 rows.push(...Array.from({length:501}, () => ({...sample, owner:user.id, active_seconds:1})));
 const all = await (await GET(request(undefined, "&page=34"))).json();
 assert.equal(all.history.items.length, 8);
@@ -131,6 +132,17 @@ assert.deepEqual((await (await GET(request())).json()).history.items[0].practice
 assert.equal((await (await GET(request(undefined,"&summary=1"))).text()).includes("practice_report"),false);
 user.id="first";
 assert.equal((await (await GET(request())).json()).history.items.some(s=>s.practice_report),false);
+user.id = "course";
+for (const [index,lesson] of lessons.entries()) {
+  const data = {...sample,lesson_id:lesson.id,lesson_version:lesson.version,session_key:crypto.randomUUID()};
+  assert.equal((await PUT(request(data))).status,200,lesson.id);
+  if (index===11 || index===99) {
+    assert.equal((await PUT(request({...data,session_key:crypto.randomUUID()}))).status,200);
+    const summary=await (await GET(request(undefined,"&summary=1"))).json();
+    assert.equal(summary.learned,index+1);
+    assert.equal(summary.recommendation,lessons[index+1]?.title ?? "Práctica libre");
+  }
+}
 console.log("API, permisos, historial y reintentos verificados.");
 
 await import("./test-bass-audio.mjs");

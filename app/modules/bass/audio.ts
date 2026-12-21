@@ -91,7 +91,7 @@ export function createPlayer(bus: AudioBus, display: (state: Playback) => void, 
     display({ state: "loading", standalone });
     message("");
     const guide = options.guide;
-    const ctx = await ready("player", guide ? [] : options.steps.flatMap(s => s.note ? [s.note] : []), signal);
+    const ctx = await ready("player", guide ? [] : options.steps.flatMap(s => s.note && !s.note.hold ? [s.note] : []), signal);
     if (signal.aborted) return;
     now = ctx ? () => ctx.currentTime : () => performance.now() / 1000;
     if (ctx) voices = createVoices(ctx, guide ? {...mix,click:mix.click || 50} : mix);
@@ -128,6 +128,8 @@ export function createPlayer(bus: AudioBus, display: (state: Playback) => void, 
       if (!run || !clock) return;
       paused = clock.position(now());
       cursor = paused?.event.index ?? clock.cursor();
+      // A continuation cannot sound on its own after stopping the source.
+      while (cursor > 0 && run.steps[cursor]?.note?.hold) cursor--;
       halt();
       display({ state: "paused", standalone: false, event: paused?.event });
     },

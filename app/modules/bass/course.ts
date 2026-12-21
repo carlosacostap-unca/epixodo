@@ -1,4 +1,16 @@
-export const units = ["Primer sonido", "Pulso", "Diapasón", "Primera línea"];
+import { parsePattern, type Lesson, type Level } from "./curriculum/model";
+import { fundamentos } from "./curriculum/fundamentos";
+import { ritmo } from "./curriculum/ritmo";
+import { diapason } from "./curriculum/diapason";
+import { teoria } from "./curriculum/teoria";
+import { acompanamiento } from "./curriculum/acompanamiento";
+import { estilos } from "./curriculum/estilos";
+import { tecnicas } from "./curriculum/tecnicas";
+import { improvisacion } from "./curriculum/improvisacion";
+import { interpretacion } from "./curriculum/interpretacion";
+
+export type { Lesson, Note, Position } from "./curriculum/model";
+
 export const blocks = [
   { name: "Preparación", seconds: 300 },
   { name: "Técnica", seconds: 600 },
@@ -7,28 +19,12 @@ export const blocks = [
 ];
 export const goal = blocks.reduce((sum, block) => sum + block.seconds, 0);
 
-export type Position = { string: number; fret: number };
-export type Lesson = {
-  id: string;
-  version: number;
-  title: string;
-  bpm: number;
-  objective: string;
-  concept: string;
-  steps: [string, string, string, string];
-  criterion: string;
-  bars: (Position | null)[][];
-};
-
-// Each token is a string number followed by its fret. A dash means mute.
 function lesson(id: string, title: string, bpm: number, objective: string, concept: string,
   steps: Lesson["steps"], criterion: string, pattern: string): Lesson {
-  const bars = pattern.split(" | ").map(bar => bar.split(" ").map(token =>
-    token === "-" ? null : { string: Number(token[0]), fret: Number(token.slice(1)) }));
-  return { id, version: 1, title, bpm, objective, concept, steps, criterion, bars };
+  return { id, version: 1, title, bpm, objective, concept, steps, criterion, bars: parsePattern(pattern) };
 }
 
-export const lessons = [
+const firstSounds = [
   lesson("primer-pulso", "Tu primer pulso", 60,
     "Hacé sonar Mi y apagá la cuerda a tiempo.",
     "Sentate con los pies apoyados y el bajo sobre el muslo. La cuerda más gruesa es la 4.ª, Mi. Al aire significa tocar sin pisar ningún traste. Cada clic marca un pulso y cuatro pulsos forman un compás.",
@@ -56,6 +52,9 @@ export const lessons = [
       "Contá cuatro clics. En el tercero apoyá los dedos sobre La y mantenela quieta hasta el próximo uno.",
       "Tocá dos La al aire y dejá dos pulsos de silencio. Escuchá si queda una vibración grave en Mi.",
     ], "Dejo dos pulsos completamente silenciosos en cuatro repeticiones.", "30 30 - -"),
+];
+
+const pulse = [
   lesson("cuatro", "Contar hasta cuatro", 64,
     "Reconocé el primer pulso mientras cambiás de cuerda.",
     "En 4/4 agrupamos los pulsos de a cuatro. Una negra ocupa uno de esos pulsos. El primer clic más agudo señala el comienzo del compás.",
@@ -83,6 +82,9 @@ export const lessons = [
       "Decí «uno y dos y tres y cuatro y». Marcá solo los números con el pie. Probá las dos vueltas sin el bajo.",
       "Tocá ocho corcheas en la primera vuelta. En la segunda cortá el sonido en la «y» del dos y del cuatro.",
     ], "Encajo dos ataques por clic y corto las dos últimas parejas donde corresponde.", "30 30 30 30 30 30 30 30 | 30 30 30 - 30 30 30 -"),
+];
+
+const fretboard = [
   lesson("traste", "Tu primera nota pisada", 58,
     "Pasá de Mi a Sol en la misma cuerda.",
     "Los trastes son las barras metálicas del mástil. Contá desde la cejuela, junto a la cabeza del instrumento. El 0 indica cuerda al aire.",
@@ -110,6 +112,9 @@ export const lessons = [
       "Contá cuatro pulsos. Hacé coincidir el cambio de cuerda con el tres, primero con las cuerdas apagadas.",
       "Tocá Re, Mi, Sol y La. En la segunda vuelta regresá por las mismas posiciones y dejá libre el cuarto pulso.",
     ], "Completo tres vueltas sin que se escuchen Mi o La graves.", "20 22 10 12 | 10 22 20 -"),
+];
+
+const firstLine = [
   lesson("quinta", "Tónica y quinta", 64,
     "Construí un acompañamiento con dos notas relacionadas.",
     "La tónica es la nota de referencia. Su quinta justa suena siete semitonos más arriba. Para Mi, la quinta es Si, en el traste 2 de La.",
@@ -138,3 +143,32 @@ export const lessons = [
       "Tocá las cuatro filas de corrido. Volvé al primer Mi inmediatamente después del Si final. Repetí y subí el tempo solo si todos los ataques siguen claros.",
     ], "Toco dos vueltas completas a 72 BPM sin perder el pulso ni los silencios.", "40 43 30 - | 30 33 22 33 | 40 40 32 - | 43 - 30 32"),
 ];
+
+const iniciacion: Level = {
+  id:"iniciacion", title:"Iniciación",
+  units: [
+    { title:"Primer sonido", lessons:firstSounds },
+    { title:"Pulso", lessons:pulse },
+    { title:"Diapasón", lessons:fretboard },
+    { title:"Primera línea", lessons:firstLine },
+  ],
+};
+
+export const levels = [iniciacion, fundamentos, ritmo, diapason, teoria, acompanamiento, estilos,
+  tecnicas, improvisacion, interpretacion].map((level, index) => ({
+    ...level, number:index+1, lessons:level.units.flatMap(unit => unit.lessons),
+  }));
+const entries = levels.flatMap(level => level.units.flatMap(unit =>
+  unit.lessons.map(lesson => ({ level, unit, lesson }))
+));
+export const lessons = entries.map(entry => entry.lesson);
+export const catalogue = new Map(entries.map((entry,index) => [
+  entry.lesson.id, { ...entry, number:index+1, prerequisite:lessons[index-1]?.id },
+]));
+
+// Keep published versions here when retiring or replacing a lesson.
+const historical: Lesson[] = [];
+const versions = new Map([...historical, ...lessons].map(l => [l.id + "@" + l.version, l]));
+export function lessonVersion(id: string, version: number) {
+  return Number.isInteger(version) ? versions.get(id + "@" + version) : undefined;
+}

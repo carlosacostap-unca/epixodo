@@ -63,7 +63,7 @@ assert.deepEqual(stalled.visible.map(e=>e.time),[0,12]);
 assert.equal(stalled.position(12.25).beat,12.25);
 assert.equal(stalled.position(12.25).event.turn,4);
 assert.equal(stalled.plan.length,3);
-const halfSpeed = clock(sequence(lessons.at(-1), {...range, first:1,last:2}), 36, -4, true);
+const halfSpeed = clock(sequence(lessons[11], {...range, first:1,last:2}), 36, -4, true);
 for (let i=0; i < (4 + 20 * 8) * 60 / 36; i+=0.01) halfSpeed.tick(i);
 assert.equal(halfSpeed.visible.filter(e => e.bar === -1).length, 4);
 for (let i=0; i<20; i++) {

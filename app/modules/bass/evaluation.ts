@@ -1,17 +1,20 @@
 import type { Lesson } from "./course";
 import { cents } from "./detector";
 import { noteAt, pitch } from "./practice";
-import type { ScheduledStep, Step } from "./sequence";
+import { manualReason, sequence, type ScheduledStep, type Step } from "./sequence";
 import type { Observation } from "./tracker";
 
 export function plan(steps: Step[], start: number, bpm: number): ScheduledStep[] {
   let time = start;
-  return steps.map((step, index) => {
-    const duration = step.beats * 60 / bpm;
-    const event = { ...step, time, duration, index };
+  const events: ScheduledStep[] = [];
+  for (const step of steps) {
+    if (step.note?.hold) continue;
+    const beats = step.beats * (step.note?.span ?? 1);
+    const duration = beats * 60 / bpm;
+    events.push({ ...step, beats, time, duration, index:events.length });
     time += duration;
-    return event;
-  });
+  }
+  return events;
 }
 
 function median(values: number[]) {
@@ -80,8 +83,9 @@ export function validReport(value: unknown, lesson: Lesson): value is PracticeRe
       !Number.isFinite(r.bpm) || ![1,.75,.5].some(speed => Number.isInteger(r.bpm/speed) && r.bpm/speed >= 40 && r.bpm/speed <= 200) ||
       !counts.every(k => Object.hasOwn(r,k) && Number.isSafeInteger(r[k]) && r[k] >= 0)) return false;
   if (r.first > r.last || r.last >= lesson.bars.length) return false;
-  const steps = lesson.bars.slice(r.first, r.last+1).flat();
-  const notes = steps.filter(Boolean).length;
+  if (manualReason(lesson,r,r.bpm)) return false;
+  const steps = plan(sequence(lesson,{ ...r, repeat:false, countIn:false }),0,r.bpm);
+  const notes = steps.filter(step => step.note).length;
   const played = r.notes - r.missed;
   if (r.notes > notes || r.rests > steps.length-notes || r.notes+r.rests+r.unknown !== steps.length ||
       r.pitchHits > played || r.rhythmHits > played || (!r.calibrated && r.rhythmHits !== 0) || r.quiet > r.rests ||

@@ -1,0 +1,14 @@
+[
+  ["primer-pulso",1,"Tu primer pulso",60,[[{"string":4,"fret":0},null,{"string":4,"fret":0},null]]],
+  ["alternar",1,"Índice y medio",60,[[{"string":3,"fret":0},{"string":3,"fret":0},{"string":3,"fret":0},{"string":3,"fret":0}]]],
+  ["apagar",1,"Silencios limpios",60,[[{"string":3,"fret":0},{"string":3,"fret":0},null,null]]],
+  ["cuatro",1,"Contar hasta cuatro",64,[[{"string":4,"fret":0},{"string":4,"fret":0},{"string":3,"fret":0},{"string":3,"fret":0}]]],
+  ["espacio",1,"Notas y espacios",64,[[{"string":4,"fret":0},null,{"string":3,"fret":0},null],[{"string":4,"fret":0},{"string":4,"fret":0},null,{"string":3,"fret":0}]]],
+  ["corcheas",1,"Dos notas por pulso",56,[[{"string":3,"fret":0},{"string":3,"fret":0},{"string":3,"fret":0},{"string":3,"fret":0},{"string":3,"fret":0},{"string":3,"fret":0},{"string":3,"fret":0},{"string":3,"fret":0}],[{"string":3,"fret":0},{"string":3,"fret":0},{"string":3,"fret":0},null,{"string":3,"fret":0},{"string":3,"fret":0},{"string":3,"fret":0},null]]],
+  ["traste",1,"Tu primera nota pisada",58,[[{"string":4,"fret":0},null,{"string":4,"fret":3},null]]],
+  ["mapa",1,"Mi, Sol, La y Do",60,[[{"string":4,"fret":0},{"string":4,"fret":3},{"string":3,"fret":0},{"string":3,"fret":3}],[{"string":3,"fret":3},{"string":3,"fret":0},{"string":4,"fret":3},{"string":4,"fret":0}]]],
+  ["cruzar",1,"De Re a Sol",60,[[{"string":2,"fret":0},{"string":2,"fret":2},{"string":1,"fret":0},{"string":1,"fret":2}],[{"string":1,"fret":0},{"string":2,"fret":2},{"string":2,"fret":0},null]]],
+  ["quinta",1,"Tónica y quinta",64,[[{"string":4,"fret":0},null,{"string":3,"fret":2},null],[{"string":4,"fret":0},{"string":4,"fret":0},{"string":3,"fret":2},null]]],
+  ["motivo",1,"Una idea con variación",68,[[{"string":3,"fret":0},{"string":3,"fret":3},{"string":2,"fret":2},null],[{"string":3,"fret":0},{"string":3,"fret":3},{"string":2,"fret":2},{"string":3,"fret":3}]]],
+  ["linea",1,"Cuatro compases seguidos",72,[[{"string":4,"fret":0},{"string":4,"fret":3},{"string":3,"fret":0},null],[{"string":3,"fret":0},{"string":3,"fret":3},{"string":2,"fret":2},{"string":3,"fret":3}],[{"string":4,"fret":0},{"string":4,"fret":0},{"string":3,"fret":2},null],[{"string":4,"fret":3},null,{"string":3,"fret":0},{"string":3,"fret":2}]]]
+]

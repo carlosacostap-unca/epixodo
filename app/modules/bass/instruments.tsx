@@ -7,7 +7,7 @@ import { createCoach } from "./coach";
 import { ReportSummary, Review } from "./report";
 import { maxRounds, type PracticeReport } from "./evaluation";
 import { Tablature, describe } from "./tablature";
-import { sequence } from "./sequence";
+import { beatLabel, manualReason, sequence } from "./sequence";
 import { initialMix, timbres, type Mix, type Timbre } from "./sounds";
 import type { Lesson, Position } from "./course";
 import { pitch } from "./practice";
@@ -92,11 +92,12 @@ export function Exercise({ lesson, audio, bpm, onTempo, attached, attach }: {
   const coaching = state.status !== "idle";
   const calibrating = state.status === "timing";
   const ready = status === "ready";
-  const evaluate = ready && !guideOnly;
   const last = state.lesson === lesson.id ? state.last : undefined;
   const [speed, setSpeed] = useState(1);
   const [range, setRange] = useState({ first: 0, last: lesson.bars.length - 1, repeat: false, countIn: false });
   const effective = speed * bpm;
+  const manual = manualReason(lesson,range,effective);
+  const evaluate = ready && !guideOnly && !manual;
   const canAdapt = evaluate && speed === 1 && state.delay !== null;
   const drill = state.drill;
   const section = drill ? { ...range, first:drill.bar, last:drill.bar, repeat:false } : range;
@@ -125,9 +126,9 @@ export function Exercise({ lesson, audio, bpm, onTempo, attached, attach }: {
     coach.start(lesson,original,target,evaluate ? "scored" : "guided",adaptive && evaluate && state.delay !== null);
   }
   const steps = sequence(lesson,section);
-  const upcoming = steps.slice(Math.max(0,(event?.index ?? -1)+1)).find(step => step.note)
+  const upcoming = steps.slice(Math.max(0,(event?.index ?? -1)+1)).find(step => step.note && !step.note.hold)
     ?? (section.repeat ? steps.find(step=>step.note) : undefined);
-  const nextBeat = upcoming && (Math.floor(upcoming.beat)+1) + (upcoming.beat % 1 ? " y" : "");
+  const nextBeat = upcoming && (Math.floor(upcoming.beat)+1) + (upcoming.beat % 1 ? " " + beatLabel(upcoming.beat) : "");
   function update(value: number) {
     if (!Number.isInteger(value) || value < 40 || value > 200) return;
     player.tempo(playing ? value * speed : value);
@@ -192,6 +193,23 @@ export function Exercise({ lesson, audio, bpm, onTempo, attached, attach }: {
           setRange({...range, repeat:e.target.checked});
         }} /> Repetir</label>
       </div>
+      {lesson.sections && <div className={styles.row}>
+        <label>Ensayar
+          <select className={ui.control + " px-2"} value={range.first + "-" + range.last} onChange={e => {
+            player.stop();
+            const [first,last] = e.target.value.split("-").map(Number);
+            setRange({...range,first,last});
+          }}>
+            <option value={"0-" + (lesson.bars.length-1)}>Pieza completa</option>
+            {lesson.sections.map(part => <option key={part.first} value={part.first + "-" + part.last}>
+              {part.name} · {part.first+1}–{part.last+1}
+            </option>)}
+            {!(range.first === 0 && range.last === lesson.bars.length-1) &&
+              !lesson.sections.some(part=>part.first === range.first && part.last === range.last) &&
+              <option disabled value={range.first + "-" + range.last}>Tramo personalizado</option>}
+          </select>
+        </label>
+      </div>}
       {lesson.bars.length > 1 && <div className={styles.row}>
         {(["first","last"] as const).map(edge => <label key={edge}>
           {edge === "first" ? "Desde el compás" : "Hasta el compás"}
@@ -202,6 +220,7 @@ export function Exercise({ lesson, audio, bpm, onTempo, attached, attach }: {
             disabled={edge === "first" ? n > range.last : n < range.first}>{n+1}</option>)}</select>
         </label>)}
       </div>}
+      {manual ? <p className={styles.caption}><strong>Solo guía · Autoevaluación</strong> · {manual}</p> :
       <div className={styles.row}>
         <label title="Requiere entrada y ritmo calibrados, con velocidad al 100 %">
           <input type="checkbox" checked={adaptive && canAdapt} disabled={coaching || !canAdapt}
@@ -226,12 +245,15 @@ export function Exercise({ lesson, audio, bpm, onTempo, attached, attach }: {
             {state.delay} ms
           </label>}
         </>}
-      </div>
-      {!coaching && <p className={styles.caption}>{!ready ?
+      </div>}
+      {!coaching && !manual && <p className={styles.caption}>{!ready ?
         "Tocar te guía con cuatro pulsos de entrada. Para recibir correcciones, conectá el bajo y calibrá la entrada." :
         guideOnly ? "Vas a tocar sin calificación." : state.delay === null ?
         "Para medir el ritmo, usá auriculares y calibrá con ocho pulsaciones de Mi al aire, una por clic. El ajuste incluye tu reacción." :
         "Tocá con auriculares. El ajuste se resta al ataque de cada nota."}</p>}
+      {!manual && !guideOnly && ready && !coaching && <p className={styles.caption}>
+        El informe mide altura, ritmo calibrado y silencios. Revisá vos la digitación, los acentos y cuánto sostenés cada nota.
+      </p>}
       {message && <p role="status" className={styles.caption}>{message}</p>}
     </div>
     <Tablature lesson={lesson} playback={calibrating ? idle : playback} player={player} input={input}

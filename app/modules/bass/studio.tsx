@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import ui from "../../components/workspace-screen.module.css";
-import { blocks, goal, lessons, units, type Lesson } from "./course";
+import { blocks, catalogue, goal, lessons, lessonVersion, levels, type Lesson } from "./course";
 import { clock, position, results, type HistoryPage, type Progress } from "./practice";
 import { Exercise, Fretboard, useInstruments } from "./instruments";
 import Connection from "./connection";
@@ -22,7 +22,7 @@ function History({ report, page, change }: { report: Report; page: number; chang
     <ol className="mt-3 divide-y divide-(--workspace-border)">
       {history.items.map(item => <li className="py-4" key={item.session_key}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-semibold">{lessons.find(l => l.id === item.lesson_id)?.title ?? item.lesson_id}</h3>
+          <h3 className="font-semibold">{lessonVersion(item.lesson_id,item.lesson_version)?.title ?? item.lesson_id}</h3>
           <span className="text-sm text-(--accent)">{results[item.assessment]}</span>
         </div>
         <p className={styles.caption}>{dateText(item.practice_date)} · {clock(item.active_seconds)} min · {item.tempo_bpm} BPM</p>
@@ -79,17 +79,36 @@ function Finish({ session, lesson }: { session: Session; lesson: Lesson }) {
 }
 
 function Course({ selected, summary, choose }: { selected: Lesson; summary: Progress; choose: (lesson: Lesson) => void }) {
+  const achieved = new Set(summary.learned);
+  const active = catalogue.get(selected.id)?.level;
+  const next = lessons.find(l => l.id === summary.next);
   return <nav className={styles.course} aria-label="Recorrido de bajo" id="recorrido">
     <h2 className={ui.panelTitle}>Tu recorrido</h2>
-    <p className={styles.caption}>{summary.learned.length} de 12 lecciones logradas</p>
-    {units.map((unit, i) => <div key={unit}>
-      <h3 className={styles.unit}>{unit}</h3>
-      {lessons.slice(3*i, 3*i+3).map((lesson,j) => <button key={lesson.id} aria-current={lesson === selected}
-        onClick={() => choose(lesson)} className={styles.lesson}>
-        <span>{String(3*i+j+1).padStart(2,"0")}</span>{lesson.title}
-        {summary.learned.includes(lesson.id) ? <span aria-label="Lograda">✓</span> : lesson.id === summary.next && <span aria-label="Recomendada">◆</span>}
-      </button>)}
-    </div>)}
+    <p className={styles.caption}>{achieved.size} de {lessons.length} lecciones logradas</p>
+    <div className={styles.track} aria-hidden="true">
+      {levels.map(level => <span key={level.id} style={{flex:level.lessons.length}}>
+        <i style={{width:100 * level.lessons.filter(l=>achieved.has(l.id)).length / level.lessons.length + "%"}} />
+      </span>)}
+    </div>
+    {next && next !== selected && <button className={styles.returnTo} onClick={()=>choose(next)}>
+      Retomar · {next.title}</button>}
+    {levels.map(level => {
+      const learned = level.lessons.filter(l=>achieved.has(l.id)).length;
+      return <details className={styles.level} key={level.id} open={active === level}>
+        <summary data-current={active === level}>
+          <span>{level.number}. {level.title}</span>
+          <small>{learned === level.lessons.length && "✓ "}{learned} de {level.lessons.length}</small>
+        </summary>
+        {level.units.map(unit => <div key={unit.title}>
+          <h3 className={styles.unit}>{unit.title}</h3>
+          {unit.lessons.map(lesson => <button key={lesson.id} aria-current={lesson === selected}
+            onClick={() => choose(lesson)} className={styles.lesson}>
+            <span>{String(catalogue.get(lesson.id)?.number).padStart(2,"0")}</span>{lesson.title}
+            {achieved.has(lesson.id) ? <span aria-label="Lograda">✓</span> : lesson === next && <span aria-label="Recomendada">◆</span>}
+          </button>)}
+        </div>)}
+      </details>;
+    })}
   </nav>;
 }
 
@@ -131,8 +150,13 @@ export default function Studio({ date, owner }: { date: string; owner: string })
 
   const report = loaded?.key === key ? loaded.report : undefined;
   const summary = report?.summary;
-  const selectedId = draft?.data.lesson_id ?? selection ?? summary?.next;
-  const lesson = lessons.find(l => l.id === selectedId) ?? lessons[0];
+  const selectedId = selection ?? summary?.next;
+  const lesson = (draft ? lessonVersion(draft.data.lesson_id,draft.data.lesson_version)
+    : selectedId ? catalogue.get(selectedId)?.lesson : undefined) ?? lessons[0];
+  const entry = catalogue.get(lesson.id);
+  const previous = entry?.prerequisite && catalogue.get(entry.prerequisite)?.lesson;
+  const complete = summary?.learned.length === lessons.length;
+  const graduated = summary && levels[0].lessons.every(l => summary.learned.includes(l.id));
   const bpm = draft?.data.tempo_bpm ?? customTempo ?? lesson.bpm;
   const offset = draft?.offset ?? summary?.offsets[lesson.id] ?? 0;
   const played = draft?.data.active_seconds ?? 0;
@@ -178,13 +202,15 @@ export default function Studio({ date, owner }: { date: string; owner: string })
             <section className={ui.panel + " min-w-0 overflow-hidden"}>
               <div className="p-4 sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className={styles.kicker}>Lección {lessons.indexOf(lesson)+1} · {units[Math.floor(lessons.indexOf(lesson)/3)]}
+                  <p className={styles.kicker}>{entry ? "Nivel " + entry.level.number + " · " + entry.level.title + " · Lección " + entry.number : "Lección anterior"}
                     {!draft && summary?.next === lesson.id && " · Recomendada"}</p>
                   {!draft && <a className="text-sm underline underline-offset-4 lg:hidden" href="#recorrido">Ver recorrido</a>}
                 </div>
-                {summary?.learned.length === 12 && <p>Recorrido completo. Elegí cualquier lección para practicar.</p>}
+                {complete ? <p className={styles.milestone}>Práctica libre · Completaste las {lessons.length} lecciones. Elegí cualquier nivel para repasar.</p>
+                  : graduated && lesson === levels[1].lessons[0] && <p className={styles.milestone}>¡Completaste Iniciación! Ya podés seguir con el nivel 2.</p>}
                 <h2 id="leccion" tabIndex={-1} className={styles.title}>{lesson.title}</h2>
                 <p className="mt-2">{lesson.objective}</p>
+                {entry && <p className={styles.caption}>{entry.unit.title !== lesson.title && entry.unit.title + " · "}{previous ? "Antes te sugerimos practicar «" + previous.title + "»." : "Podés empezar desde cero."}</p>}
                 <div className="mt-5 flex flex-wrap items-center gap-3">
                   <div className="mr-auto">
                     <p className={styles.caption}>{blocks[index].name} · restante</p>
@@ -204,7 +230,7 @@ export default function Studio({ date, owner }: { date: string; owner: string })
                 </ol>
                 <p aria-live="polite" className="mt-4 leading-relaxed">{lesson.steps[index]}</p>
               </div>
-              <Exercise key={lesson.id} lesson={lesson} audio={audio} bpm={bpm}
+              <Exercise key={lesson.id + "@" + lesson.version} lesson={lesson} audio={audio} bpm={bpm}
                 attached={draft?.data.practice_report} attach={draft ? value=>session.update({practice_report:value}) : undefined}
                 onTempo={value => { setTempo(value); session.update({ tempo_bpm: value }); }} />
             </section>

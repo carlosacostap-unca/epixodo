@@ -1,5 +1,5 @@
 import { pitch } from "./practice";
-import type { Position } from "./course";
+import type { Note } from "./course";
 import type { ScheduledStep } from "./sequence";
 
 export const timbres = { clean: "Limpio", warm: "Cálido", funk: "Funk", pick: "Púa", slap: "Slap" };
@@ -16,8 +16,8 @@ const corrections = {
   slap: [[1,10],[2,6],[0,9],[0,11],[0,2],[0,1],[0,0]],
 };
 
-export function sampleFor(note: Position, sound: Timbre) {
-  const attack = sound === "pick" || sound === "slap" ? sound : "finger";
+export function sampleFor(note: Note, sound: Timbre) {
+  const attack = note.articulation === "slap" ? "slap" : sound === "pick" || sound === "slap" ? sound : "finger";
   const hz = pitch(note.string, note.fret).hz;
   const target = 69 + 12 * Math.log2(hz / 440);
   const i = midi.reduce((best, key, index) => Math.abs(key - target) < Math.abs(midi[best] - target) ? index : best, 0);
@@ -31,7 +31,7 @@ export function sampleFor(note: Position, sound: Timbre) {
 }
 
 const cache = new Map<string, AudioBuffer>();
-export async function loadSamples(context: AudioContext, notes: Position[], sound: Timbre, signal: AbortSignal) {
+export async function loadSamples(context: AudioContext, notes: Note[], sound: Timbre, signal: AbortSignal) {
   const urls = new Set(notes.map(note => sampleFor(note, sound).url));
   const loaded = await Promise.all([...urls].map(async url => {
     if (cache.has(url)) return true;
@@ -86,15 +86,32 @@ export function createVoices(context: AudioContext, mix: Mix) {
     return voice(osc, dest, time, duration, volume);
   }
 
-  function bass(note: Position, sound: Timbre, time: number, duration: number) {
+  function bass(note: Note, sound: Timbre, time: number, duration: number) {
     const { url, rate, hz, offset } = sampleFor(note, sound);
     const buffer = cache.get(url);
-    if (!buffer) {
-      return [1, 2, 3].map(n => sine(hz * n, output.bass, time, duration, 0.22 / n));
+    const level = note.accent ? 1.3 : 1;
+    // Change pitch on a single voice so a slide or legato never reattacks.
+    function bend(parameter: AudioParam, base: number) {
+      if (note.target === undefined) return;
+      const target = base * 2 ** ((note.target - note.fret) / 12);
+      const cell = duration / (note.span ?? 1);
+      parameter.setValueAtTime(base,time + cell * .15);
+      if (note.articulation === "s") parameter.exponentialRampToValueAtTime(target,time + cell * .7);
+      else parameter.setValueAtTime(target,time + cell / 2);
+    }
+    if (!buffer || (note.span && (buffer.duration - offset) / rate < duration)) {
+      const harmonics = note.articulation === "slap" ? [1,2,3,6,9] : [1,2,3];
+      return harmonics.map(n => {
+        const osc = context.createOscillator();
+        osc.frequency.setValueAtTime(hz*n,time);
+        bend(osc.frequency,hz*n);
+        return voice(osc, output.bass, time, duration, level * .18 / n, 0, n > 1);
+      });
     }
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = rate;
+    bend(source.playbackRate,rate);
     let dest: AudioNode = output.bass;
     if (sound === "warm" || sound === "funk") {
       const filter = context.createBiquadFilter();
@@ -107,7 +124,7 @@ export function createVoices(context: AudioContext, mix: Mix) {
       filter.connect(dest);
       dest = filter;
     }
-    return [voice(source, dest, time, duration, 1.8, offset, false)];
+    return [voice(source, dest, time, duration, 1.8 * level, offset, false)];
   }
 
   function percussion(time: number, beat: number) {
@@ -131,7 +148,7 @@ export function createVoices(context: AudioContext, mix: Mix) {
     bass,
     schedule(event: ScheduledStep, sound: Timbre, standalone: boolean) {
       const { beat, time, duration, note, bar } = event;
-      const cancel = note ? bass(note, sound, time, duration) : [];
+      const cancel = note && !note.hold ? bass(note, sound, time, duration * (note.span ?? 1)) : [];
       if (Number.isInteger(beat)) {
         cancel.push(sine(beat ? 820 : 1350, output.click, time, 0.055, beat ? 0.16 : 0.25));
         if (bar >= 0 && !standalone) cancel.push(...percussion(time, beat));

@@ -23,7 +23,7 @@ export function useLocalDay() {
   return day;
 }
 
-type Summary = { started: boolean; date: string; today: number; recommendation: string };
+type Summary = { started: boolean; date: string; today: number; recommendation: string; learned: number; total: number; goal: number };
 
 export default function BassToday() {
   const date = useLocalDay();
@@ -46,8 +46,8 @@ export default function BassToday() {
   }, [date]);
   if (!summary?.started || summary.date !== date) return null;
   return <section className={ui.panel + " mb-5 flex flex-wrap items-center justify-between gap-3 px-5 py-4"}>
-    <div><h2 className={ui.panelTitle}>Bajo · {Math.floor(summary.today / 60)} de 30 min</h2>
-      <p className="text-sm text-(--workspace-muted)">{summary.today >= 1800 && "Meta cumplida · "}{summary.recommendation}</p>
+    <div><h2 className={ui.panelTitle}>Bajo · {Math.floor(summary.today / 60)} de {summary.goal / 60} min</h2>
+      <p className="text-sm text-(--workspace-muted)">{summary.today >= summary.goal && "Meta cumplida · "}{summary.recommendation} · {summary.learned} de {summary.total} lecciones logradas</p>
     </div>
     <Link prefetch={false} href="/bajo" className={ui.button}>Continuar práctica</Link>
   </section>;

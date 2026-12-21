@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import type { createPlayer, Playback } from "./audio";
 import type { BassInput } from "./input";
-import type { Lesson, Position } from "./course";
+import type { Lesson, Note } from "./course";
 import type { Correction } from "./evaluation";
-import type { Segment } from "./sequence";
+import { beatLabel, type Segment } from "./sequence";
 import { pitch } from "./practice";
 import { feedback } from "./report";
 import styles from "./bass.module.css";
@@ -11,8 +11,17 @@ import tab from "./tablature.module.css";
 import ui from "../../components/workspace-screen.module.css";
 
 const strings = [1,2,3,4];
-export function describe({string, fret}: Position) {
-  return "Cuerda " + string + ", " + (fret ? "traste " + fret : "al aire") + ", " + pitch(string, fret).label;
+function fretMark(note: Note) {
+  if (note.hold) return "—";
+  if (note.articulation === "slap") return "T" + note.fret;
+  return String(note.fret) + (note.articulation ? note.articulation + note.target : "");
+}
+
+export function describe({string, fret, hold, accent, articulation, target}: Note) {
+  const action = { s:"deslizá", h:"ligá hacia arriba", p:"ligá hacia abajo", slap:"golpeá con pulgar" };
+  const gesture = articulation ? " · " + action[articulation] + (target === undefined ? "" : " al " + target) : "";
+  return (hold ? "Sostené · " : accent ? "Acentuá · " : "") + "Cuerda " + string + ", " +
+    (fret ? "traste " + fret : "al aire") + ", " + pitch(string, fret).label + gesture;
 }
 
 type ScoreProps = {
@@ -24,28 +33,27 @@ function symbol(c: Correction) {
   return c.result === "correct" ? "✓" : c.result === "unknown" ? "?" : "!";
 }
 
-function beatLabel(beat: number) {
-  return Number.isInteger(beat) ? beat + 1 : "y";
-}
-
 function Fixed({ lesson, playback, corrections, range }: ScoreProps) {
   const { event, standalone } = playback;
   const page = !standalone && event ? (event.bar < 0 ? range.first : event.bar) : undefined;
   return <div className={tab.fixed}>
     {lesson.bars.map((bar, index) => {
       if (page !== undefined ? page !== index : index < range.first || index > range.last) return null;
-      return <div key={index} className={styles.bar} aria-label={"Compás " + (index + 1)}>
+      // Keep the two halves of dense bars legible even on narrow phones.
+      return (bar.length === 16 ? [0,8] : [0]).map(start =>
+        <div key={index+"-"+start} className={styles.bar} aria-label={"Compás " + (index + 1)}>
         <div aria-hidden="true" className={styles.column}><small>#{index + 1}</small>
           {strings.map(s => <span key={s} aria-hidden="true">{pitch(s, 0).name}</span>)}
         </div>
-        {bar.map((note,i) => {
+        {bar.slice(start,start+8).map((note,offset) => {
+          const i = start + offset;
           const beat = i * 4 / bar.length;
           const correction = corrections?.find(c=>c.bar===index && c.column===i);
           return <div key={i} className={styles.column} data-result={correction?.result}
             data-active={event && event.bar >= 0 && (standalone ? event.beat === Math.floor(beat) : event.bar === index && event.column === i)}>
             <span className="sr-only">{beatLabel(beat) + ", " + (note ? describe(note) : "silencio")}</span>
-            <small aria-hidden="true">{beatLabel(beat)}</small>
-            {strings.map(s => <span aria-hidden="true" key={s}>{note?.string === s && <b>{note.fret}</b>}</span>)}
+            <small aria-hidden="true">{note?.accent && ">"}{beatLabel(beat)}</small>
+            {strings.map(s => <span aria-hidden="true" key={s}>{note?.string === s && <b data-gesture={!!note.articulation}>{fretMark(note)}</b>}</span>)}
             {!note && <strong aria-hidden="true">×</strong>}
             {correction && <em title={feedback(correction)} className={styles.verdict}>
               <span aria-hidden="true">{symbol(correction)}</span>
@@ -53,7 +61,7 @@ function Fixed({ lesson, playback, corrections, range }: ScoreProps) {
             </em>}
           </div>;
         })}
-      </div>;
+      </div>);
     })}
   </div>;
 }
@@ -91,15 +99,15 @@ function Moving({lesson, playback, player, range, corrections}: ScoreProps) {
       const label = bar === -1 ? "Cuenta previa" : "Compás " + (bar+1) + ", " + (note ? describe(note) : "silencio");
       columns.push(<div key={at} className={tab.beat} style={{left:"calc(" + (at-origin) + " * var(--step))"}}
         data-active={event?.offset === at} data-result={correction?.result} data-first={!column} data-beat={at}>
-        <small>{beatLabel(beat)}</small>
+        <small>{note?.accent && ">"}{beatLabel(beat)}</small>
         <span className="sr-only">{label}{correction && ". " + feedback(correction)}</span>
-        {note ? <b style={{"--lane":note.string} as CSSProperties}>{note.fret}</b> :
+        {note ? <b data-gesture={!!note.articulation} style={{"--lane":note.string} as CSSProperties}>{fretMark(note)}</b> :
           <strong>{bar === -1 ? column+1 : "×"}</strong>}
         {correction && <em title={feedback(correction)}>{symbol(correction)}</em>}
       </div>);
     });
   }
-  return <div className={tab.neck} aria-label="Tablatura en movimiento">
+  return <div className={tab.neck} data-dense={lesson.bars.some(bar=>bar.length===16)} aria-label="Tablatura en movimiento">
     <div className={tab.tuning}>{strings.map(s=><span key={s}>{pitch(s,0).name}</span>)}</div>
     <div className={tab.window}>
       <div className={tab.strings} aria-hidden="true">{strings.map(s=><i key={s} />)}</div>
@@ -220,6 +228,9 @@ export function Tablature(props: Props) {
     </p>}
     <p className={tab.legend}>{still ? "Leé de izquierda a derecha." : "Tocá al cruzar la línea."}
       {" "}<b>0</b> al aire · <b>1–12</b> traste · <b>×</b> silencio
+      {props.lesson.bars.some(bar=>bar.some(n=>n?.hold)) && " · — sostené sin volver a pulsar"}
+      {props.lesson.bars.some(bar=>bar.some(n=>n?.accent)) && " · > acento"}
+      {props.lesson.bars.some(bar=>bar.some(n=>n?.articulation)) && " · s deslizá · h ligado ascendente · p descendente · T pulgar"}
       {(scored || corrections) && " · ✓ acierto · ! corregir · ? sin evaluar"}
       {drill && " · El informe original se conserva."}</p>
   </div>;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getTodayDateOnly, isValidDateOnly } from "../../lib/tasks";
-import { goal, lessons, type Lesson } from "./course";
+import { goal, lessonVersion, type Lesson } from "./course";
 import { position, type Practice, type Progress } from "./practice";
 import { validReport } from "./evaluation";
 
@@ -17,7 +17,7 @@ const key = "epixodo:bass";
 function restore(owner: string): Draft | null {
   try {
     const draft: Draft = JSON.parse(sessionStorage.getItem(key) ?? "null");
-    const lesson = lessons.find(l => l.id === draft?.data.lesson_id);
+    const lesson = draft?.data && lessonVersion(draft.data.lesson_id, draft.data.lesson_version);
     if (draft?.owner === owner && lesson &&
         isValidDateOnly(draft.data.practice_date) && draft.elapsed >= 0 && draft.offset >= 0 &&
         draft.offset + draft.elapsed / 1000 <= goal) {

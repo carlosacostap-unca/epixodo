@@ -1,11 +1,11 @@
-import type { Lesson, Position } from "./course";
+import type { Lesson, Note } from "./course";
 
 export type Step = {
   bar: number;
   column: number;
   beat: number;
   beats: number;
-  note: Position | null;
+  note: Note | null;
 };
 export type ScheduledStep = Step & { time: number; duration: number; index: number };
 export type TransportEvent = ScheduledStep & { turn: number; offset: number };
@@ -19,6 +19,18 @@ export function sequence(lesson: Lesson, range: Segment): Step[] {
   });
 }
 
+// The tracker needs a stable pitch window plus time to distinguish a new onset.
+// Keep existing eighth-note reports valid up to 200 BPM (150 ms).
+export function manualReason(lesson: Lesson, range: Pick<Segment, "first" | "last">, bpm: number) {
+  if (lesson.manual) return lesson.manual;
+  if (lesson.bars.slice(range.first, range.last+1).some(bar => 240 / bar.length / bpm < .15))
+    return "A esta velocidad el detector puede confundir ataques. Bajá el tempo para recibir correcciones.";
+}
+
+export function beatLabel(beat: number) {
+  return Number.isInteger(beat) ? String(beat + 1) : ["", "e", "y", "a"][(beat % 1) * 4];
+}
+
 const count = Array.from({ length: 4 }, (_, beat) => ({ bar: -1, column: beat, beat, beats: 1, note: null }));
 
 // Negative indices are a one-time lead-in. Every subsequent start is relative
@@ -26,6 +38,7 @@ const count = Array.from({ length: 4 }, (_, beat) => ({ bar: -1, column: beat, b
 export function transport(steps: Step[], start: number, index: number, bpm: number, repeat: boolean,
   schedule: (event: TransportEvent) => () => void, display: (event: TransportEvent) => void, turn = 1) {
   let next = start;
+  let attackTempo = bpm;
   let current: TransportEvent | undefined;
   let queued: { event: TransportEvent; cancel: () => void } | undefined;
   let length = 0;
@@ -58,7 +71,10 @@ export function transport(steps: Step[], start: number, index: number, bpm: numb
     while (true) {
       if (index === steps.length) { index = 0; turn++; }
       const step = index < 0 ? count[4 + index] : steps[index];
-      const duration = 60 * step.beats / bpm;
+      // A sustained voice has already been scheduled for its full length.
+      // Apply tempo changes at the next attack or silence.
+      if (!step.note?.hold) attackTempo = bpm;
+      const duration = 60 * step.beats / attackTempo;
       const offset = index < 0 ? index : (turn - 1) * length + offsets[index];
       const event = { ...step, time: next, duration, index, offset, turn };
       next += duration;

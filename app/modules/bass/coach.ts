@@ -2,7 +2,7 @@ import type { createPlayer, Guide } from "./audio";
 import type { Lesson } from "./course";
 import { attacks, calibrateTiming, evaluate, liveReview, nextDrill, plan, type Attempt, type Correction, type Drill } from "./evaluation";
 import type { BassInput } from "./input";
-import { clickSteps, sequence, type ScheduledStep, type Segment } from "./sequence";
+import { clickSteps, manualReason, sequence, type ScheduledStep, type Segment } from "./sequence";
 import { analyze } from "./tuner";
 import type { Observation } from "./tracker";
 
@@ -37,6 +37,7 @@ export function createCoach(input: BassInput, player: ReturnType<typeof createPl
   }
 
   function start(lesson: Lesson, range: Segment, tempo: number, mode: Exclude<Status,"idle">, adapt = false) {
+    if (mode === "scored" && manualReason(lesson,range,tempo)) return run(lesson,range,tempo,"guided",false);
     run(lesson, range, tempo, mode, adapt);
   }
 

@@ -1,4 +1,4 @@
-import { blocks, goal, lessons } from "./course";
+import { blocks, catalogue, goal, lessons } from "./course";
 import type { PracticeReport } from "./evaluation";
 
 export const results = { pending: "Sin evaluar", review: "Necesito repasar", learned: "Lo logré" };
@@ -34,7 +34,7 @@ export function progress(entries: ProgressEntry[], date: string) {
   const offsets: Record<string, number> = {};
   let total = 0, today = 0;
   for (const item of entries) {
-    if (item.assessment === "learned") learned.add(item.lesson_id);
+    if (item.assessment === "learned" && catalogue.has(item.lesson_id)) learned.add(item.lesson_id);
     total += item.active_seconds;
     if (item.practice_date === date) {
       today += item.active_seconds;
@@ -43,7 +43,8 @@ export function progress(entries: ProgressEntry[], date: string) {
   }
   // Entries are ordered by creation time, newest first.
   const latest = entries[0];
-  const next = latest?.assessment === "review" ? lessons.find(l => l.id === latest.lesson_id) : lessons.find(l => !learned.has(l.id));
+  const review = latest?.assessment === "review" ? lessons.find(l => l.id === latest.lesson_id) : undefined;
+  const next = learned.size === lessons.length ? undefined : review ?? lessons.find(l => !learned.has(l.id));
   return { date, total, today, offsets, learned: [...learned], next: next?.id, recommendation: next?.title ?? "Práctica libre" };
 }
 export type Progress = ReturnType<typeof progress>;

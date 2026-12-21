@@ -1,14 +1,14 @@
 import { z } from "zod";
 import { getAuthenticatedUser } from "../../lib/auth";
 import { isValidDateOnly } from "../../lib/tasks";
-import { goal, lessons } from "../../modules/bass/course";
+import { goal, lessons, lessonVersion } from "../../modules/bass/course";
 import { validReport, type PracticeReport } from "../../modules/bass/evaluation";
 import { history, readProgress, savePractice } from "../../modules/bass/store";
 
 const practice = z.strictObject({
   session_key: z.uuid(),
   practice_date: z.string().refine(isValidDateOnly),
-  lesson_id: z.string(),
+  lesson_id: z.string().max(80),
   lesson_version: z.number().int(),
   active_seconds: z.number().int().min(1).max(goal),
   tempo_bpm: z.number().int().min(40).max(200),
@@ -44,7 +44,8 @@ export async function GET(request: Request) {
     if (!Number.isSafeInteger(page) || page < 1 || page > 1000000) return respond({ error: "Página inválida." }, 400);
     const summary = await readProgress(owner, date);
     if (params.get("summary") === "1") {
-      return respond({ date, started: summary.total > 0, today: summary.today, recommendation: summary.recommendation });
+      return respond({ date, started: summary.total > 0, today: summary.today, recommendation: summary.recommendation,
+        learned: summary.learned.length, total: lessons.length, goal });
     }
     return respond({ summary, history: await history(owner, page) });
   });
@@ -61,7 +62,7 @@ export async function PUT(request: Request) {
       return respond({ error: "Revisá " + (labels[String(parsed.error.issues[0].path[0])] ?? "los datos de la práctica") + "." }, 400);
     }
     const data = parsed.data;
-    const lesson = lessons.find(l => l.id === data.lesson_id && l.version === data.lesson_version);
+    const lesson = lessonVersion(data.lesson_id, data.lesson_version);
     if (!lesson) {
       return respond({ error: "La lección o su versión no existe." }, 400);
     }

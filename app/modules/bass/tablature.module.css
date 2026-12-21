@@ -83,6 +83,8 @@
 }
 .line::after { bottom: 0; transform: rotate(180deg); }
 .belt { will-change: transform; }
+.neck[data-dense=true] { --step: max(8rem, 19cqw); }
+.beat b[data-gesture=true] { width: 1.55em; min-width: 2.75rem; border-radius: .55rem; font-size: 1rem; }
 .beat {
   --ink: var(--accent);
   --diameter: clamp(1.6rem, 4cqw, 2.25rem);

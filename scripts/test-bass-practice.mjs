@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mock } from "node:test";
 import { lessons } from "../app/modules/bass/course.ts";
 import { pitch } from "../app/modules/bass/practice.ts";
-import { sequence } from "../app/modules/bass/sequence.ts";
+import { manualReason, sequence } from "../app/modules/bass/sequence.ts";
 import { attacks, calibrateTiming, evaluate, plan, metrics, validReport, liveReview, nextDrill } from "../app/modules/bass/evaluation.ts";
 import { createTracker } from "../app/modules/bass/tracker.ts";
 
@@ -34,9 +34,13 @@ assert.equal(calibrateTiming(clicks,clicks.map((t,i)=>t+(i%2?.06:-.06))),0);
 assert.equal(calibrateTiming(clicks,[...delayed,10.32]),85);
 
 for(const lesson of lessons) {
-  for(const bpm of [30,60,91.5,200]) {
+  for(const bpm of new Set([30,60,91.5,100,200,lesson.bpm])) {
     const events=section(lesson,bpm);
     const result=evaluate(events,trace(events,ideal(events),.08),bpm,80);
+    if (manualReason(lesson,{first:0,last:lesson.bars.length-1},bpm)) {
+      if (result) assert.equal(validReport(result.report,lesson),false);
+      continue;
+    }
     assert.equal(metrics(result.report).overall,100,lesson.title+" "+bpm);
     assert.equal(result.report.streak,events.length);
     assert.ok(validReport(result.report,lesson));
@@ -93,12 +97,12 @@ assert.equal(nextDrill(score([one],null)),undefined);
 assert.equal(score([one,{...two,hz:0,length:.1}]).corrections[2].result,"unknown");
 assert.equal(metrics(score([one,two],null).report).rhythm,null);
 assert.equal(metrics(score([one,two],null).report).overall,null);
-const final=section(lessons.at(-1));
+const final=section(lessons[11]);
 const hits=ideal(final);
 hits.find(h=>h.time>=14).hz=196;
 assert.equal(evaluate(final,trace(final,hits),60,0).repeatBar,1);
 function drillTake(bpm, mistake, entire=false) {
-  const events=section(lessons.at(-1),bpm,entire?0:1,entire?3:1);
+  const events=section(lessons[11],bpm,entire?0:1,entire?3:1);
   const played=ideal(events);
   if(mistake) played.find(h=>h.time>=events.find(e=>e.bar===1).time).hz=196;
   return evaluate(events,trace(events,played),bpm,0);
@@ -137,7 +141,7 @@ const partial=evaluate(fifths,trace(fifths,ideal(fifths)).filter(f=>f.at<10.95||
 assert.equal(partial.report.unknown,1);
 assert.equal(metrics(partial.report).coverage,.875);
 assert.notEqual(metrics(partial.report).overall,null);
-console.log("Doce lecciones, calibración, omisiones, altura, pulso, silencios y cobertura verificados.");
+console.log("Cien lecciones, calibración, omisiones, altura, pulso, silencios y cobertura verificados.");
 
 // Drive the actual coach through a full calibrated attempt and its shorter
 // repeats. Only the hardware analyser and the playback clock are substituted.
@@ -174,7 +178,19 @@ function performTake(badBar) {
 }
 const coach=createCoach(input,player);
 const unsubscribe=coach.watch();
-const exercise=lessons.at(-1), range={first:0,last:3,countIn:false,repeat:false};
+for(const lesson of lessons) {
+  const range={first:0,last:lesson.bars.length-1,countIn:false,repeat:false};
+  for(const tempo of new Set([lesson.bpm,200])) {
+    if(!manualReason(lesson,range,tempo)) continue;
+    coach.start(lesson,range,tempo,"scored",true);
+    assert.equal(coach.snapshot().status,"guided");
+    assert.equal(publish,undefined);
+    finish(true);
+    assert.equal(coach.snapshot().last,undefined);
+    assert.equal(coach.snapshot().drill,undefined);
+  }
+}
+const exercise=lessons[11], range={first:0,last:3,countIn:false,repeat:false};
 coach.start(exercise,range,80,"timing");
 for(const t of clicks)publish({status:"note",onset:t,at:t+.12,hz:41.2,confidence:1});
 finish(true);
