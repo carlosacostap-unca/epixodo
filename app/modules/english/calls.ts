@@ -14,6 +14,7 @@ export const draftSchema = z.strictObject({
   call_key: z.uuid(), lesson: z.string().refine(id => lessons.some(item => item.id === id)), practice_date: date,
   lines: z.array(z.strictObject({
     speaker: z.enum(["student", "teacher"]), text: z.string().trim().min(1).max(32000),
+    stage: z.int().min(0).max(4).optional(),
   })).min(1).max(900),
 }).refine(data => data.lines.some(line => line.speaker === "student" && /[\p{L}\p{N}]/u.test(line.text)));
 export const selectionSchema = z.strictObject({ call_key: z.uuid(), index: z.int().min(0).max(39) });

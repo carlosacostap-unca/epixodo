@@ -85,6 +85,7 @@ export function PUT(request: Request) {
 }
 
 const liveOffer = z.strictObject({
+  handsFreeAt: z.int().min(0).max(goal - 1).optional(),
   planDate: z.string().refine(isValidDateOnly).optional(),
   lesson: z.string(), level: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   correction: z.enum(correctionModes).default(defaultCorrection),
@@ -117,7 +118,8 @@ export function POST(request: Request) {
       }
       const parsed = liveOffer.safeParse(await request.json().catch(() => null));
       if (!parsed.success) return respond({ error: "Conexión de voz inválida." }, 400);
-      const { lesson, level, scene, sdp, correction, selection, planDate } = parsed.data;
+      const { lesson, level, scene, sdp, correction, selection, planDate, handsFreeAt } = parsed.data;
+      if (handsFreeAt !== undefined && !planDate) return respond({ error: "Falta el plan diario." }, 400);
       const item = lessons.find(entry => entry.id === lesson);
       if (!item || (scene !== undefined && !item.turns[scene])) return respond({ error: "Escena inválida." }, 400);
       try {
@@ -127,7 +129,7 @@ export function POST(request: Request) {
         const notes = await memory(owner, lesson, selection);
         if (selection && (!notes.length || scene !== undefined)) return respond({ error: "Corrección inválida." }, 400);
         const context = plan ? plan.scene : selection ? notes[0].scene : scene === undefined ? undefined : sceneFor(item, scene);
-        return respond({ sdp: await connectLive(item, level, context, correction, sdp, signal, notes, plan || undefined) });
+        return respond({ sdp: await connectLive(item, level, context, correction, sdp, signal, notes, plan || undefined, handsFreeAt) });
       } catch {
         return respond({ error: "No se pudo iniciar la charla en vivo. Podés seguir por turnos." }, 502);
       }

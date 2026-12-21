@@ -79,6 +79,8 @@ export function preparePlan(owner: string, date: string) {
       plan = await design(owner, base, progress, {
         repasar: focusNotes(recent.slice(0, 8)).map(note => ({ area: labels[note.skill], frase: note.target, consejo: note.tip })),
         proximo: recent[0]?.summary.next, anterior: previous, objetivoAnterior: lastPlan?.goal,
+        claseOral: recent.find(call => call.summary.spokenResults?.length)?.summary.spokenResults?.map(item =>
+          ({ actividad: ["escucha","pronunciación","conversación","repaso","evaluación"][item.stage], logrado: item.passed })),
         retomar: previous?.quiz === false ? lastPlan?.quiz.right : undefined,
       });
     } catch {

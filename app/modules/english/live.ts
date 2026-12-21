@@ -1,6 +1,8 @@
 import type { Level } from "./coach";
 import { correctionInstruction, type CorrectionMode } from "./correction";
 import type { TranscriptLine } from "./memory";
+import { goal, stageAt } from "./day";
+import { voiceCue, voiceTimeline, wrapUp } from "./hands-free";
 
 export type ChangeCorrection = (mode: CorrectionMode) => Promise<boolean>;
 
@@ -10,11 +12,21 @@ type Config = {
   caption: (speaker: "student" | "teacher", text: string) => void;
   selection?: { call_key: string; index: number };
   planDate?: string;
+  handsFree?: {
+    elapsed: number;
+    seconds: () => number;
+    subscribe: (update: () => void) => () => void;
+    fallback: (seconds: number) => (() => void) | undefined;
+  };
   ended: (lines: TranscriptLine[]) => void;
   finish: (reason: string) => void; spoken: () => void;
 };
 
 export function changeCorrection(events: RTCDataChannel, signal: AbortSignal, mode: CorrectionMode) {
+  return instruct(events, signal, correctionInstruction(mode));
+}
+
+function instruct(events: RTCDataChannel, signal: AbortSignal, content: string) {
   return new Promise<boolean>(resolve => {
     if (signal.aborted || events.readyState !== "open") return resolve(false);
     const id = crypto.randomUUID();
@@ -38,7 +50,7 @@ export function changeCorrection(events: RTCDataChannel, signal: AbortSignal, mo
     try {
       events.send(JSON.stringify({
         type: "session.instructions.append", event_id: id, delegation_id: null,
-        content: correctionInstruction(mode),
+        content,
       }));
     } catch { cancel(); }
   });
@@ -65,13 +77,13 @@ export function transcript() {
   type Speaker = TranscriptLine["speaker"];
   const current: Partial<Record<Speaker, { line: TranscriptLine; end: number }>> = {};
   return {
-    append(speaker: Speaker, text: string, start: number, end: number) {
+    append(speaker: Speaker, text: string, start: number, end: number, stage?: number) {
       const active = current[speaker];
-      if (active && (start - active.end <= 1400 || !/[\p{L}\p{N}]/u.test(text))) {
+      if (active && active.line.stage === stage && (start - active.end <= 1400 || !/[\p{L}\p{N}]/u.test(text))) {
         active.line.text += text;
         active.end = end;
       } else {
-        const line = { speaker, text };
+        const line = { speaker, text, ...(stage !== undefined && { stage }) };
         lines.push(line);
         current[speaker] = { line, end };
       }
@@ -80,7 +92,8 @@ export function transcript() {
   };
 }
 
-export async function openLive({ owner, lesson, scene, level, correction, signal, ready, caption, finish, spoken, selection, ended, planDate }: Config) {
+export async function openLive({ owner, lesson, scene, level, correction, signal, ready, caption, finish, spoken, selection, ended, planDate, handsFree }: Config) {
+  if (signal.aborted) return;
   if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
     finish("Este navegador no admite voz en vivo. Podés seguir por turnos.");
     return;
@@ -91,10 +104,17 @@ export async function openLive({ owner, lesson, scene, level, correction, signal
   let microphone: MediaStream | undefined;
   let timer: number | undefined;
   let started = false;
+  let lastSpeech = 0;
+  let waiting = false;
+  let stopPrompt: (() => void) | undefined;
+  let prompted = 0;
+  let unsubscribe: (() => void) | undefined;
   const append = liveCaptions(caption, spoken);
   const dialogue = transcript();
   const fail = () => finish("Se cortó la conexión. Podés volver a llamar o seguir por turnos.");
   signal.addEventListener("abort", () => {
+    unsubscribe?.();
+    stopPrompt?.();
     window.clearTimeout(timer);
     microphone?.getTracks().forEach(track => track.stop());
     audio.pause();
@@ -128,14 +148,48 @@ export async function openLive({ owner, lesson, scene, level, correction, signal
     if (item.type === "session.started" && !started) {
       started = true;
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => finish("Terminó la charla de 9 minutos."), 9 * 60000);
+      if (handsFree) {
+        const { elapsed, seconds, subscribe } = handsFree;
+        const stopped = () => { if (!signal.aborted) finish("No se confirmó el cambio de actividad. Retomá la clase para continuar."); };
+        lastSpeech = prompted = elapsed;
+        waiting = true;
+        const next = voiceTimeline(elapsed, text => {
+          stopPrompt?.();
+          waiting = true;
+          prompted = lastSpeech = seconds();
+          return instruct(events, signal, text);
+        }, stopped);
+        unsubscribe = subscribe(() => {
+          const now = seconds();
+          if (now >= goal) return finish("Completaste los 15 minutos.");
+          next(now);
+          // An acknowledged instruction doesn't guarantee that the model will speak.
+          if (waiting && now - prompted >= (prompted === elapsed ? 5 : 8)) {
+            waiting = false;
+            stopPrompt = handsFree.fallback(now);
+            if (!stopPrompt) void instruct(events, signal, voiceCue(now)).then(ok => { if (!ok) stopped(); });
+          } else if (now < wrapUp && now - lastSpeech >= 22) {
+            lastSpeech = now;
+            void instruct(events, signal, "Si hay silencio, ofrecé ahora una pista oral breve para la actividad actual. No califiques el silencio.");
+          }
+        });
+        timer = window.setTimeout(() => finish("Terminó el tiempo de la clase."), (goal - elapsed) * 1000 + 1000);
+      } else timer = window.setTimeout(() => finish("Terminó la charla de 9 minutos."), 9 * 60000);
       ready(mode => changeCorrection(events, signal, mode));
     } else if (item.type === "session.closed") finish("Charla finalizada.");
     else if ((item.type === "error" || item.type === "session.error") && !item.client_event_id) fail();
     else if (started && typeof item.delta === "string" && item.delta &&
         ["session.input_transcript.delta", "session.output_transcript.delta"].includes(item.type)) {
       const speaker = item.type === "session.input_transcript.delta" ? "student" : "teacher";
-      dialogue.append(speaker, item.delta, item.start_ms, item.end_ms);
+      if (handsFree) {
+        lastSpeech = handsFree.seconds();
+        if (/[\p{L}\p{N}]/u.test(item.delta)) {
+          waiting = false;
+          stopPrompt?.();
+          stopPrompt = undefined;
+        }
+      }
+      dialogue.append(speaker, item.delta, item.start_ms, item.end_ms, handsFree ? stageAt(lastSpeech) : undefined);
       append(speaker, item.delta, item.start_ms, item.end_ms);
     }
   };
@@ -169,7 +223,7 @@ export async function openLive({ owner, lesson, scene, level, correction, signal
     if (signal.aborted) return;
     const response = await fetch("/api/english", {
       method: "POST", signal, headers: { "Content-Type": "application/json", "X-Workspace-Owner": owner },
-      body: JSON.stringify({ sdp: peer.localDescription?.sdp, lesson, level, scene, correction, selection, planDate }),
+      body: JSON.stringify({ sdp: peer.localDescription?.sdp, lesson, level, scene, correction, selection, planDate, handsFreeAt: handsFree?.elapsed }),
     });
     const answer = await response.json();
     if (signal.aborted) return;

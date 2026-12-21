@@ -4,6 +4,7 @@ import { lessons, type Lesson } from "./course";
 import { nextLesson, retry, type Results } from "./progress";
 import Conversation from "./listening";
 import Guided from "./guided";
+import VoiceClass from "./voice-class";
 import type { DailyPlan } from "./daily";
 import { hasSpeech, SoundIcon, useSpeech } from "./audio";
 import { createSession } from "./session";
@@ -68,6 +69,19 @@ export default function Practice({ owner, date, review }: { owner: string; date:
   const { progress, active_seconds: seconds, voice_turns: turns } = state.day;
   const [activity, setActivity] = useState(review ? 3 : 0);
   const [daily, setDaily] = useState<DailyPlan>();
+  const [handsFree, setHandsFree] = useState(false);
+  const preparingCall = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const cancel = () => preparingCall.current?.abort();
+    const hide = () => { if (document.hidden) cancel(); };
+    document.addEventListener("visibilitychange", hide);
+    window.addEventListener("epixodo:logout", cancel);
+    return () => {
+      cancel();
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("epixodo:logout", cancel);
+    };
+  }, []);
   const [preparing, setPreparing] = useState(false);
   const [failure, setFailure] = useState("");
   const [scene, setScene] = useState<number>();
@@ -92,29 +106,35 @@ export default function Practice({ owner, date, review }: { owner: string; date:
   const mastered = total.filter(Boolean).length;
 
   const save = session.save;
-  async function begin() {
+  async function begin(byVoice: boolean) {
     if (preparing) return;
     setPreparing(true);
     setFailure("");
     voice.current?.pause();
     session.pause();
+    const controller = new AbortController();
+    if (byVoice) preparingCall.current = controller;
+    setHandsFree(byVoice);
     try {
       const response = await fetch("/api/english?plan=1", {
         method: "POST", headers: { "Content-Type": "application/json", "X-Workspace-Owner": owner },
-        body: JSON.stringify({ date }),
+        body: JSON.stringify({ date }), signal: controller.signal,
       });
       if (!response.ok) throw new Error();
       const prepared: DailyPlan = await response.json();
+      if (controller.signal.aborted) return;
       if (prepared?.date !== date || prepared.phrases?.length !== 3) throw new Error();
       const day = session.snapshot().day;
       const guide = day.progress.guided;
-      session.guide(true);
+      session.guide(!byVoice);
+      log.dismiss();
       save({ ...day.progress, selected: prepared.lesson, guided: guide?.date === date ? guide :
         { date, listening: [], phrase: 0, oral: 0, clear: 0, quiz: null } });
       setDaily(prepared);
-      if (!document.hidden && ![1, 2].includes(stageAt(day.active_seconds))) session.start();
-    } catch { setFailure("No se pudo preparar el plan. Volvé a intentarlo o practicá por tu cuenta."); }
-    finally { setPreparing(false); }
+      if (!byVoice && !document.hidden && ![1, 2].includes(stageAt(day.active_seconds))) session.start();
+    } catch {
+      if (!controller.signal.aborted) setFailure("No se pudo preparar el plan. Volvé a intentarlo o practicá por tu cuenta.");
+    } finally { preparingCall.current = null; setPreparing(false); }
   }
   function updateResults(values: Results, answer?: boolean) {
     const updated = answer === undefined ? progress :
@@ -175,7 +195,10 @@ export default function Practice({ owner, date, review }: { owner: string; date:
   </main>;
 
   const previous = state.history.filter(item => item.practice_date !== date);
-  if (daily) return <Guided plan={daily} owner={owner} session={session} state={state} log={log}
+  const voiceSummary = seconds >= goal && log.calls.some(call =>
+    call.practice_date === date && call.summary.spokenResults !== undefined);
+  const Class = handsFree ? VoiceClass : Guided;
+  if (daily) return <Class plan={daily} owner={owner} session={session} state={state} log={log}
     leave={review => {
       session.pause();
       session.guide(false);
@@ -208,9 +231,18 @@ export default function Practice({ owner, date, review }: { owner: string; date:
             "Escucha, pronunciación, conversación, repaso y evaluación. El plan se guarda para hoy."}</p>
           {failure && <p role="alert" className={styles.notice}>{failure}</p>}
         </div>
-        <button className={primary} onClick={begin} disabled={preparing}>
-          {preparing ? "Preparando…" : seconds >= goal ? "Ver cierre de hoy" : seconds ? "Retomar práctica de hoy" : "Empezar práctica de hoy"}
-        </button>
+        <div className={styles.starts}>
+          {seconds < goal && <button className={primary} onClick={() => begin(true)} disabled={preparing}>
+            <SoundIcon active={false}/>{preparing && handsFree ? "Preparando…" : seconds ? "Retomar manos libres" : "Empezar manos libres"}
+          </button>}
+          {preparing && handsFree ? <button className={ui.button} onClick={() => preparingCall.current?.abort()}>Cancelar</button>
+            : voiceSummary ? <button className={ui.button} onClick={() => changeActivity(3)}>Ver resumen de hoy</button>
+            : <button className={ui.button} onClick={() => begin(false)} disabled={preparing}>
+              {preparing ? "Preparando…" : seconds >= goal ? "Ver cierre de hoy" : seconds ? "Retomar práctica de hoy" : "Empezar práctica de hoy"}
+            </button>}
+        </div>
+        {seconds < goal && <p className={styles.caption}>Manos libres usa el micrófono y la voz de OpenAI durante el tiempo restante. Consume saldo de la API.
+          Guardamos el resumen y las correcciones en PocketBase, sin audio ni transcripción completa.</p>}
       </section>}
       <div className={styles.plan + " mb-4"}>
           <div className={ui.tabs + " " + styles.activities} role="group" aria-label="Actividad">

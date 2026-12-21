@@ -7,7 +7,7 @@ export const labels: Record<Skill, string> = {
   vocabulary: "Vocabulario", fluency: "Fluidez",
 };
 
-export type TranscriptLine = { speaker: "student" | "teacher"; text: string };
+export type TranscriptLine = { speaker: "student" | "teacher"; text: string; stage?: number };
 export type CallDraft = { call_key: string; lesson: string; practice_date: string; lines: TranscriptLine[] };
 export type Note = {
   skill: Skill; original: string; target: string; tip: string; meaning: string;
@@ -15,7 +15,8 @@ export type Note = {
 };
 export type Call = Omit<CallDraft, "lines"> & {
   created: string;
-  summary: { strength: string; next: string; positives: Skill[]; notes: Note[] };
+  summary: { strength: string; next: string; positives: Skill[]; notes: Note[];
+    spokenResults?: { stage: number; passed: boolean }[] };
 };
 export type PersonalCard = { call: Call; index: number; note: Note };
 

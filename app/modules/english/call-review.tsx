@@ -4,6 +4,7 @@ import { SoundIcon, useSpeech } from "./audio";
 import { lessons } from "./course";
 import { labels, type Call, type PersonalCard } from "./memory";
 import type { CallLog } from "./use-calls";
+import { stages } from "./day";
 import styles from "./english.module.css";
 
 type PracticeNote = (card: PersonalCard, activity: 1 | 2) => void;
@@ -33,6 +34,12 @@ function Recap({ call, practice }: { call: Call; practice: PracticeNote }) {
   const { strength, next, notes } = call.summary;
   return <div className={styles.recap}>
     {strength && <p><strong className={styles.good}>Lo que te salió bien</strong><br/>{strength}</p>}
+      {!!call.summary.spokenResults?.length && <div>
+        <strong>Clase manos libres</strong>
+        {call.summary.spokenResults.map(item => <p key={item.stage}>
+          {stages[item.stage].title} · {item.passed ? "Logrado" : "Para reforzar"}
+        </p>)}
+      </div>}
     <p className="font-semibold">{notes.length ? "Para mejorar" : "No se identificaron correcciones explícitas."}</p>
     {notes.map((note, index) => <details key={index}>
       <summary className="cursor-pointer">

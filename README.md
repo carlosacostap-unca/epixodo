@@ -24,7 +24,7 @@ En **Solo audio**, pulsá **Escuchar** o **Más lento**. La reproducción usa
 la síntesis de voz en inglés del navegador. También podés leer la frase
 y ver su traducción. Al terminar, **Repasar errores** conserva los aciertos.
 
-Pulsá **Empezar práctica de hoy** para generar el plan de 15 minutos. El
+Pulsá **Empezar manos libres** o **Empezar práctica de hoy** para generar el plan de 15 minutos. El
 servidor elige ejercicios a partir de las correcciones pendientes, los
 resultados del curso y las evaluaciones orales. OpenAI prepara las consignas,
 una expresión nueva, una escena y la evaluación. El pedido usa saldo de la API.
@@ -32,7 +32,21 @@ Si la generación falla, se ofrece un plan adaptado con material del curso.
 La colección privada `english_daily_plans` conserva un plan por cuenta y fecha local.
 
 La guía dedica 2 minutos a escuchar, 3 a practicar pronunciación, 7 a
-conversar, 2 a repasar y 1 a evaluar lo aprendido. Al cambiar de paso, el
+conversar, 2 a repasar y 1 a evaluar lo aprendido.
+
+En **Manos libres**, autorizá el micrófono y respondé en voz alta. GPT-Live
+guía las cinco actividades por voz en una llamada que consume saldo de OpenAI.
+Si tarda en abrir un tramo, el navegador puede leer la consigna con su propia voz.
+Podés pedir «repetí», «más despacio» o «no entendí». Los cambios son automáticos
+y los últimos 25 segundos se reservan para la devolución. Al completar el
+tiempo diario, pausar u ocultar la pestaña, se apaga el micrófono. **Retomar
+por voz** abre una nueva llamada en el tramo que corresponde al tiempo guardado.
+Esperá la confirmación del resumen antes de salir. En PocketBase se guardan las
+correcciones y los resultados orales que tengan una respuesta y una devolución
+posterior del docente en el mismo tramo. El planificador los usa para la próxima clase.
+Epixodo no guarda el audio ni los subtítulos completos.
+
+En la guía en pantalla (**Empezar práctica de hoy**), al cambiar de paso el
 reloj espera tu primera respuesta, grabación o llamada, o que pulses
 **Continuar**. El micrófono se abre por acción tuya. Al terminar el tramo
 de conversación se cierra la llamada y se prepara el resumen. También podés

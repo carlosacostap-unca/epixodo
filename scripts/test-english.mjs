@@ -1,6 +1,7 @@
 import { mock } from "node:test";
 import { phase, goal, newDay, reconcile, clock, stageAt, stages } from "../app/modules/english/day.ts";
 import { dailyBase } from "../app/modules/english/daily.ts";
+import { spokenPrompt, voiceCue, voicePhase, voiceTimeline } from "../app/modules/english/hands-free.ts";
 import { createSession } from "../app/modules/english/session.ts";
 import { addAttempt, historyLimit, recommend } from "../app/modules/english/coach.ts";
 import { getTodayDateOnly } from "../app/lib/tasks.ts";
@@ -89,6 +90,19 @@ assert.deepEqual(stages.map(stage => stage.end), [120,300,720,840,900]);
 assert.deepEqual([0,119,120,299,300,719,720,839,840,899,900].map(stageAt), [0,0,1,1,2,2,3,3,4,4,5]);
 assert.equal(phase(300),"Conversación · quedan 07:00");
 assert.equal(phase(goal),"Meta cumplida");
+assert.deepEqual([0, 120, 300, 720, 840, 874, 875, 899].map(voicePhase),[0,1,2,3,4,4,5,5]);
+const cues = [];
+const tickVoice = voiceTimeline(0, async text => { cues.push(text); return true; }, () => assert.fail("unexpected disconnect"));
+for (let t = 0; t <= goal; t++) { tickVoice(t); tickVoice(t); }
+assert.deepEqual(cues, [120,300,720,840,875].map(voiceCue));
+assert.match(cues[4],/Despedite/);
+let failedCue = false;
+const resumeVoice = voiceTimeline(430, async () => false, () => { failedCue = true; });
+resumeVoice(719);
+assert.equal(failedCue,false);
+resumeVoice(720);
+await Promise.resolve();
+assert.equal(failedCue,true);
 const date = getTodayDateOnly();
 const base = newDay(date);
 const local = { ...structuredClone(base), revision: crypto.randomUUID(), active_seconds: 30, voice_turns: 1 };
@@ -213,6 +227,7 @@ const ai = { english: "Hello! Where are you from?", spanish: "¡Hola! ¿De dónd
 let requests = 0;
 let failAudio = false;
 const liveInstructions = [];
+let opening;
 let level = "A1";
 const assessment = { outcome: "sound", feedback: "Probá de nuevo.", phrase: "Hi" };
 globalThis.fetch = async (endpoint, options) => {
@@ -224,6 +239,7 @@ globalThis.fetch = async (endpoint, options) => {
   }
   const body = JSON.parse(options.body);
   if (endpoint.endsWith("/live/sessions")) {
+    opening = body.session.input;
     assert.equal(body.session.store, false);
     assert.equal(body.transport.type,"webrtc");
     assert.match(body.session.instructions,/panadería|plan de prueba/);
@@ -250,6 +266,11 @@ globalThis.fetch = async (endpoint, options) => {
       scene: { task: "Pedí algo.", prompt: "What can I get you?", translation: "¿Qué te traigo?" },
     };
     return Response.json({output_text: JSON.stringify({
+      ...(body.text.format.schema.properties.observations && { observations: [
+        {stage:0,student:"I want coffee",teacher:"Probá con",passed:false},
+        {stage:4,student:"I want coffee",teacher:"Probá con",passed:true},
+        {stage:2,student:"invented",teacher:"Probá con",passed:true},
+      ] }),
       strength: "Lograste pedir un café.", next: "Practicá el pedido.",
       positives: [{skill:"intonation", quote:"Perfecta entonación"}],
       notes: [note, note, {...note, skill:"grammar", original:"never said"},
@@ -405,6 +426,25 @@ assert.equal(guided.phrases[2].answer,"With milk, please.");
 assert.equal((await live({...offer,planDate:date})).status,400);
 assert.equal((await live({...offer,scene:undefined,planDate:date})).status,200);
 assert.match(liveInstructions.at(-1), /With milk, please/);
+assert.equal(opening,undefined);
+assert.equal((await live({...offer,handsFreeAt:0})).status,400);
+for (const handsFreeAt of [-1, 900, 0.5, "0"]) {
+  assert.equal((await live({...offer,scene:undefined,planDate:date,handsFreeAt})).status,400);
+}
+for (const handsFreeAt of [0,122,420,730,850,890]) {
+  assert.equal((await live({...offer,scene:undefined,planDate:date,handsFreeAt})).status,200);
+  assert.equal(opening[0].role,"developer");
+  assert.ok(opening[0].content[0].text.startsWith(voiceCue(handsFreeAt)));
+  const [es,en] = spokenPrompt(handsFreeAt, lessons.find(item=>item.id===guided.lesson), guided);
+  if (handsFreeAt < 875) assert.ok(opening[0].content[0].text.includes(JSON.stringify([es,en].join(" ").trim())));
+  if (handsFreeAt >= 720) assert.equal(en,"");
+  assert.match(liveInstructions.at(-1),/sin pantalla/);
+  assert.match(liveInstructions.at(-1),/más despacio/);
+}
+const { summarize } = await import("../app/modules/english/tutor.ts");
+const oralLog = await summarize(user.id, {...logData,lines:logData.lines.map(line=>({...line,stage:0}))});
+assert.deepEqual(oralLog.spokenResults,[{stage:0,passed:false}]);
+assert.equal((await POST(logRequest({...logData, lines:[{speaker:"student",text:"Test",stage:5}]}))).status,400);
 const guidedData = {date,listening:[true,false],phrase:2,oral:2,clear:1,quiz:false};
 assert.deepEqual(readProgress(JSON.stringify({...initial,guided:guidedData})).guided,guidedData);
 assert.equal(readProgress(JSON.stringify({...initial,guided:{...guidedData,clear:4}})).guided,undefined);
@@ -473,8 +513,15 @@ assert.equal(reload.snapshot().day.voice_turns, 2);
 assert.equal(reload.snapshot().day.progress.attempts[0].result, "sound");
 assert.ok(!JSON.stringify(record).includes(assessment.feedback));
 assert.equal(reload.snapshot().pending, false);
+reload.guide(false);
+reload.start();
+now += 303000;
+reload.pause();
+await settled();
+assert.equal(record.active_seconds,340);
+assert.equal(stageAt(record.active_seconds),2);
 reload.guide(true);
-for (const stage of stages) {
+for (const stage of stages.slice(2)) {
   reload.start();
   now += 950000;
   reload.pause();

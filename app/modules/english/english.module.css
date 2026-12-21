@@ -16,6 +16,12 @@
   border-inline-start: .25rem solid var(--accent);
 }
 .invite > div { flex: 1 1 24rem; }
+.invite .starts { flex: 0 1 17rem; display: grid; gap: .55rem; }
+.invite .starts button { justify-content: center; }
+.invite > p { flex-basis: 100%; }
+@media (max-width: 48rem) {
+  .invite .starts { flex-grow: 1; }
+}
 .invite h2 { margin-block: .25rem; }
 .invite .speaker, .countdown { color: var(--accent); }
 .countdown { font: 600 1.25rem var(--font-geist-mono), monospace; }
