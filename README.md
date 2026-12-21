@@ -329,6 +329,54 @@ Si falla una descarga se usa síntesis de respaldo. En **Mezcla de bajo,
 clic y batería** podés ajustar cada nivel o pulsar su nombre para silenciarlo.
 El control del clic independiente permite practicar sin el ejemplo.
 
+### Biblioteca de canciones
+
+En **Bajo → Canciones**, buscá «ultimo» y elegí **Rock** e **Inicial**.
+En **Último tren**, seleccioná **Estribillo 2** para empezar en el compás 13.
+Para ensayar la primera transición, elegí **Estrofa 1 → Estribillo 1** en
+**Unir secciones** y poné **50 %**. Se activa **Repetir** para los compases
+4 y 5. Con **Cuenta previa** oís cuatro pulsos solo al empezar.
+
+- **Escuchar ejemplo** reproduce el bajo de referencia. **Tocar con guía**
+  deja libre esa línea para vos, con tablatura, clic y batería ajustables.
+  Podés tocar sin conectar el bajo. Probá también 75 % y 100 %.
+- Elegí una aparición, ajustá **Desde** y **Hasta** o volvé a **Obra completa**.
+  En la vista fija podés recorrer partituras largas de a ocho compases.
+- En **¿Cómo te salió?** evaluá la sección y la obra por separado. Las
+  repeticiones de una sección comparten la marca. Cada edición o copia
+  empieza sin evaluar. El ensayo queda fuera de las sesiones, los minutos
+  y los logros del curso. Si entrás en **Canciones** durante una práctica,
+  el cronómetro se pausa. Elegí **Volver a la práctica** y **Reanudar** para seguir.
+
+El catálogo incluye [tres composiciones originales](public/bass/README.md).
+Para sumar material propio o autorizado, descargá la [plantilla JSON v1](public/bass/plantilla.json),
+editá una copia en UTF-8 y elegí **Importar JSON**. Podés escucharla antes
+de confirmar o cancelar. Para repetir una pieza idéntica, elegí **Guardar
+como copia**. El identificador junto a «Importada» distingue las copias.
+
+El archivo admite hasta 256 KiB y 256 compases contando repeticiones.
+Conservá los campos de la plantilla, sin agregar enlaces, código ni otros campos.
+
+- Usá `version` 1, `title`, `style` y `key` en texto plano de hasta 120 caracteres,
+  `difficulty` igual a `inicial`, `media` o `avanzada` y `bpm` entero de 40 a 200.
+- En `sections`, cada sección lleva un `id` único de 1 a 64 caracteres
+  (letras ASCII, números, guion o guion bajo), `name` en texto plano y
+  al menos un compás en `bars`. En `order` escribí los IDs en orden de
+  interpretación. Por ejemplo, `["a","b","a"]` repite la primera sección.
+- Cada compás de 4/4 contiene 4, 8 o 16 celdas de igual duración.
+  La primera cifra indica la cuerda (1 Sol, 2 Re, 3 La, 4 Mi) y las demás
+  el traste de 0 a 12. Así, `"40"` es Mi al aire, `"312"` es el traste
+  12 de La y `"-"` es un silencio.
+
+Las importaciones y evaluaciones se guardan en IndexedDB por cuenta y
+navegador. No se suben a PocketBase ni se sincronizan. Borrar los datos
+del sitio puede hacer que se pierdan. **Exportar JSON** guarda la partitura
+sin cuenta ni evaluaciones. Para recuperarla o pasarla a otro dispositivo,
+importá el archivo y confirmá. **Eliminar pieza** requiere confirmación
+y borra también su avance. Si falta espacio, exportá antes de liberar
+espacio y volver a intentar. Si el almacenamiento está bloqueado, seguís
+teniendo el catálogo, la vista previa y la exportación.
+
 ### Banda virtual
 
 Para empezar, abrí **Bajo → Banda libre**. Elegí **Rock** en Mi, dejá el

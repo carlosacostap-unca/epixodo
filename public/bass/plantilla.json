@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "title": "Vuelta en Mi",
+  "style": "Rock",
+  "difficulty": "inicial",
+  "key": "Mi",
+  "bpm": 60,
+  "sections": [
+    {
+      "id": "a",
+      "name": "Estrofa",
+      "bars": [["40", "-", "30", "-"]]
+    },
+    {
+      "id": "b",
+      "name": "Estribillo",
+      "bars": [["40", "43", "30", "32"]]
+    }
+  ],
+  "order": ["a", "b", "a"]
+}

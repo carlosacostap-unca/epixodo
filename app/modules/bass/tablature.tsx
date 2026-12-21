@@ -25,7 +25,7 @@ export function describe({string, fret, hold, accent, articulation, target}: Not
 }
 
 type ScoreProps = {
-  lesson: Lesson; range: Segment; playback: Playback; player: ReturnType<typeof createPlayer>;
+  lesson: Pick<Lesson,"bars">; range: Segment; playback: Playback; player: ReturnType<typeof createPlayer>;
   corrections?: Correction[];
 };
 
@@ -35,10 +35,20 @@ function symbol(c: Correction) {
 
 function Fixed({ lesson, playback, corrections, range }: ScoreProps) {
   const { event, standalone } = playback;
-  const page = !standalone && event ? (event.bar < 0 ? range.first : event.bar) : undefined;
+  const [startBar,setStart] = useState(range.first);
+  const active = !standalone && event ? Math.max(range.first,event.bar) : undefined;
+  // Bound the number of visible cells for long imported scores.
+  const pageSize = 8;
+  const first = active ?? startBar;
+  const last = active ?? Math.min(startBar+pageSize-1,range.last);
   return <div className={tab.fixed}>
+    {active===undefined && range.last-range.first>=pageSize && <div className={tab.tools}>
+      <button className={ui.button} disabled={first===range.first} onClick={()=>setStart(first-pageSize)}>Anteriores</button>
+      <span aria-live="polite">Compases {first+1}–{last+1} de {range.last+1}</span>
+      <button className={ui.button} disabled={last===range.last} onClick={()=>setStart(last+1)}>Siguientes</button>
+    </div>}
     {lesson.bars.map((bar, index) => {
-      if (page !== undefined ? page !== index : index < range.first || index > range.last) return null;
+      if (index<first || index>last) return null;
       // Keep the two halves of dense bars legible even on narrow phones.
       return (bar.length === 16 ? [0,8] : [0]).map(start =>
         <div key={index+"-"+start} className={styles.bar} aria-label={"Compás " + (index + 1)}>
@@ -219,7 +229,7 @@ export function Tablature(props: Props) {
       {monitoring && <button className={ui.button} onClick={()=>input.mute()}>Silenciar</button>}
     </div>}
     {cue}
-    {still ? <Fixed {...props} /> : <Moving {...props} />}
+    {still ? <Fixed key={props.range.first+"-"+props.range.last} {...props} /> : <Moving {...props} />}
     {scored && <Live corrections={corrections} />}
     {message && <p className={styles.caption} role="status">{message}</p>}
     {resume && <button className={ui.button} onClick={resume}>Retomar tramo original</button>}

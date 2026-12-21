@@ -17,7 +17,7 @@ export function Channels({audio, band, reference, setReference, attempt}: {
   return <div className={base.channels}>
     {(band ? bandChannels : basicChannels).map(key=>{
       const label = key === "bass" && !band ? "Bajo" : labels[key];
-      const locked = !!band && key === "bass" && !!attempt;
+      const locked = key === "bass" && !!attempt;
       const level = locked || (key === "bass" && reference === false) ? 0 : audio.mix[key];
       function change(value:number) {
         if (key === "bass" && setReference) {

@@ -93,7 +93,10 @@ export function createPlayer(bus: AudioBus, display: (state: Playback) => void, 
     display({ state: "loading", standalone });
     message("");
     const guide = options.guide;
-    const ctx = await ready("player", guide ? [] : options.steps.flatMap(s => s.note && !s.note.hold ? [s.note] : []), signal);
+    // Free band can unmute its reference mid-song. Guided practice only
+    // needs the notes in the visual transport, never in the audio graph.
+    const silentLine = !!guide || (options.reference === false && !options.band?.free);
+    const ctx = await ready("player", silentLine ? [] : options.steps.flatMap(s => s.note && !s.note.hold ? [s.note] : []), signal);
     if (signal.aborted) return;
     now = ctx ? () => ctx.currentTime : () => performance.now() / 1000;
     const band = standalone || guide?.calibration || (guide && options.band?.free) ? undefined : options.band;
@@ -109,7 +112,7 @@ export function createPlayer(bus: AudioBus, display: (state: Playback) => void, 
     if (signal.aborted) return;
     let endedAt: number | undefined;
     clock = transport(options.steps, start, cursor, options.bpm, options.repeat,
-      event => voices?.schedule(guide ? {...event,note:null} : event, sound, standalone || !!guide?.calibration) ?? (() => {}),
+      event => voices?.schedule(silentLine ? {...event,note:null} : event, sound, standalone || !!guide?.calibration) ?? (() => {}),
       event => display({ state: "playing", standalone, event }), paused?.event.turn, !!band);
     paused = undefined;
     timer = window.setInterval(() => {

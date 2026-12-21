@@ -11,7 +11,7 @@ export type ScheduledStep = Step & { time: number; duration: number; index: numb
 export type TransportEvent = ScheduledStep & { turn: number; offset: number };
 export type Segment = { first: number; last: number; repeat: boolean; countIn: boolean };
 
-export function sequence(lesson: Lesson, range: Segment): Step[] {
+export function sequence(lesson: Pick<Lesson,"bars">, range: Segment): Step[] {
   return lesson.bars.flatMap((bar, index) => {
     if (index < range.first || index > range.last) return [];
     const beats = 4 / bar.length;
