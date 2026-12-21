@@ -5,6 +5,7 @@ import { clock, position, results, type HistoryPage, type Progress } from "./pra
 import { Exercise, Fretboard, useInstruments } from "./instruments";
 import { BandRoom } from "./band-room";
 import SongLibrary from "./songs/song-library";
+import EarTraining from "./ear/training";
 import Connection from "./connection";
 import RecordingDesk from "./recording/desk";
 import { ReportSummary } from "./report";
@@ -119,7 +120,7 @@ export default function Studio({ date, owner }: { date: string; owner: string })
   const [selection, setSelection] = useState<string>();
   const [customTempo, setTempo] = useState<number>();
   const [page, setPage] = useState(1);
-  const [view, setView] = useState<"practice"|"free"|"history"|"songs">("practice");
+  const [view, setView] = useState<"practice"|"free"|"history"|"songs"|"ear">("practice");
   const history = view === "history";
   const [refresh, reload] = useState(0);
   const [loaded, setLoaded] = useState<{ key: string; report?: Report }>();
@@ -167,8 +168,9 @@ export default function Studio({ date, owner }: { date: string; owner: string })
   const { index, remaining } = position(offset + played);
   const today = (summary?.today ?? 0) + (draft?.data.practice_date === date && !draft.submitted ? played : 0);
 
-  function openRoom(next:"free"|"songs") {
+  function openRoom(next:"free"|"songs"|"ear") {
     if (view === next) return;
+    if (next==="ear") audio.capture.stop("Se abrió el entrenamiento auditivo.");
     if (session.running) session.pause();
     else audio.stopMusic();
     setView(next);
@@ -197,6 +199,7 @@ export default function Studio({ date, owner }: { date: string; owner: string })
               }}>{draft ? "Volver a la práctica" : "Práctica"}</button>}
             <button className={ui.tab} aria-pressed={view==="free"} onClick={()=>openRoom("free")}>Banda libre</button>
             <button className={ui.tab} aria-pressed={view==="songs"} onClick={()=>openRoom("songs")}>Canciones</button>
+            <button className={ui.tab} aria-pressed={view==="ear"} onClick={()=>openRoom("ear")}>Oído</button>
             {!draft && <button className={ui.tab} aria-pressed={history} onClick={() => { audio.stop(); setView("history"); }}>Historial</button>}
           </div>}
         </div>
@@ -208,13 +211,14 @@ export default function Studio({ date, owner }: { date: string; owner: string })
           <progress max={goal} value={Math.min(today, goal)} aria-label="Tiempo de práctica de hoy" />
         </div>}
       </header>
-      {!history && !draft?.closing && <Connection input={audio.input} tuner={audio.tuner} stopMusic={audio.stopMusic} />}
-      <RecordingDesk key={owner} owner={owner} audio={audio} enabled={!history && !draft?.closing} />
+      {!history && view!=="ear" && !draft?.closing && <Connection input={audio.input} tuner={audio.tuner} stopMusic={audio.stopMusic} />}
+      <RecordingDesk key={owner} owner={owner} audio={audio} suspended={view==="ear"} enabled={!history && !draft?.closing} />
       {notice && <p role="status" className="mb-3 text-(--accent)">{notice}</p>}
       {session.storageError && <p role="alert">El navegador no pudo conservar el borrador. Guardá antes de salir.</p>}
       {!report && (loaded?.key !== key ? <p role="status">Cargando tu progreso…</p> :
         <p role="alert">No pudimos cargar tu progreso. <button className={ui.button} onClick={() => reload(n => n+1)}>Reintentar</button></p>)}
       {draft?.closing ? <Finish session={session} lesson={lesson} />
+        : view === "ear" ? <EarTraining key={owner} audio={audio} />
         : view === "songs" ? <SongLibrary key={owner} owner={owner} audio={audio} />
         : view === "free" ? <BandRoom audio={audio} />
         : history && report ? <History report={report} page={page} change={setPage} />

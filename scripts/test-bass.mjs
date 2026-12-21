@@ -149,5 +149,6 @@ await import("./test-bass-audio.mjs");
 await import("./test-bass-band.mjs");
 await import("./test-bass-songs.mjs");
 await import("./test-bass-recording.mjs");
+await import("./test-bass-ear.mjs");
 await import("./test-bass-tuner.mjs");
 await import("./test-bass-practice.mjs");

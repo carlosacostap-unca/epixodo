@@ -409,6 +409,51 @@ Si falla una descarga se usa síntesis de respaldo. En **Mezcla de bajo,
 clic y batería** podés ajustar cada nivel o pulsar su nombre para silenciarlo.
 El control del clic independiente permite practicar sin el ejemplo.
 
+### Entrenamiento auditivo
+
+Abrí **Bajo → Oído**, elegí **Notas** y el nivel **Inicio**. Pulsá
+**Comenzar ronda**. Podés escuchar **Referencia · La1** antes de cada
+reto para comparar con la tercera cuerda al aire. Con **Escuchar reto**
+se reproduce la pregunta. Las opciones aparecen al terminar el audio.
+Cada ronda tiene cinco preguntas y se puede completar sin micrófono.
+
+- **Notas** empieza con las cuatro cuerdas al aire. En **Usar diapasón**
+  elegí la altura y la octava. La1 se acepta tanto en La al aire como en
+  el quinto traste de Mi. Con niveles más altos llegás al traste 12.
+- **Intervalos** pide reconocer la distancia entre dos sonidos. Si usás
+  el diapasón o el bajo, devolvé la segunda nota. De Mi1 a Si1 hay una
+  quinta justa de siete semitonos.
+- **Ritmos** combina ataques y silencios en cuatro pulsos a 75 BPM. Cada
+  pulso tiene dos corcheas. Elegí el patrón o pulsá **Marcar el ritmo**.
+  Esperá cuatro clics y, en tu turno, tocá la superficie o presioná la
+  barra espaciadora en cada ataque. En la revisión, compará las dos filas.
+- **Fundamentales** pide la nota que da nombre a la tríada, en cualquier
+  octava. En las inversiones puede diferir de la nota más grave.
+  Respondé con una sola nota.
+- **Frases** propone melodías de dos a cinco notas. Seleccioná la secuencia
+  completa, armala en el diapasón o repetila con el instrumento.
+
+Para **Responder con el bajo**, conectá y calibrá la entrada antes de
+comenzar la ronda. Usá auriculares para evitar que el micrófono capte
+el ejemplo. Apagá las cuerdas al terminar de escuchar y esperá la señal
+para tocar. Separá cada ataque. Para responder ritmos con el instrumento,
+primero usá **Calibrar ritmo** en **Práctica** con esa misma entrada.
+Si se pierde la señal o la lectura es inestable, podés reintentar o elegir
+una opción sin sumar un error. Si el navegador bloquea el audio, revisá el
+volumen y la salida, y volvé a escuchar.
+
+Podés volver a escuchar sin cambiar de pregunta. Si pedís una pista o
+acertás en el segundo intento, se cuenta un acierto con ayuda. Revelar
+antes de responder cuenta como omisión. Tras un intento incorrecto,
+revelar o volver a fallar cuenta como un único error. El resumen permite
+repetir preguntas sin modificar el resultado original.
+
+Al entrar se pausa la rutina y se detiene cualquier grabación activa.
+Las tomas temporales siguen en **Mis tomas** mientras estés en Bajo.
+El entrenamiento auditivo no graba, no genera informes y no suma minutos
+ni logros. Ocultar la pestaña interrumpe el sonido. Las rondas quedan en
+memoria y se descartan al cerrarlas, cambiar de sección o salir de la cuenta.
+
 ### Biblioteca de canciones
 
 En **Bajo → Canciones**, buscá «ultimo» y elegí **Rock** e **Inicial**.

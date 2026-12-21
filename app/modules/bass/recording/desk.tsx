@@ -14,7 +14,7 @@ const subscribeSupport = ()=>()=>{};
 let detected:string|undefined;
 const support = ()=>process.env.NEXT_PUBLIC_BASS_RECORDING==="off" ? "" : (detected ??= recordingFormat());
 const primary = ui.button+" "+ui.primary;
-type Props = {audio:Instruments;owner:string;enabled:boolean};
+type Props = {audio:Instruments;owner:string;enabled:boolean;suspended:boolean};
 
 function Consent({audio,begin,cancel}:{audio:Instruments;begin:(processed:boolean,node:AudioNode)=>void;cancel:()=>void}) {
   const {input} = audio;
@@ -40,7 +40,7 @@ function Consent({audio,begin,cancel}:{audio:Instruments;begin:(processed:boolea
   </div>;
 }
 
-export default function RecordingDesk({audio,owner,enabled}:Props) {
+export default function RecordingDesk({audio,owner,enabled,suspended}:Props) {
   const {input,capture,bus,stopMusic} = audio;
   const [deck] = useState(()=>createDeck(bus,stopMusic));
   const [closed,close] = useState(false);
@@ -109,7 +109,8 @@ export default function RecordingDesk({audio,owner,enabled}:Props) {
     return ()=>window.removeEventListener("beforeunload",warn);
   },[recording,temporary.length]);
 
-  if (closed) return null;
+  useEffect(()=>{ if (suspended) deck.pause(); },[suspended,deck]);
+  if (closed || suspended) return null;
 
   function listen(first?:Take,second?:Take) {
     choose([first?.id ?? "",second?.id ?? ""]);
