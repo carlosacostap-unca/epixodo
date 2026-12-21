@@ -148,5 +148,6 @@ console.log("API, permisos, historial y reintentos verificados.");
 await import("./test-bass-audio.mjs");
 await import("./test-bass-band.mjs");
 await import("./test-bass-songs.mjs");
+await import("./test-bass-recording.mjs");
 await import("./test-bass-tuner.mjs");
 await import("./test-bass-practice.mjs");

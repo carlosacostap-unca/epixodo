@@ -6,6 +6,7 @@ import { Exercise, Fretboard, useInstruments } from "./instruments";
 import { BandRoom } from "./band-room";
 import SongLibrary from "./songs/song-library";
 import Connection from "./connection";
+import RecordingDesk from "./recording/desk";
 import { ReportSummary } from "./report";
 import { useSession } from "./use-session";
 import styles from "./bass.module.css";
@@ -208,6 +209,7 @@ export default function Studio({ date, owner }: { date: string; owner: string })
         </div>}
       </header>
       {!history && !draft?.closing && <Connection input={audio.input} tuner={audio.tuner} stopMusic={audio.stopMusic} />}
+      <RecordingDesk key={owner} owner={owner} audio={audio} enabled={!history && !draft?.closing} />
       {notice && <p role="status" className="mb-3 text-(--accent)">{notice}</p>}
       {session.storageError && <p role="alert">El navegador no pudo conservar el borrador. Guardá antes de salir.</p>}
       {!report && (loaded?.key !== key ? <p role="status">Cargando tu progreso…</p> :

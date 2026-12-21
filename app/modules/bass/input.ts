@@ -264,6 +264,11 @@ export function createInput(bus: AudioBus) {
 
   return {
     connect, disconnect, mute,
+    recordingSource(processed: boolean) {
+      if (!source || (state.status !== "connected" && state.status !== "ready")) return;
+      if (!processed) return source;
+      if (monitor?.protected && state.sound !== "direct" && state.volume > 0) return monitor.output;
+    },
     enable(sound: Sound) { configure({ sound, volume: defaults.volume }, true); },
     selectSound(sound: Sound) { configure({ sound }); },
     adjust(key: keyof typeof defaults, value: number) {

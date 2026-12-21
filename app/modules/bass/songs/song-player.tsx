@@ -115,7 +115,7 @@ export default function SongPlayer({song,audio}:{song:Song;audio:Instruments}) {
       <p className={base.caption}>La guía deja el bajo en tus manos y mantiene el clic, la batería y la tablatura.</p>
       {audio.message && <p role="status">{audio.message}</p>}
     </div>
-    <Tablature lesson={score} player={player} input={audio.input} playback={playback} range={range} bpm={effective}
+    <Tablature capture={audio.capture} lesson={score} player={player} input={audio.input} playback={playback} range={range} bpm={effective}
       controls={controls} scored={false} drill={false} message="" cue={
         <div className={base.cue}>
           <strong>{event?.bar===-1 ? "Cuenta previa · "+(event.beat+1)+" / 4" :

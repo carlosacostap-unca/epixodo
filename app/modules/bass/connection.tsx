@@ -23,7 +23,7 @@ export default function Connection({ input, tuner, stopMusic }: { input: BassInp
         <div className="min-w-0">
           <h2 className="text-sm font-semibold">{state.active ? "● Entrada activa" : "Tu bajo · USB o micrófono"}</h2>
           <p className="truncate text-xs text-(--workspace-muted)">{state.active ||
-            "El permiso de micrófono incluye el cable USB. El audio se procesa acá, sin grabarlo."}</p>
+            "El permiso incluye el cable USB. Solo se graba si confirmás una toma."}</p>
         </div>
         {state.active && <div className={styles.reading}>
           <span role="meter" aria-label="Nivel de entrada" aria-valuemin={-60} aria-valuemax={0} aria-valuenow={Math.min(0,db)} aria-valuetext={strength}>

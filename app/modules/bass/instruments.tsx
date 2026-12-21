@@ -4,6 +4,7 @@ import { bandsFor, grooves, keys, type Band, type Style } from "./band";
 import { BandMute, Channels, Chords } from "./band-room";
 import { createAudioBus } from "./context";
 import { createInput } from "./input";
+import { createCapture } from "./recording/capture";
 import { createTuner } from "./tuner";
 import { createCoach } from "./coach";
 import { ReportSummary, Review } from "./report";
@@ -20,8 +21,9 @@ export function useInstruments() {
   const [playback, display] = useState<Playback>(idle);
   const [message, setMessage] = useState("");
   const [bus] = useState(createAudioBus);
-  const [player] = useState(() => createPlayer(bus, display, setMessage));
   const [input] = useState(() => createInput(bus));
+  const [capture] = useState(() => createCapture(input));
+  const [player] = useState(() => createPlayer(bus, display, setMessage, capture));
   const [tuner] = useState(() => createTuner(input, bus));
   const [coach] = useState(() => createCoach(input, player));
   useEffect(() => coach.watch(), [coach]);
@@ -35,11 +37,12 @@ export function useInstruments() {
     player.stopPreview();
   }, [player, tuner]);
   const stop = useCallback(() => {
+    capture.stop("Se interrumpió la práctica o la entrada.");
     stopMusic();
     input.disconnect();
-  }, [input, stopMusic]);
+  }, [input, stopMusic, capture]);
   useEffect(() => {
-    const hide = () => { if (document.hidden) stop(); };
+    const hide = () => { if (document.hidden) { capture.stop("La página dejó de estar visible."); stop(); } };
     document.addEventListener("visibilitychange", hide);
     window.addEventListener("pagehide", stop);
     window.addEventListener("epixodo:logout", stop);
@@ -49,10 +52,10 @@ export function useInstruments() {
       window.removeEventListener("epixodo:logout", stop);
       stop();
     };
-  }, [stop]);
+  }, [stop, capture]);
 
   return {
-    playback, message, player, input, tuner, coach, timbre, mix, stop, stopMusic,
+    playback, message, player, input, tuner, coach, timbre, mix, stop, stopMusic, capture, bus,
     last, muted,
     silenceBand(value:boolean) { player.silenceBand(value); setMuted(value); },
     select(value: Timbre) { player.timbre(value); setTimbre(value); },
@@ -101,7 +104,7 @@ export function Exercise({ lesson, audio, bpm, onTempo, attached, attach, free }
   const playing = !coaching && playback.state !== "idle" && !playback.standalone;
   const event = playback.event;
   const counting = event?.bar === -1;
-  const play = () => player.play({ steps: sequence(lesson, range), band, bpm: effective, repeat: range.repeat, countIn: range.countIn });
+  const play = () => player.play({ lesson, steps: sequence(lesson, range), band, bpm: effective, repeat: range.repeat, countIn: range.countIn });
   function perform(segment = range, timing = false) {
     audio.stopMusic();
     coach.start(lesson, segment, effective, timing ? "timing" : evaluate ? "scored" : "guided",
@@ -274,7 +277,7 @@ export function Exercise({ lesson, audio, bpm, onTempo, attached, attach, free }
       </p>}
       {message && <p role="status" className={styles.caption}>{message}</p>}
     </div>
-    <Tablature lesson={lesson} playback={calibrating ? idle : playback} player={player} input={input}
+    <Tablature capture={audio.capture} lesson={lesson} playback={calibrating ? idle : playback} player={player} input={input}
       range={{...section,repeat:section.repeat && (playing || (!!band && state.status==="guided"))}} bpm={calibrating ? 60 : drill?.bpm ?? effective}
       controls={controls} cue={cue} scored={state.status === "scored"} drill={!!drill}
       message={state.lesson === lesson.id ? state.message : ""}

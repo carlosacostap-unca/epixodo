@@ -9,6 +9,8 @@ import { feedback } from "./report";
 import styles from "./bass.module.css";
 import tab from "./tablature.module.css";
 import ui from "../../components/workspace-screen.module.css";
+import type { Capture } from "./recording/capture";
+import { Indicator } from "./recording/indicator";
 
 const strings = [1,2,3,4];
 function fretMark(note: Note) {
@@ -149,6 +151,7 @@ function Live({ corrections = [] }: { corrections?: Correction[] }) {
 }
 
 type Props = ScoreProps & {
+  capture: Capture;
   input: BassInput; bpm: number; controls: ReactNode; cue: ReactNode; scored: boolean;
   message: string; drill: boolean; resume?: () => void;
 };
@@ -225,7 +228,7 @@ export function Tablature(props: Props) {
     </div>
     {fallback && <p role="status">No se pudo usar pantalla completa. Seguís en la vista ampliada.</p>}
     {reduced && <p className={styles.caption}>Vista fija por tu preferencia de movimiento reducido.</p>}
-    {expanded && <div className={tab.transport}>{controls}
+    {expanded && <div className={tab.transport}><Indicator capture={props.capture} inline />{controls}
       {monitoring && <button className={ui.button} onClick={()=>input.mute()}>Silenciar</button>}
     </div>}
     {cue}

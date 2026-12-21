@@ -520,9 +520,63 @@ propio recorrido. No se agregan campos, permisos ni migraciones.
 
 Si la entrada no figura, comprobá el dispositivo de grabación en el sistema,
 los permisos del sitio y si otra aplicación está usando la interfaz.
-El análisis de nivel y la escucha son locales. No se graban ni se transmiten
-el audio, los identificadores o las mediciones. Esta calibración comprueba
-el nivel de señal y el ruido.
+El análisis de nivel y la escucha son locales. Conectar, calibrar, afinar,
+amplificar o evaluar no inicia una grabación. La calibración comprueba
+el nivel de señal y el ruido. Para grabar hace falta una confirmación aparte.
+
+### Grabar y comparar tomas
+
+1. En **Bajo**, conectá la entrada y comprobá su nombre. En **Grabaciones**
+   pulsá **Grabar toma**. El micrófono puede captar voces, parlantes y otros
+   sonidos del ambiente. Usá auriculares y evitá grabar a otras personas.
+2. Elegí **Entrada limpia** para tomar el instrumento sin efectos ni activar
+   la escucha. Para elegir **Amplificada**, activá primero el amplificador
+   en **Limpio** o **Saturado** con volumen. La toma incluye sus efectos,
+   el nivel y el limitador. El clic, la banda y el ejemplo quedan fuera de
+   la mezcla digital en ambos modos.
+3. Pulsá **Confirmar grabación**. Para comparar con una lección, elegí
+   antes el fragmento y la velocidad y, una vez grabando, pulsá **Tocar**
+   o **Escuchar ejercicio**. Se usa el primer pulso musical después de la
+   cuenta. Podés grabar también en **Banda libre** o **Canciones** y escuchar
+   esas tomas sin sincronización con el ejemplo.
+4. Tocá el pasaje y usá **Detener grabación** en el indicador con el tiempo
+   y la señal elegida. También aparece en la tablatura ampliada y en pantalla
+   completa. Detener solo la grabación deja la entrada conectada.
+5. Repetí el pasaje con el mismo tempo. En **Mis tomas**, asigná **A** y
+   **B** en la lista. Pulsá **Reproducir** y alterná **Toma A**, **Ejemplo
+   de A** y **Toma B**. Usá **Ir al primer pulso** o tocá la forma de onda.
+   Con teclado, enfocá la onda y usá las flechas para ajustar de a 50 ms.
+
+Para conservar la posición se necesita el mismo ejercicio, versión, tramo
+y tempo, con inicio musical conocido. Si la grabación empezó a mitad del
+ejercicio o no se llegó al primer pulso, escuchá por separado. El retardo
+del equipo puede requerir un ajuste manual de posición.
+
+Cada toma termina al llegar a **5 minutos o 32 MiB**, lo que ocurra antes.
+Pausar la práctica o la reproducción, perder o cambiar de entrada u ocultar
+la página interrumpe la captura. Una toma amplificada termina también al
+silenciar, bajar a cero, apagar el amplificador o pasar a Directo. No se
+reanuda sola. Si hay audio recuperable se ofrece para revisión.
+
+**Las tomas son temporales hasta que pulsás Guardar toma.** Salir de Bajo,
+recargar o cerrar sesión descarta las temporales. Las guardadas quedan en
+IndexedDB para esa cuenta, navegador y sitio. Limpiar los datos del sitio
+puede borrarlas. En equipos compartidos, otras personas con acceso al perfil
+del navegador podrían leer los datos locales. Exportá tus archivos y eliminá
+las tomas cuando termines. El borrado confirmado retira el audio y sus datos
+de la aplicación. Las copias exportadas se eliminan por separado.
+
+**Exportar** descarga el formato original. En las pruebas de Chromium con
+entradas simuladas se obtuvo WebM con Opus. También se detectan Ogg con Opus
+y MP4 de audio según el soporte del navegador. Si no hay formato compatible
+podés seguir practicando. Si falla la lectura o no hay espacio para guardar,
+exportá el archivo antes de salir.
+
+Las tomas, sus formas de onda y las referencias de grabación no se envían
+a la API, PocketBase ni servicios externos. No se guardan nombres de equipos.
+Para retirar la captura sin perder la exportación y el borrado, compilá
+con `NEXT_PUBLIC_BASS_RECORDING=off` y mantené la sección **Mis tomas**
+y la base local `epixodo-bass-takes` en el mismo origen.
 
 ### Amplificador virtual
 
@@ -554,7 +608,8 @@ evaluación, el ejemplo, el clic y la batería. Si sentís retardo, compará
 Directo y Limpio con la misma cuerda y salida, primero sin compresión.
 **Datos de audio** muestra la frecuencia y los tiempos que informa el
 navegador. El retardo total también depende del equipo. El ajuste de ritmo
-solo modifica la evaluación. No se guardan sonidos ni ajustes del amplificador.
+solo modifica la evaluación. Los ajustes no se guardan. Solo una grabación
+amplificada confirmada conserva el sonido procesado.
 
 ### Afinador
 
@@ -617,7 +672,7 @@ Sin entrada calibrada podés seguir la guía sin recibir puntuaciones.
    guardar y después **Terminar → Guardar práctica**. Podés quitarlo o
    reemplazarlo. Tu autoevaluación sigue siendo manual. El historial privado
    conserva solo el tramo, tempo, estado de calibración y conteos del informe.
-   No se guardan audio, pulsaciones individuales ni datos de dispositivos.
+   El informe no incluye audio, pulsaciones individuales ni datos de dispositivos.
 
 ### Tablatura en movimiento
 

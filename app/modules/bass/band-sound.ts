@@ -4,7 +4,7 @@ import type { ScheduledStep } from "./sequence";
 type Voice = (source: AudioBufferSourceNode | OscillatorNode, dest: AudioNode, time: number,
   seconds: number, volume: number, offset?: number, decay?: boolean) => () => void;
 
-export function bandOutput(context: AudioContext) {
+export function bandOutput(context: BaseAudioContext) {
   // Only the band and the example share this bus. Leave room for the click
   // and the independent monitored input. The soft knee only affects peaks.
   const gain = context.createGain();
@@ -19,7 +19,7 @@ export function bandOutput(context: AudioContext) {
   return { gain, stop() { gain.disconnect(); ceiling.disconnect(); } };
 }
 
-export function createBandSound(context: AudioContext, band: Band,
+export function createBandSound(context: BaseAudioContext, band: Band,
   output: Record<"guitar" | "keys" | "drums" | "bass", AudioNode>, voice: Voice) {
   const noise = context.createBuffer(1, Math.ceil(context.sampleRate*.16), context.sampleRate);
   const samples = noise.getChannelData(0);

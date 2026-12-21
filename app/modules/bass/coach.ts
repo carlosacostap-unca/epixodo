@@ -125,7 +125,8 @@ export function createCoach(input: BassInput, player: ReturnType<typeof createPl
     };
     // Guided band loops need a single lead-in. Scored attempts still close
     // individually to evaluate the capture before starting another take.
-    void player.play({ steps, bpm, repeat:!!band && mode==="guided" && range.repeat, countIn:true, guide, band });
+    void player.play({ steps, bpm, repeat:!!band && mode==="guided" && range.repeat, countIn:true, guide, band,
+      lesson:calibration ? undefined : lesson });
   }
 
   return {

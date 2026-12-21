@@ -33,7 +33,7 @@ export function sampleFor(note: Note, sound: Timbre) {
 }
 
 const cache = new Map<string, AudioBuffer>();
-export async function loadSamples(context: AudioContext, notes: Note[], sound: Timbre, signal: AbortSignal) {
+export async function loadSamples(context: BaseAudioContext, notes: Note[], sound: Timbre, signal: AbortSignal) {
   const urls = new Set(notes.map(note => sampleFor(note, sound).url));
   const loaded = await Promise.all([...urls].map(async url => {
     if (cache.has(url)) return true;
@@ -49,14 +49,14 @@ export async function loadSamples(context: AudioContext, notes: Note[], sound: T
   return loaded.every(Boolean);
 }
 
-function channel(context: AudioContext, level: number, dest: AudioNode = context.destination) {
+function channel(context: BaseAudioContext, level: number, dest: AudioNode = context.destination) {
   const gain = context.createGain();
   gain.gain.value = level / 100;
   gain.connect(dest);
   return gain;
 }
 
-export function createVoices(context: AudioContext, mix: Mix, band?: Band) {
+export function createVoices(context: BaseAudioContext, mix: Mix, band?: Band) {
   const bus = band && bandOutput(context);
   const part = (level: number) => channel(context,level,bus?.gain);
   const output = { bass:part(mix.bass), click:channel(context,mix.click), drums:part(mix.drums),

@@ -1,4 +1,6 @@
 import type { Band } from "./band";
+import type { Capture } from "./recording/capture";
+import type { Lesson } from "./course";
 import type { AudioBus } from "./context";
 import type { Position } from "./course";
 import { clickSteps, transport, type TransportEvent, type Step } from "./sequence";
@@ -10,7 +12,7 @@ export type Guide = {
   begin: (downbeat: number, audio: boolean) => void;
   end: (complete: boolean) => void;
 };
-type Run = { steps: Step[]; bpm: number; repeat: boolean; countIn: boolean; standalone?: boolean; guide?: Guide; band?: Band; reference?: boolean };
+type Run = { steps: Step[]; bpm: number; repeat: boolean; countIn: boolean; standalone?: boolean; guide?: Guide; band?: Band; reference?: boolean; lesson?: Lesson };
 export type Playback = {
   state: "idle" | "loading" | "playing" | "paused";
   standalone: boolean;
@@ -18,7 +20,7 @@ export type Playback = {
 };
 export const idle: Playback = { state: "idle", standalone: false };
 
-export function createPlayer(bus: AudioBus, display: (state: Playback) => void, message: (value: string) => void) {
+export function createPlayer(bus: AudioBus, display: (state: Playback) => void, message: (value: string) => void, capture?: Capture) {
   let run: Run | undefined;
   let clock: ReturnType<typeof transport> | undefined;
   let voices: ReturnType<typeof createVoices> | undefined;
@@ -55,6 +57,7 @@ export function createPlayer(bus: AudioBus, display: (state: Playback) => void, 
   }
 
   function stop() {
+    if (run) capture?.stop("Se detuvo la reproducción.");
     halt();
     run = undefined;
     cursor = 0;
@@ -108,6 +111,11 @@ export function createPlayer(bus: AudioBus, display: (state: Playback) => void, 
       if (muted) voices.silenceBand(true);
     }
     const start = now() + .025;
+    if (ctx && options.lesson && !resume) {
+      const { id, version } = options.lesson;
+      capture?.mark({id,version,bpm:options.bpm,first:options.steps[0].bar,last:options.steps.at(-1)!.bar,
+        offset:start+(options.countIn ? 240/options.bpm : 0)});
+    }
     guide?.begin(start + 240/options.bpm, !!ctx);
     if (signal.aborted) return;
     let endedAt: number | undefined;
@@ -136,6 +144,7 @@ export function createPlayer(bus: AudioBus, display: (state: Playback) => void, 
     interruptGuide() { if (run?.guide) stop(); },
     metronome(bpm: number) { return play({ steps: clickSteps, bpm, repeat: true, countIn: false, standalone: true }); },
     pause() {
+      capture?.stop("Pausaste la reproducción.");
       if (run?.guide) return stop();
       if (!run || !clock) return;
       paused = clock.position(now());
@@ -147,6 +156,7 @@ export function createPlayer(bus: AudioBus, display: (state: Playback) => void, 
     },
     resume() { if (run) return play(run, true); },
     tempo(bpm: number) {
+      if (run && bpm!==run.bpm) capture?.invalidate();
       if (run?.guide) return stop();
       if (run) run.bpm = bpm;
       clock?.tempo(bpm, now());
