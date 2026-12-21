@@ -10,13 +10,14 @@ type Props = {
   playerRef: RefObject<VideoSession | null>;
   stopMusic: () => void;
   leave: () => void;
+  createGuide: (id:string) => void;
 };
 const labels = {
   loading: "Preparando video", ready: "Listo para tocar", playing: "Reproduciendo",
   paused: "En pausa", buffering: "Cargando video", ended: "Video terminado",
 };
 
-function Screen({ playerRef, stopMusic, video, session, retry }: Omit<Props,"leave"> & {
+export function VideoScreen({ playerRef, stopMusic, video, session, retry }: Pick<Props,"playerRef"|"stopMusic"> & {
   video: string; session: number; retry: () => void;
 }) {
   const frame = useRef<HTMLDivElement>(null);
@@ -80,7 +81,7 @@ function Screen({ playerRef, stopMusic, video, session, retry }: Omit<Props,"lea
   </div>;
 }
 
-export default function VideoRoom({ playerRef, stopMusic, leave }: Props) {
+export default function VideoRoom({ playerRef, stopMusic, leave, createGuide }: Props) {
   const [link, setLink] = useState("");
   const [invalid, setInvalid] = useState(false);
   const [current, setCurrent] = useState<{video:string; session:number}>();
@@ -131,9 +132,10 @@ export default function VideoRoom({ playerRef, stopMusic, leave }: Props) {
           {link && <button type="button" className={ui.button} onClick={() => {setLink(""); setInvalid(false);}}>Cancelar</button>}
         </div>
       </form>
+      {current && <div className="mb-3"><button className={ui.button} onClick={()=>createGuide(current.video)}>Crear guía de acordes</button></div>}
       <button className={css.back} onClick={leave}>← Volver a la práctica</button>
     </div>
-    {current ? <Screen key={current.session} {...current} playerRef={playerRef} stopMusic={stopMusic}
+    {current ? <VideoScreen key={current.session} {...current} playerRef={playerRef} stopMusic={stopMusic}
       retry={() => load(current.video)} /> : <div className={css.tip}>
       <div className={css.strings} aria-hidden="true"><i /><i /><i /><i /></div>
       <h3 className={ui.panelTitle}>Escuchá tu bajo y el video</h3>

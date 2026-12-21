@@ -40,7 +40,7 @@ function Assessments({item,disabled,rate}:{
 type Change = NonNullable<Parameters<typeof library>[2]>;
 const primary = ui.button+" "+ui.primary;
 
-export default function SongLibrary({owner,audio}:{owner:string;audio:Instruments}) {
+export default function SongLibrary({owner,audio,openGuides}:{owner:string;audio:Instruments;openGuides:()=>void}) {
   const [items,setItems] = useState<Item[]>(()=>itemsFor(owner,[]));
   const [selection,choose] = useState(()=>items[0].id);
   const [query,search] = useState("");
@@ -178,6 +178,7 @@ export default function SongLibrary({owner,audio}:{owner:string;audio:Instrument
       <h2 className={ui.panelTitle}>Biblioteca de canciones</h2>
       <p className={base.caption}>Ensayá por partes. El tiempo y los logros del curso se mantienen aparte.</p>
       <div className={css.tools+" "+css.imports}>
+        <button className={ui.button} disabled={busy} onClick={openGuides}>Guías de acordes</button>
         <label className={ui.button+" "+css.upload}>
           Importar JSON
           <input type="file" accept=".json,application/json" aria-label="Importar JSON" disabled={busy || !!preview}

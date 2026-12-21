@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import ui from "../../components/workspace-screen.module.css";
 import { blocks, catalogue, goal, lessons, lessonVersion, levels, type Lesson } from "./course";
 import { clock, position, results, type HistoryPage, type Progress } from "./practice";
@@ -14,6 +15,7 @@ import { ReportSummary } from "./report";
 import { useSession } from "./use-session";
 import styles from "./bass.module.css";
 
+const Guides = dynamic(()=>import("./guides/room"),{loading:()=> <p role="status">Abriendo las guías…</p>});
 const primary = ui.button + " " + ui.primary;
 const dateText = (date: string) => date.split("-").reverse().join("/");
 type Session = ReturnType<typeof useSession>;
@@ -122,7 +124,9 @@ export default function Studio({ date, owner }: { date: string; owner: string })
   const [selection, setSelection] = useState<string>();
   const [customTempo, setTempo] = useState<number>();
   const [page, setPage] = useState(1);
-  const [view, setView] = useState<"practice"|"free"|"history"|"songs"|"ear"|"youtube">("practice");
+  const [view, setView] = useState<"practice"|"free"|"history"|"songs"|"ear"|"youtube"|"guides">("practice");
+  const [guideVideo, setGuideVideo] = useState<string|null>(null);
+  const canLeaveRef = useRef<(() => boolean)|null>(null);
   const video = useRef<VideoSession | null>(null);
   const history = view === "history";
   const [refresh, reload] = useState(0);
@@ -171,19 +175,20 @@ export default function Studio({ date, owner }: { date: string; owner: string })
   const { index, remaining } = position(offset + played);
   const today = (summary?.today ?? 0) + (draft?.data.practice_date === date && !draft.submitted ? played : 0);
 
-  function openRoom(next:"free"|"songs"|"ear"|"youtube") {
-    if (view === next) return;
+  function openRoom(next:"free"|"songs"|"ear"|"youtube"|"guides", reference:string|null=null) {
+    if (view === next || canLeaveRef.current?.()===false) return;
     if (next==="ear") audio.capture.stop("Se abrió el entrenamiento auditivo.");
-    if (next==="youtube") {
+    if (next==="youtube" || next==="guides") {
       const { phase } = audio.capture.snapshot();
       if (phase==="recording" || phase==="finishing") {
-        setNotice("Terminá de grabar la toma antes de abrir YouTube.");
+        setNotice("Terminá de grabar la toma antes de abrir "+(next==="youtube" ? "YouTube." : "las guías."));
         return;
       }
       session.pauseWithInput();
       audio.stopMusic();
     } else if (session.running) session.pause();
     else audio.stopMusic();
+    setGuideVideo(next==="guides" ? reference : null);
     setView(next);
     setNotice("");
   }
@@ -205,14 +210,19 @@ export default function Studio({ date, owner }: { date: string; owner: string })
           {!draft?.closing && <div className="flex flex-wrap">
             {(!draft || view!=="practice") &&
               <button className={ui.tab} aria-pressed={view==="practice"} onClick={() => {
+                if (canLeaveRef.current?.()===false) return;
                 if (view!=="practice") audio.stopMusic();
                 setView("practice"); setPage(1);
               }}>{draft ? "Volver a la práctica" : "Práctica"}</button>}
             <button className={ui.tab} aria-pressed={view==="free"} onClick={()=>openRoom("free")}>Banda libre</button>
             <button className={ui.tab} aria-pressed={view==="songs"} onClick={()=>openRoom("songs")}>Canciones</button>
             <button className={ui.tab} aria-pressed={view==="youtube"} onClick={()=>openRoom("youtube")}>YouTube</button>
+            <button className={ui.tab} aria-pressed={view==="guides"} onClick={()=>openRoom("guides")}>Acordes</button>
             <button className={ui.tab} aria-pressed={view==="ear"} onClick={()=>openRoom("ear")}>Oído</button>
-            {!draft && <button className={ui.tab} aria-pressed={history} onClick={() => { audio.stop(); setView("history"); }}>Historial</button>}
+            {!draft && <button className={ui.tab} aria-pressed={history} onClick={() => {
+              if (canLeaveRef.current?.()===false) return;
+              audio.stop(); setView("history");
+            }}>Historial</button>}
           </div>}
         </div>
         {summary && !draft?.submitted && <div className={styles.daily}>
@@ -225,16 +235,18 @@ export default function Studio({ date, owner }: { date: string; owner: string })
       </header>
       {!history && view!=="ear" && !draft?.closing && <Connection input={audio.input} tuner={audio.tuner}
         stopMusic={() => { video.current?.pause(); audio.stopMusic(); }} />}
-      <RecordingDesk key={owner} owner={owner} audio={audio} suspended={view==="ear" || view==="youtube"} enabled={!history && !draft?.closing} />
+      <RecordingDesk key={owner} owner={owner} audio={audio} suspended={view==="ear" || view==="youtube" || view==="guides"} enabled={!history && !draft?.closing} />
       {notice && <p role="status" className="mb-3 text-(--accent)">{notice}</p>}
       {session.storageError && <p role="alert">El navegador no pudo conservar el borrador. Guardá antes de salir.</p>}
       {!report && (loaded?.key !== key ? <p role="status">Cargando tu progreso…</p> :
         <p role="alert">No pudimos cargar tu progreso. <button className={ui.button} onClick={() => reload(n => n+1)}>Reintentar</button></p>)}
       {draft?.closing ? <Finish session={session} lesson={lesson} />
-        : view === "youtube" ? <VideoRoom key={owner} playerRef={video} stopMusic={audio.stopMusic}
+        : view === "guides" ? <Guides key={owner} owner={owner} playerRef={video} stopMusic={audio.stopMusic}
+            initialVideo={guideVideo} canLeaveRef={canLeaveRef} />
+        : view === "youtube" ? <VideoRoom key={owner} playerRef={video} stopMusic={audio.stopMusic} createGuide={id=>openRoom("guides",id)}
             leave={() => { audio.stopMusic(); setView("practice"); }} />
         : view === "ear" ? <EarTraining key={owner} audio={audio} />
-        : view === "songs" ? <SongLibrary key={owner} owner={owner} audio={audio} />
+        : view === "songs" ? <SongLibrary key={owner} owner={owner} audio={audio} openGuides={()=>openRoom("guides")} />
         : view === "free" ? <BandRoom audio={audio} />
         : history && report ? <History report={report} page={page} change={setPage} />
         : (summary || draft) && <div className={draft ? "mx-auto max-w-4xl" : styles.layout}>

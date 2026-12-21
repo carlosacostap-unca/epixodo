@@ -1,0 +1,20 @@
+{
+  "format": "bass-chord-guide",
+  "version": 1,
+  "title": "Luces del andén",
+  "source": "Ejemplo original de Epixodo",
+  "videoId": null,
+  "sections": [
+    {"id":"intro","name":"Introducción","start":0,"end":4000,"segments":[]},
+    {"id":"vuelta-a","name":"Estribillo","start":4000,"end":14000,"segments":[
+      {"start":4000,"end":8000,"chord":"Em"},
+      {"start":8000,"end":12000,"chord":"C"},
+      {"start":12000,"end":14000,"chord":null}
+    ]},
+    {"id":"vuelta-b","name":"Estribillo","start":14000,"end":22000,"segments":[
+      {"start":14000,"end":18000,"chord":"G"},
+      {"start":18000,"end":20000,"chord":"D"},
+      {"start":20000,"end":22000,"chord":"Em"}
+    ]}
+  ]
+}

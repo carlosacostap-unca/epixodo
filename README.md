@@ -487,6 +487,59 @@ Volvé a conectar el instrumento si hace falta y reanudá el video manualmente.
 Con **Volver a la práctica** se cierra el reproductor y se descarta el enlace.
 Si tenías una rutina abierta, pulsá **Reanudar** para continuarla.
 
+### Guías de acordes
+
+Entrá en **Bajo → Acordes** o en **Canciones → Guías de acordes**.
+Probá **Editar ejemplo** y elegí el primer estribillo de *Luces del andén*.
+Las dos apariciones del estribillo tienen tiempos y acordes independientes.
+Podés editar sin conectar el bajo, abrir YouTube ni iniciar la rutina.
+
+1. En **Nueva guía** indicá título y procedencia. Usá material propio
+   o autorizado. La primera sección empieza en cero.
+2. Escribí `4` en **Tiempo de marca**, elegí **Em** (Mi menor) y pulsá
+   **Marcar acorde**. Repetí en `8` con **C** (Do mayor). En `12` pulsá
+   **Fijar final**. Los primeros cuatro segundos quedan sin marcar.
+   **Marcar silencio** indica explícitamente cuándo apagar las cuerdas.
+3. Cambiá **Inicio 2** a `8,5` o `00:08.500`. Si los intervalos se tocan,
+   el final anterior se ajusta con el inicio. Para abrir un hueco acortá
+   el final anterior. Podés dividir una marca, modificarla o borrarla.
+4. Usá **Agregar sección** después de fijar el final de la anterior.
+   Revisá la **Vista previa completa** y pulsá **Guardar guía**.
+
+También podés pulsar **Crear guía de acordes** en la pestaña **YouTube**
+o pegar un enlace en el editor. **Cargar video** abre el reproductor
+oficial con el intercambio de datos descrito arriba. Reproducí el video y
+marcá los cambios con **Usar tiempo del video** activo. Podés pausar para
+corregir un instante. Para cambiar el video de una guía guardada, revisá
+la alineación y confirmala antes de guardar. **Cancelar cambio de video**
+restaura el enlace anterior. El editor no deduce acordes del audio.
+
+**Guardado y recuperación.** Las guías se guardan en IndexedDB por cuenta
+y navegador, separadas de las tablaturas y sus valoraciones. El borrador
+vive en memoria. Si falla el guardado, mantené la vista abierta y usá
+**Exportar** con los datos válidos. Si otra pestaña modificó la guía,
+**Guardar como copia** conserva ambas versiones. Descartar, salir sin
+guardar o cerrar sesión pierde la edición pendiente. Borrar los datos
+del navegador elimina las guías locales. **Eliminar** con confirmación
+también quita los intentos vinculados a esa guía.
+
+**Formato de intercambio.** [Ejemplo JSON v1](public/bass/guia-acordes.json).
+**Importar guía** muestra una vista previa. Solo **Importar como copia**
+crea un registro nuevo. El archivo no incluye titular, revisiones, intentos
+ni audio. El límite es de 256 KiB, 256 secciones y 4096 marcas en total.
+
+- `format` vale `bass-chord-guide` y `version` vale `1`. Incluí `title` y
+  `source` de hasta 120 caracteres. `videoId` puede omitirse, valer `null`
+  o contener el identificador de 11 caracteres del video.
+- Cada entrada de `sections` tiene `id` único (1 a 64 letras ASCII, dígitos,
+  guiones o guiones bajos), `name` de hasta 120 caracteres, `start`, `end`
+  y `segments`. Cada marca incluye `start`, `end` y `chord` (A–G, alteración
+  opcional # o b, también ♯ o ♭, sufijo m para menor o `null` para silencio).
+- Los tiempos son milisegundos enteros absolutos. El inicio se incluye y
+  el fin se excluye. Ordená secciones y marcas sin solaparlas. Cada marca
+  debe caber en su sección. Una sección puede estar vacía si hay al menos
+  una marca en la guía.
+
 ### Entrenamiento auditivo
 
 Abrí **Bajo → Oído**, elegí **Notas** y el nivel **Inicio**. Pulsá

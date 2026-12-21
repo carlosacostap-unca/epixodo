@@ -78,6 +78,12 @@ try {
   p.events.onReady();
   assert.equal(p.options.videoId,id);
   assert.equal(updates.at(-1).session,1);
+  assert.equal(active.positionMs(),0);
+  p.seconds=8.5001;
+  p.state=2;
+  assert.equal(active.positionMs(),8500);
+  p.state=3;
+  assert.equal(active.positionMs(),null);
   for (const [state,label] of [[1,"playing"],[3,"buffering"],[2,"paused"],[0,"ended"]]) {
     p.state=state;
     p.seconds+=2;
@@ -104,10 +110,12 @@ try {
   active.visible(true);
   assert.equal(p.state,2);
   document.hidden=true;
+  assert.equal(active.positionMs(),null);
   p.state=1;
   p.events.onStateChange();
   assert.equal(p.state,2);
   active.destroy();
+  assert.equal(active.positionMs(),null);
   assert.equal(p.destroyed,true);
   const count=updates.length;
   const next=openVideo(node,{...options,session:2},api);

@@ -2,7 +2,7 @@ import type { Lesson } from "./course";
 import type { ScheduledStep, Segment, Step } from "./sequence";
 
 export const keys = ["Do", "Do♯", "Re", "Mi♭", "Mi", "Fa", "Fa♯", "Sol", "La♭", "La", "Si♭", "Si"];
-const names = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
+export const chordRoots = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
 const tones = {
   "":[0,4,7], m:[0,3,7], "7":[0,4,7,10], m7:[0,3,7,10], "6":[0,4,7,9],
   maj7:[0,4,7,11], sus2:[0,2,7], sus4:[0,5,7], add9:[0,4,7,14], "sus4(add9)":[0,5,7,14],
@@ -111,7 +111,7 @@ function arrange(style:Style, key:number, chords:string, free:boolean): Band {
     const hits = pattern.filter(hit=>free || hit.part !== "bass").map(hit=>({
       ...hit, notes:voice(hit,root,intervals),
     }));
-    return { chord:names[root]+match[2], root, intervals, hits };
+    return { chord:chordRoots[root]+match[2], root, intervals, hits };
   });
   return {style,key,bars,free};
 }

@@ -167,6 +167,12 @@ export function openVideo(container: HTMLElement, options: Options, load = loadP
 
   return {
     destroy, pause,
+    positionMs() {
+      if (closed || !ready || !player || document.hidden) return null;
+      const seconds = player.getCurrentTime();
+      if (![0,1,2,5].includes(player.getPlayerState()) || !Number.isFinite(seconds)) return null;
+      return Math.round(seconds * 1000);
+    },
     offline: () => fail("Se perdió la conexión. Cuando vuelva, reintentá la carga."),
     visible(value: boolean) {
       visible = value;
