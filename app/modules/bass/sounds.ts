@@ -1,11 +1,13 @@
+import type { Band } from "./band";
+import { bandOutput, createBandSound } from "./band-sound";
 import { pitch } from "./practice";
 import type { Note } from "./course";
 import type { ScheduledStep } from "./sequence";
 
 export const timbres = { clean: "Limpio", warm: "Cálido", funk: "Funk", pick: "Púa", slap: "Slap" };
 export type Timbre = keyof typeof timbres;
-export type Mix = { bass: number; click: number; drums: number };
-export const initialMix: Mix = { bass: 85, click: 50, drums: 25 };
+export const initialMix = { bass:85, click:50, drums:25, guitar:55, keys:42 };
+export type Mix = typeof initialMix;
 
 const roots = ["E1", "A1", "D2", "G2", "C3", "E3", "G3"];
 const midi = [28, 33, 38, 43, 48, 52, 55];
@@ -47,15 +49,19 @@ export async function loadSamples(context: AudioContext, notes: Note[], sound: T
   return loaded.every(Boolean);
 }
 
-function channel(context: AudioContext, level: number) {
+function channel(context: AudioContext, level: number, dest: AudioNode = context.destination) {
   const gain = context.createGain();
   gain.gain.value = level / 100;
-  gain.connect(context.destination);
+  gain.connect(dest);
   return gain;
 }
 
-export function createVoices(context: AudioContext, mix: Mix) {
-  const output = { bass: channel(context, mix.bass), click: channel(context, mix.click), drums: channel(context, mix.drums) };
+export function createVoices(context: AudioContext, mix: Mix, band?: Band) {
+  const bus = band && bandOutput(context);
+  const part = (level: number) => channel(context,level,bus?.gain);
+  const output = { bass:part(mix.bass), click:channel(context,mix.click), drums:part(mix.drums),
+    guitar:part(mix.guitar), keys:part(mix.keys) };
+  const accompany = band && createBandSound(context,band,output,voice);
   const sources = new Set<AudioScheduledSourceNode>();
   let noise: AudioBuffer | undefined;
 
@@ -149,11 +155,15 @@ export function createVoices(context: AudioContext, mix: Mix) {
     schedule(event: ScheduledStep, sound: Timbre, standalone: boolean) {
       const { beat, time, duration, note, bar } = event;
       const cancel = note && !note.hold ? bass(note, sound, time, duration * (note.span ?? 1)) : [];
+      if (accompany && bar >= 0 && !standalone) cancel.push(...accompany(event));
       if (Number.isInteger(beat)) {
         cancel.push(sine(beat ? 820 : 1350, output.click, time, 0.055, beat ? 0.16 : 0.25));
-        if (bar >= 0 && !standalone) cancel.push(...percussion(time, beat));
+        if (!accompany && bar >= 0 && !standalone) cancel.push(...percussion(time, beat));
       }
       return () => cancel.forEach(stop => stop());
+    },
+    silenceBand(mute: boolean) {
+      bus?.gain.gain.setTargetAtTime(mute ? 0 : .58,context.currentTime,.005);
     },
     volume(key: keyof Mix, level: number) {
       output[key].gain.setTargetAtTime(level / 100, context.currentTime, 0.005);
@@ -161,6 +171,7 @@ export function createVoices(context: AudioContext, mix: Mix) {
     stop() {
       for (const source of sources) { source.disconnect(); source.stop(); }
       sources.clear();
+      bus?.stop();
       for (const node of Object.values(output)) node.disconnect();
     },
   };

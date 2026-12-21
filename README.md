@@ -329,6 +329,50 @@ Si falla una descarga se usa síntesis de respaldo. En **Mezcla de bajo,
 clic y batería** podés ajustar cada nivel o pulsar su nombre para silenciarlo.
 El control del clic independiente permite practicar sin el ejemplo.
 
+### Banda virtual
+
+Para empezar, abrí **Bajo → Banda libre**. Elegí **Rock** en Mi, dejá el
+tempo en 60 BPM y elegí los compases 1 a 2 en **Desde** y **Hasta**.
+Pulsá **Tocar con banda**. Después de cuatro clics, tocá Mi al aire en
+el primer compás y Do en el segundo (tercer traste de la cuerda La).
+Con **Repetir**, la vuelta dura ocho segundos y la cuenta suena una sola vez.
+
+- **Ahora** muestra el acorde actual y **Sigue** anticipa la próxima entrada.
+  El mapa agrupa dieciséis posiciones de ataque en cuatro pulsos. La batería
+  ocupa tres filas y comparte un control de volumen.
+- Elegí rock, blues de doce compases, pop, funk o reggae y cualquiera de
+  las doce tónicas. Cambiar la base o la tonalidad detiene el sonido y
+  vuelve a seleccionar la cuenta previa. El tempo admite enteros de 40
+  a 200 BPM. Confirmá los campos con Enter o al salir del campo.
+- Pulsá el nombre de un instrumento para silenciarlo o recuperar su último
+  nivel. El bajo guía empieza apagado en el ensayo libre. **Silenciar banda**
+  conserva el clic y la escucha de tu instrumento. Podés ensayar sin
+  conectar el bajo. Si el navegador bloquea el audio, seguí los acordes
+  y el pulso visual.
+- En **Práctica**, el selector **Banda** aparece en las lecciones compatibles,
+  entre ellas **Tu primer pulso**. Se inicia en **Sin banda**. Al elegir
+  una base, la batería del arreglo reemplaza la percusión básica.
+  **Escuchar ejercicio** usa la línea original y **Tocar** silencia el
+  bajo de referencia. Cada intento evaluado tiene su propia cuenta previa.
+  Cambiar la base o el tempo interrumpe la evaluación en curso.
+- **Explorar en banda libre** pausa la rutina si estaba en marcha. El ensayo
+  libre no guarda tiempo, informes ni logros. Podés volver a la misma lección.
+  Ocultar la pestaña o salir del módulo detiene el audio.
+
+Para comprobar la separación de señales, usá auriculares con cable. Conectá
+el Rocksmith, calibrá y compará la escucha directa con el amplificador
+mientras suena una vuelta. Al silenciar tu bajo, la banda debe continuar.
+Para probar con micrófono, seleccioná esa entrada, volvé a calibrar y
+comprobá que el medidor quede en reposo al apagar las cuerdas. Si capta el
+acompañamiento, bajá su nivel o silenciá la banda.
+
+La banda usa [arreglos y síntesis locales](public/bass/README.md) y el
+mismo reloj de la tablatura. La guitarra y el teclado usan hasta tres
+voces simultáneas cada uno y el bajo libre usa una. La batería combina
+bombo, caja y hi-hat. El límite suave de la mezcla deja margen para el
+clic, que tiene su propia salida. La escucha del instrumento sigue su
+propio recorrido. No se agregan campos, permisos ni migraciones.
+
 ### Conexión opcional del instrumento
 
 1. Conectá el cable Real Tone al bajo y al USB, o usá una interfaz de audio

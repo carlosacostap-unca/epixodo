@@ -1,3 +1,4 @@
+import type { Band } from "./band";
 import type { AudioBus } from "./context";
 import type { Position } from "./course";
 import { clickSteps, transport, type TransportEvent, type Step } from "./sequence";
@@ -9,7 +10,7 @@ export type Guide = {
   begin: (downbeat: number, audio: boolean) => void;
   end: (complete: boolean) => void;
 };
-type Run = { steps: Step[]; bpm: number; repeat: boolean; countIn: boolean; standalone?: boolean; guide?: Guide };
+type Run = { steps: Step[]; bpm: number; repeat: boolean; countIn: boolean; standalone?: boolean; guide?: Guide; band?: Band; reference?: boolean };
 export type Playback = {
   state: "idle" | "loading" | "playing" | "paused";
   standalone: boolean;
@@ -30,6 +31,7 @@ export function createPlayer(bus: AudioBus, display: (state: Playback) => void, 
   let paused: ReturnType<ReturnType<typeof transport>["position"]>;
   let sound: Timbre = "clean";
   const mix = { ...initialMix };
+  let muted = false;
   let now = () => performance.now() / 1000;
 
   function stopPreview() {
@@ -94,14 +96,21 @@ export function createPlayer(bus: AudioBus, display: (state: Playback) => void, 
     const ctx = await ready("player", guide ? [] : options.steps.flatMap(s => s.note && !s.note.hold ? [s.note] : []), signal);
     if (signal.aborted) return;
     now = ctx ? () => ctx.currentTime : () => performance.now() / 1000;
-    if (ctx) voices = createVoices(ctx, guide ? {...mix,click:mix.click || 50} : mix);
+    const band = standalone || guide?.calibration || (guide && options.band?.free) ? undefined : options.band;
+    if (ctx) {
+      voices = createVoices(ctx, {
+        ...mix, click:guide && !band ? mix.click || 50 : mix.click,
+        bass:guide || options.reference === false ? 0 : mix.bass,
+      },band);
+      if (muted) voices.silenceBand(true);
+    }
     const start = now() + .025;
     guide?.begin(start + 240/options.bpm, !!ctx);
     if (signal.aborted) return;
     let endedAt: number | undefined;
     clock = transport(options.steps, start, cursor, options.bpm, options.repeat,
       event => voices?.schedule(guide ? {...event,note:null} : event, sound, standalone || !!guide?.calibration) ?? (() => {}),
-      event => display({ state: "playing", standalone, event }), paused?.event.turn);
+      event => display({ state: "playing", standalone, event }), paused?.event.turn, !!band);
     paused = undefined;
     timer = window.setInterval(() => {
       if (ctx && ctx.state !== "running") {
@@ -148,9 +157,18 @@ export function createPlayer(bus: AudioBus, display: (state: Playback) => void, 
       sound = value;
       if (run && !run.standalone) stop();
     },
+    silenceBand(value: boolean) {
+      muted = value;
+      voices?.silenceBand(muted);
+    },
+    reference(value: boolean) {
+      if (!run?.band?.free || run.guide) return;
+      run.reference = value;
+      voices?.volume("bass",value ? mix.bass : 0);
+    },
     volume(key: keyof Mix, value: number) {
       mix[key] = value;
-      voices?.volume(key, value);
+      if (key !== "bass" || (!run?.guide && run?.reference !== false)) voices?.volume(key, value);
       preview?.volume(key, value);
     },
     async note(note: Position) {

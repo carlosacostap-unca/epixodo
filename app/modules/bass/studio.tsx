@@ -3,6 +3,7 @@ import ui from "../../components/workspace-screen.module.css";
 import { blocks, catalogue, goal, lessons, lessonVersion, levels, type Lesson } from "./course";
 import { clock, position, results, type HistoryPage, type Progress } from "./practice";
 import { Exercise, Fretboard, useInstruments } from "./instruments";
+import { BandRoom } from "./band-room";
 import Connection from "./connection";
 import { ReportSummary } from "./report";
 import { useSession } from "./use-session";
@@ -116,7 +117,8 @@ export default function Studio({ date, owner }: { date: string; owner: string })
   const [selection, setSelection] = useState<string>();
   const [customTempo, setTempo] = useState<number>();
   const [page, setPage] = useState(1);
-  const [history, showHistory] = useState(false);
+  const [view, setView] = useState<"practice"|"free"|"history">("practice");
+  const history = view === "history";
   const [refresh, reload] = useState(0);
   const [loaded, setLoaded] = useState<{ key: string; report?: Report }>();
   const [notice, setNotice] = useState("");
@@ -163,6 +165,14 @@ export default function Studio({ date, owner }: { date: string; owner: string })
   const { index, remaining } = position(offset + played);
   const today = (summary?.today ?? 0) + (draft?.data.practice_date === date && !draft.submitted ? played : 0);
 
+  function openBand() {
+    if (view === "free") return;
+    if (session.running) session.pause();
+    else audio.stopMusic();
+    setView("free");
+    setNotice("");
+  }
+
   function choose(next: Lesson) {
     audio.stopMusic();
     audio.coach.clear();
@@ -177,9 +187,13 @@ export default function Studio({ date, owner }: { date: string; owner: string })
       <header className={ui.header + " " + ui.heading + " pb-4"}>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <h1 className={ui.title}>Bajo</h1>
-          {!draft && <div>
-            <button className={ui.tab} aria-pressed={!history} onClick={() => { showHistory(false); setPage(1); }}>Práctica</button>
-            <button className={ui.tab} aria-pressed={history} onClick={() => { audio.stop(); showHistory(true); }}>Historial</button>
+          {(!draft || view === "free") && <div className="flex flex-wrap">
+            <button className={ui.tab} aria-pressed={view==="practice"} onClick={() => {
+              if (view!=="practice") audio.stopMusic();
+              setView("practice"); setPage(1);
+            }}>{draft ? "Volver a la práctica" : "Práctica"}</button>
+            <button className={ui.tab} aria-pressed={view==="free"} onClick={openBand}>Banda libre</button>
+            {!draft && <button className={ui.tab} aria-pressed={history} onClick={() => { audio.stop(); setView("history"); }}>Historial</button>}
           </div>}
         </div>
         {summary && !draft?.submitted && <div className={styles.daily}>
@@ -195,7 +209,8 @@ export default function Studio({ date, owner }: { date: string; owner: string })
       {session.storageError && <p role="alert">El navegador no pudo conservar el borrador. Guardá antes de salir.</p>}
       {!report && (loaded?.key !== key ? <p role="status">Cargando tu progreso…</p> :
         <p role="alert">No pudimos cargar tu progreso. <button className={ui.button} onClick={() => reload(n => n+1)}>Reintentar</button></p>)}
-      {history && report ? <History report={report} page={page} change={setPage} />
+      {view === "free" ? <BandRoom audio={audio} />
+        : history && report ? <History report={report} page={page} change={setPage} />
         : draft?.closing ? <Finish session={session} lesson={lesson} />
         : (summary || draft) && <div className={draft ? "mx-auto max-w-4xl" : styles.layout}>
           <div className="grid min-w-0 content-start gap-4">
@@ -230,7 +245,7 @@ export default function Studio({ date, owner }: { date: string; owner: string })
                 </ol>
                 <p aria-live="polite" className="mt-4 leading-relaxed">{lesson.steps[index]}</p>
               </div>
-              <Exercise key={lesson.id + "@" + lesson.version} lesson={lesson} audio={audio} bpm={bpm}
+              <Exercise free={openBand} key={lesson.id + "@" + lesson.version} lesson={lesson} audio={audio} bpm={bpm}
                 attached={draft?.data.practice_report} attach={draft ? value=>session.update({practice_report:value}) : undefined}
                 onTempo={value => { setTempo(value); session.update({ tempo_bpm: value }); }} />
             </section>

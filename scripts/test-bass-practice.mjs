@@ -191,16 +191,27 @@ for(const lesson of lessons) {
   }
 }
 const exercise=lessons[11], range={first:0,last:3,countIn:false,repeat:false};
+coach.start(exercise,{...range,repeat:true},72,"guided",false,"pop");
+assert.ok(activeRun.repeat);
+assert.equal(activeRun.band.style,"pop");
+assert.equal(publish,undefined);
+player.stop();
+coach.start(exercise,range,72,"scored",false,"blues");
+assert.equal(activeRun.band,undefined);
+player.stop();
 coach.start(exercise,range,80,"timing");
 for(const t of clicks)publish({status:"note",onset:t,at:t+.12,hz:41.2,confidence:1});
 finish(true);
 assert.equal(coach.snapshot().delay,0);
-coach.start(exercise,range,80,"scored",true);
+coach.start(exercise,range,80,"scored",true,"pop");
+assert.equal(activeRun.band.style,"pop");
+assert.deepEqual(activeRun.steps,sequence(exercise,range));
 performTake(1);
 const saved=coach.snapshot().last;
 assert.equal(saved.repeatBar,1);
 for (const round of [1,2]) {
   assert.equal(coach.snapshot().drill.round,round);
+  assert.equal(activeRun.band.style,"pop");
   assert.equal(activeRun.bpm,75);
   assert.ok(activeRun.steps.every(s=>s.bar===1));
   assert.equal(coach.snapshot().last,saved);

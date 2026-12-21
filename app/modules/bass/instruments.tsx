@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { createPlayer, idle, type Playback } from "./audio";
+import { bandsFor, grooves, keys, type Band, type Style } from "./band";
+import { BandMute, Channels, Chords } from "./band-room";
 import { createAudioBus } from "./context";
 import { createInput } from "./input";
 import { createTuner } from "./tuner";
@@ -25,6 +27,8 @@ export function useInstruments() {
   useEffect(() => coach.watch(), [coach]);
   const [timbre, setTimbre] = useState<Timbre>("clean");
   const [mix, setMix] = useState(initialMix);
+  const [last, remember] = useState(initialMix);
+  const [muted, setMuted] = useState(false);
   const stopMusic = useCallback(() => {
     tuner.stopReference();
     player.stop();
@@ -49,41 +53,34 @@ export function useInstruments() {
 
   return {
     playback, message, player, input, tuner, coach, timbre, mix, stop, stopMusic,
+    last, muted,
+    silenceBand(value:boolean) { player.silenceBand(value); setMuted(value); },
     select(value: Timbre) { player.timbre(value); setTimbre(value); },
     level(key: keyof Mix, value: number) {
+      if (value > 0) remember(current=>({...current,[key]:value}));
       player.volume(key, value);
       setMix(current => ({ ...current, [key]: value }));
     },
   };
 }
-type Instruments = ReturnType<typeof useInstruments>;
-const tracks = { bass: "Bajo", click: "Clic", drums: "Batería" };
+export type Instruments = ReturnType<typeof useInstruments>;
 
-function Mixer({ audio }: { audio: Instruments }) {
-  const [last, remember] = useState(initialMix);
+function Mixer({ audio, band, attempt }: { audio: Instruments; band?: Band; attempt:boolean }) {
   return <details className={styles.mixer}>
-    <summary>Mezcla de bajo, clic y batería</summary>
-    <div className={styles.channels}>
-      {(Object.keys(tracks) as (keyof Mix)[]).map(key => {
-        const level = audio.mix[key];
-        const label = tracks[key];
-        return <div key={key}>
-          <button aria-label={"Silenciar " + label} aria-pressed={!level} onClick={() => {
-            if (level) remember({ ...last, [key]: level });
-            audio.level(key, level ? 0 : last[key]);
-          }}>{level ? label : label + " · Silencio"}</button>
-          <input type="range" aria-label={"Volumen de " + label} value={level} onChange={e => audio.level(key, e.target.valueAsNumber)} />
-          <span>{level}%</span>
-        </div>;
-      })}
-    </div>
+    <summary>{band ? "Mezcla de la banda y el clic" : "Mezcla de bajo, clic y batería"}</summary>
+    <Channels audio={audio} band={band} attempt={attempt} />
+    {band && attempt && <p className={styles.caption}>El bajo guía se silencia al tocar. Usá «Escuchar ejercicio» para oírlo.</p>}
   </details>;
 }
 
-export function Exercise({ lesson, audio, bpm, onTempo, attached, attach }: {
+export function Exercise({ lesson, audio, bpm, onTempo, attached, attach, free }: {
   lesson: Lesson; audio: Instruments; bpm: number; onTempo: (value: number) => void;
   attached?: PracticeReport | null; attach?: (value: PracticeReport | null) => void;
+  free:()=>void;
 }) {
+  const options = bandsFor(lesson);
+  const [style,setStyle] = useState<Style>();
+  const band = options.find(b=>b.style===style);
   const { player, playback, message, input, coach } = audio;
   const state = useSyncExternalStore(coach.subscribe, coach.snapshot, coach.snapshot);
   const status = useSyncExternalStore(input.subscribe, () => input.snapshot().status, () => "off");
@@ -104,11 +101,11 @@ export function Exercise({ lesson, audio, bpm, onTempo, attached, attach }: {
   const playing = !coaching && playback.state !== "idle" && !playback.standalone;
   const event = playback.event;
   const counting = event?.bar === -1;
-  const play = () => player.play({ steps: sequence(lesson, range), bpm: effective, repeat: range.repeat, countIn: range.countIn });
+  const play = () => player.play({ steps: sequence(lesson, range), band, bpm: effective, repeat: range.repeat, countIn: range.countIn });
   function perform(segment = range, timing = false) {
     audio.stopMusic();
     coach.start(lesson, segment, effective, timing ? "timing" : evaluate ? "scored" : "guided",
-      !timing && adaptive && canAdapt && !segment.repeat);
+      !timing && adaptive && canAdapt && !segment.repeat,style);
   }
   function repeatBar(bar: number) {
     const segment = { ...range, first: bar, last: bar, repeat: false };
@@ -123,7 +120,7 @@ export function Exercise({ lesson, audio, bpm, onTempo, attached, attach }: {
     setRange(original);
     setSpeed(1);
     onTempo(target);
-    coach.start(lesson,original,target,evaluate ? "scored" : "guided",adaptive && evaluate && state.delay !== null);
+    coach.start(lesson,original,target,evaluate ? "scored" : "guided",adaptive && evaluate && state.delay !== null,style);
   }
   const steps = sequence(lesson,section);
   const upcoming = steps.slice(Math.max(0,(event?.index ?? -1)+1)).find(step => step.note && !step.note.hold)
@@ -155,6 +152,7 @@ export function Exercise({ lesson, audio, bpm, onTempo, attached, attach }: {
     </button>
   </>;
   const cue = <>
+    {band && !calibrating && <Chords band={band} range={section} event={playback.standalone ? undefined : event} />}
     {drill && <div className={styles.row} role="status">
       <strong>Repaso · Compás {drill.bar+1} · {drill.bpm} BPM</strong>
       <span>Vuelta {drill.round} de {maxRounds} · Objetivo {drill.target} BPM</span>
@@ -170,6 +168,26 @@ export function Exercise({ lesson, audio, bpm, onTempo, attached, attach }: {
   </>;
   return <>
     <div className={styles.transport}>
+      <div className={styles.row}>
+        {options.length ? <label>Banda
+          <select aria-label="Banda de la lección" className={ui.control + " px-2"} value={style ?? ""}
+            onChange={e=>{
+              audio.stopMusic();
+              const next = options.find(b=>b.style===e.target.value);
+              setStyle(next?.style);
+              if (next) setRange({...range,countIn:true});
+            }}>
+            <option value="">Sin banda</option>
+            {options.map(b=><option key={b.style} value={b.style}>{grooves[b.style].title} · {keys[b.key]}</option>)}
+          </select>
+        </label> : <span className={styles.caption}>Esta lección usa el acompañamiento básico.</span>}
+        {band && <BandMute audio={audio} />}
+        <button className="text-sm underline underline-offset-4" onClick={free}>Explorar en banda libre</button>
+      </div>
+      {band && <>
+        <p className={styles.caption}>Acordes ajustados a la lección. Usá auriculares para que el micrófono no capte la banda.</p>
+        <Mixer band={band} audio={audio} attempt={coaching} />
+      </>}
       <div className={styles.row}>
         {controls}
         <button className={ui.button} onClick={play} aria-label="Reiniciar ejercicio" title="Reiniciar ejercicio"><span className="text-xl" aria-hidden="true">↺</span></button>
@@ -257,7 +275,7 @@ export function Exercise({ lesson, audio, bpm, onTempo, attached, attach }: {
       {message && <p role="status" className={styles.caption}>{message}</p>}
     </div>
     <Tablature lesson={lesson} playback={calibrating ? idle : playback} player={player} input={input}
-      range={{...section,repeat:section.repeat && playing}} bpm={calibrating ? 60 : drill?.bpm ?? effective}
+      range={{...section,repeat:section.repeat && (playing || (!!band && state.status==="guided"))}} bpm={calibrating ? 60 : drill?.bpm ?? effective}
       controls={controls} cue={cue} scored={state.status === "scored"} drill={!!drill}
       message={state.lesson === lesson.id ? state.message : ""}
       resume={state.practiced && playback.state === "idle" ? resumeOriginal : undefined}
@@ -293,7 +311,7 @@ export function Exercise({ lesson, audio, bpm, onTempo, attached, attach }: {
           else { if (!audio.mix.click) audio.level("click", 50); void player.metronome(bpm); }
         }}>{playback.standalone ? "Detener clic" : playing ? "Solo clic" : "Iniciar clic"}</button>
       </div>
-      <Mixer audio={audio} />
+      {!band && <Mixer audio={audio} attempt={coaching} />}
     </div>
   </>;
 }

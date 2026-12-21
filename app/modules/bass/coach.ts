@@ -1,4 +1,5 @@
 import type { createPlayer, Guide } from "./audio";
+import { bandsFor, type Style } from "./band";
 import type { Lesson } from "./course";
 import { attacks, calibrateTiming, evaluate, liveReview, nextDrill, plan, type Attempt, type Correction, type Drill } from "./evaluation";
 import type { BassInput } from "./input";
@@ -36,17 +37,18 @@ export function createCoach(input: BassInput, player: ReturnType<typeof createPl
     });
   }
 
-  function start(lesson: Lesson, range: Segment, tempo: number, mode: Exclude<Status,"idle">, adapt = false) {
-    if (mode === "scored" && manualReason(lesson,range,tempo)) return run(lesson,range,tempo,"guided",false);
-    run(lesson, range, tempo, mode, adapt);
+  function start(lesson: Lesson, range: Segment, tempo: number, mode: Exclude<Status,"idle">, adapt = false, style?: Style) {
+    if (mode === "scored" && manualReason(lesson,range,tempo)) return run(lesson,range,tempo,"guided",false,style);
+    run(lesson, range, tempo, mode, adapt, style);
   }
 
   function run(lesson: Lesson, range: Segment, tempo: number, mode: Exclude<Status,"idle">,
-    adapt: boolean, drill?: Drill) {
+    adapt: boolean, style?: Style, drill?: Drill) {
     player.stop();
     player.stopPreview();
     const calibration = mode === "timing";
-    const scored = mode !== "guided";
+    const band = !calibration && style ? bandsFor(lesson).find(b=>b.style===style) : undefined;
+    let scored = mode !== "guided";
     const source = scored ? input.analysis() : undefined;
     if (scored && source?.status !== "ready") {
       update({message:"Calibrá la entrada o elegí solo guía."});
@@ -74,6 +76,11 @@ export function createCoach(input: BassInput, player: ReturnType<typeof createPl
       begin(downbeat, audio) {
         events = plan(steps, downbeat, bpm);
         if (!source) return;
+        if (!audio && band) {
+          scored = false;
+          update({ status:"guided", message:"Seguís con acordes y pulso visual, sin evaluación." });
+          return;
+        }
         if (!audio) return fail("Sin reloj de audio. Probá con solo guía.");
         const pending = liveReview(events, frames, bpm, delay);
         release = analyze(source.source, source.threshold, false, frame => {
@@ -110,13 +117,15 @@ export function createCoach(input: BassInput, player: ReturnType<typeof createPl
           const next = adapt ? nextDrill(last, drill) : undefined;
           update({status:"idle",last:drill ? state.last : last, practiced:drill ? last : undefined,
             drill:undefined,live:last.corrections,message:drill && !next ? "Repaso terminado. Podés retomar el tramo original." : ""});
-          if (next) return run(lesson,range,tempo,mode,true,next);
+          if (next) return run(lesson,range,tempo,mode,true,style,next);
           if (adapt) return;
         } else update({status:"idle",message:"Vuelta completa en modo guía, sin calificación."});
-        if (range.repeat) start(lesson,range,tempo,mode);
+        if (range.repeat) start(lesson,range,tempo,scored ? mode : "guided",false,style);
       },
     };
-    void player.play({ steps, bpm, repeat:false, countIn:true, guide });
+    // Guided band loops need a single lead-in. Scored attempts still close
+    // individually to evaluate the capture before starting another take.
+    void player.play({ steps, bpm, repeat:!!band && mode==="guided" && range.repeat, countIn:true, guide, band });
   }
 
   return {

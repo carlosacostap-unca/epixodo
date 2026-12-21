@@ -36,7 +36,7 @@ const count = Array.from({ length: 4 }, (_, beat) => ({ bar: -1, column: beat, b
 // Negative indices are a one-time lead-in. Every subsequent start is relative
 // to the preceding scheduled end, never to the arrival of a browser timer.
 export function transport(steps: Step[], start: number, index: number, bpm: number, repeat: boolean,
-  schedule: (event: TransportEvent) => () => void, display: (event: TransportEvent) => void, turn = 1) {
+  schedule: (event: TransportEvent) => () => void, display: (event: TransportEvent) => void, turn = 1, lockBeat = false) {
   let next = start;
   let attackTempo = bpm;
   let current: TransportEvent | undefined;
@@ -73,7 +73,8 @@ export function transport(steps: Step[], start: number, index: number, bpm: numb
       const step = index < 0 ? count[4 + index] : steps[index];
       // A sustained voice has already been scheduled for its full length.
       // Apply tempo changes at the next attack or silence.
-      if (!step.note?.hold) attackTempo = bpm;
+      // Band strums may span several columns within one beat.
+      if (!step.note?.hold && (!lockBeat || Number.isInteger(step.beat))) attackTempo = bpm;
       const duration = 60 * step.beats / attackTempo;
       const offset = index < 0 ? index : (turn - 1) * length + offsets[index];
       const event = { ...step, time: next, duration, index, offset, turn };

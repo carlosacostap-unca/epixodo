@@ -11,3 +11,7 @@ Los archivos conservan los bytes originales. Se acortaron los nombres para indic
 | slap | slap_bass_1-mp3 |
 
 Al reproducir, Epixodo compensa el comienzo del ataque y la desviación de afinación, transpone hasta la nota pedida y da forma a la envolvente. Los sonidos cálido y funk aplican filtros a la muestra de dedos. El clic y la batería se generan localmente.
+
+## Banda virtual
+
+Los arreglos de rock, blues, pop, funk y reggae son originales de Epixodo. Las progresiones y los patrones de cada instrumento están en `app/modules/bass/band.ts`. Web Audio genera la batería, la guitarra rítmica, el teclado y el bajo libre con osciladores, envolventes y ruido filtrado. La banda libre funciona sin grabaciones ni descargas de terceros. Al escuchar un ejercicio se conserva su bajo de referencia con las muestras indicadas arriba.

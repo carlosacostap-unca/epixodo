@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import { freeBand, bandSteps, bandsFor } from "../app/modules/bass/band.ts";
 import { lessons } from "../app/modules/bass/course.ts";
 import { sequence, transport } from "../app/modules/bass/sequence.ts";
+import { pitch } from "../app/modules/bass/practice.ts";
 import { sampleFor, timbres } from "../app/modules/bass/sounds.ts";
 import { calibrate, createInput, measure } from "../app/modules/bass/input.ts";
 import { createPlayer } from "../app/modules/bass/audio.ts";
@@ -153,6 +155,7 @@ function feed(current, sample) {
   return sum;
 }
 const clicks = [];
+const emitters=[];
 class Context {
   destination = {};
   get currentTime() { return active.currentTime; }
@@ -161,18 +164,22 @@ class Context {
   constructor() { active.currentTime = 0; active.state = "running"; }
   async close() { active.state = "closed"; }
   createMediaStreamSource() { return node(this); }
+  createBuffer() { return {getChannelData:()=>new Float32Array(8000)}; }
+  createBufferSource() { return node(this,{start(){emitters.push(this);},stop(){}}); }
   createWaveShaper() { return node(this); }
-  createBiquadFilter() { return node(this, { frequency:param(), gain:param() }); }
+  createBiquadFilter() { return node(this, { frequency:param(), gain:param(), Q:param() }); }
   createDynamicsCompressor() {
     return node(this, { attack:param(), release:param(), knee:param(), threshold:param(), ratio:param() });
   }
   createAnalyser() { return node(this, { getFloatTimeDomainData(data) { data.fill(this.sample ?? signal); } }); }
   createOscillator() {
-    let hz;
-    return {
-      frequency: { setValueAtTime(value) { hz=value; } }, connect: next => next, stop() {}, disconnect() {},
-      start(time) { clicks.push([+(time.toFixed(3)), hz]); },
-    };
+    return node(this,{
+      frequency:param(), stop() {},
+      start(time) {
+        emitters.push(this);
+        clicks.push([+(time.toFixed(3)),this.frequency.value]);
+      },
+    });
   }
   createGain() { return node(this, { gain:param() }); }
 }
@@ -283,6 +290,58 @@ advance(9.2);
 assert.ok(!input.snapshot().overloaded && input.snapshot().clipped);
 input.reset();
 assert.equal(input.snapshot().monitoring,false);
+input.enable("clean");
+// The two graphs share the context and destination only. Switching amp paths
+// must leave every scheduled band source connected to the same mixer.
+function route(start,seen=new Set()) {
+  if (seen.has(start) || !start.links) return seen;
+  seen.add(start);
+  for(const next of start.links) route(next,seen);
+  return seen;
+}
+const rehearsal=freeBand("rock",4);
+emitters.length=0;
+await player.play({steps:bandSteps(rehearsal,range,60),bpm:60,repeat:true,countIn:false,band:rehearsal,reference:false});
+advance(9.24);
+const bandNodes=new Set(emitters.flatMap(source=>[...route(source)]));
+assert.ok(emitters.length>6);
+const bassTone=emitters.find(source=>source.type==="triangle" && source.frequency.value<60);
+assert.ok(bassTone);
+// Inject after the envelope. The mock applies its final ramp to zero immediately.
+const bassChannel=[...[...bassTone.links][0].links][0];
+assert.equal(feed(bassChannel,.25),0);
+player.reference(true);
+assert.ok(feed(bassChannel,.25)>0);
+const beforeMix=monitored(.02);
+player.volume("keys",100);
+player.volume("guitar",0);
+player.silenceBand(true);
+assert.equal(monitored(.02),beforeMix);
+assert.equal(feed(bassChannel,.25),0);
+player.silenceBand(false);
+for (const mode of ["drive","direct","clean"]) {
+  input.selectSound(mode);
+  assert.equal(input.analysis().source,original.source);
+  assert.ok([...route(original.source)].every(n=>!bandNodes.has(n)));
+  assert.ok(feed(bassChannel,.25)>0);
+}
+input.mute();
+assert.equal(input.snapshot().monitoring,false);
+assert.ok(feed(bassChannel,.25)>0);
+assert.equal(reports.at(-1).event.index,0);
+player.stop();
+assert.equal(destinations.size,0);
+assert.ok(emitters.every(s=>!s.links.size));
+emitters.length=0;
+const countStart=active.currentTime;
+await player.play({steps:first,band:bandsFor(lessons[0])[0],bpm:60,repeat:false,countIn:true,
+  guide:{calibration:false,tail:0,begin(){},end(){}}});
+for(let i=1;i<=405;i++) advance(countStart+i/100);
+assert.ok(emitters.some(s=>s.type==="triangle"));
+assert.ok(!emitters.some(s=>s.type==="triangle" && s.frequency.value<60));
+assert.ok(!emitters.some(s=>s.frequency?.value===pitch(4,0).hz));
+player.stop();
+assert.equal(destinations.size,0);
 input.enable("clean");
 const clean = monitored(.05);
 input.selectSound("drive");
