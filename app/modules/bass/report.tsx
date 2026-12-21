@@ -38,14 +38,14 @@ export function feedback(c: Correction) {
   return pitch + timing + (c.extra ? " Tocaste " + c.extra + (c.extra === 1 ? " vez" : " veces") + " de más." : "");
 }
 
-export function Review({ attempt, attached, attach, repeat }: {
-  attempt: Attempt; attached?: PracticeReport | null;
+export function Review({ attempt, attached, attach, repeat, original }: {
+  attempt: Attempt; attached?: PracticeReport | null; original?: boolean;
   attach?: (value: PracticeReport | null) => void; repeat: (bar: number) => void;
 }) {
   const { report, corrections, repeatBar } = attempt;
   const selected = attached === report;
   return <section className={styles.review} aria-label="Informe del último intento">
-    <h3 className={styles.kicker}>Última vuelta evaluada</h3>
+    <h3 className={styles.kicker}>{original ? "Informe del tramo original" : "Última vuelta evaluada"}</h3>
     <ReportSummary report={report} />
     {repeatBar !== undefined && <p className="text-sm">{feedback(corrections.find(c =>
       c.bar === repeatBar && c.result !== "correct" && c.result !== "unknown")!)}</p>}

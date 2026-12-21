@@ -8,6 +8,7 @@ export type Step = {
   note: Position | null;
 };
 export type ScheduledStep = Step & { time: number; duration: number; index: number };
+export type TransportEvent = ScheduledStep & { turn: number; offset: number };
 export type Segment = { first: number; last: number; repeat: boolean; countIn: boolean };
 
 export function sequence(lesson: Lesson, range: Segment): Step[] {
@@ -23,26 +24,43 @@ const count = Array.from({ length: 4 }, (_, beat) => ({ bar: -1, column: beat, b
 // Negative indices are a one-time lead-in. Every subsequent start is relative
 // to the preceding scheduled end, never to the arrival of a browser timer.
 export function transport(steps: Step[], start: number, index: number, bpm: number, repeat: boolean,
-  schedule: (event: ScheduledStep) => () => void, display: (event: ScheduledStep) => void) {
+  schedule: (event: TransportEvent) => () => void, display: (event: TransportEvent) => void, turn = 1) {
   let next = start;
-  let current: ScheduledStep | undefined;
-  let queued: { event: ScheduledStep; cancel: () => void } | undefined;
+  let current: TransportEvent | undefined;
+  let queued: { event: TransportEvent; cancel: () => void } | undefined;
+  let length = 0;
+  const offsets = steps.map(step => {
+    const offset = length;
+    length += step.beats;
+    return offset;
+  });
+
+  // Read-only projection: a late animation frame never schedules audio.
+  function position(now: number) {
+    const event = queued && (!current || queued.event.time <= now) ? queued.event : current;
+    if (!event) return;
+    const rate = event.beats / event.duration;
+    const beat = event.offset + (now - event.time) * rate;
+    return { now, event, beat: repeat ? beat : Math.min(length * event.turn, beat), bpm: 60 * rate,
+      nextTime: event.time + event.duration };
+  }
 
   function tick(now: number) {
     if (queued && queued.event.time <= now) {
       current = queued.event;
       queued = undefined;
-      display(current);
+      if (current.time + current.duration > now) display(current);
     }
     if (queued) return true;
     if (index === steps.length && !repeat) return now < next;
     if (next > now + 0.055) return true;
-    if (index === steps.length) index = 0;
     // After a long main-thread stall skip expired columns rather than bursting.
     while (true) {
+      if (index === steps.length) { index = 0; turn++; }
       const step = index < 0 ? count[4 + index] : steps[index];
       const duration = 60 * step.beats / bpm;
-      const event = { ...step, time: next, duration, index };
+      const offset = index < 0 ? index : (turn - 1) * length + offsets[index];
+      const event = { ...step, time: next, duration, index, offset, turn };
       next += duration;
       index++;
       if (next > now) {
@@ -51,25 +69,23 @@ export function transport(steps: Step[], start: number, index: number, bpm: numb
         else { current = event; display(event); }
         return true;
       }
-      if (index === steps.length) {
-        if (!repeat) return false;
-        index = 0;
-      }
+      if (index === steps.length && !repeat) return false;
     }
   }
 
   function cancelPending(now: number, loopOnly = false) {
     if (!queued || queued.event.time <= now) return;
-    const startsLoop = queued.event.index === 0 && current?.index === steps.length - 1;
+    const startsLoop = queued.event.index === 0 && queued.event.turn > (current?.turn ?? 1);
     if (loopOnly && !startsLoop) return;
     queued.cancel();
     next = queued.event.time;
     index = startsLoop ? steps.length : queued.event.index;
+    if (startsLoop) turn--;
     queued = undefined;
   }
 
   return {
-    tick,
+    tick, position,
     cursor: () => current?.index ?? queued?.event.index ?? index,
     tempo(value: number, now: number) {
       cancelPending(now);

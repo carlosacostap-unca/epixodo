@@ -1,6 +1,6 @@
 import type { AudioBus } from "./context";
 import type { Position } from "./course";
-import { clickSteps, transport, type ScheduledStep, type Step } from "./sequence";
+import { clickSteps, transport, type TransportEvent, type Step } from "./sequence";
 import { createVoices, initialMix, loadSamples, type Mix, type Timbre } from "./sounds";
 
 export type Guide = {
@@ -13,7 +13,7 @@ type Run = { steps: Step[]; bpm: number; repeat: boolean; countIn: boolean; stan
 export type Playback = {
   state: "idle" | "loading" | "playing" | "paused";
   standalone: boolean;
-  event?: ScheduledStep;
+  event?: TransportEvent;
 };
 export const idle: Playback = { state: "idle", standalone: false };
 
@@ -27,6 +27,7 @@ export function createPlayer(bus: AudioBus, display: (state: Playback) => void, 
   let previewTimer: number | undefined;
   let timer: number | undefined;
   let cursor = 0;
+  let paused: ReturnType<ReturnType<typeof transport>["position"]>;
   let sound: Timbre = "clean";
   const mix = { ...initialMix };
   let now = () => performance.now() / 1000;
@@ -55,6 +56,7 @@ export function createPlayer(bus: AudioBus, display: (state: Playback) => void, 
     halt();
     run = undefined;
     cursor = 0;
+    paused = undefined;
     display(idle);
     message("");
   }
@@ -79,7 +81,10 @@ export function createPlayer(bus: AudioBus, display: (state: Playback) => void, 
   async function play(options: Run, resume = false) {
     halt();
     run = options;
-    if (!resume) cursor = options.countIn ? -4 : 0;
+    if (!resume) {
+      cursor = options.countIn ? -4 : 0;
+      paused = undefined;
+    }
     const standalone = !!options.standalone;
     request = new AbortController();
     const { signal } = request;
@@ -96,7 +101,8 @@ export function createPlayer(bus: AudioBus, display: (state: Playback) => void, 
     let endedAt: number | undefined;
     clock = transport(options.steps, start, cursor, options.bpm, options.repeat,
       event => voices?.schedule(guide ? {...event,note:null} : event, sound, standalone || !!guide?.calibration) ?? (() => {}),
-      event => display({ state: "playing", standalone, event }));
+      event => display({ state: "playing", standalone, event }), paused?.event.turn);
+    paused = undefined;
     timer = window.setInterval(() => {
       if (ctx && ctx.state !== "running") {
         stop();
@@ -114,14 +120,16 @@ export function createPlayer(bus: AudioBus, display: (state: Playback) => void, 
 
   return {
     play, stop, stopPreview,
+    position: () => clock?.position(now()) ?? paused,
     interruptGuide() { if (run?.guide) stop(); },
     metronome(bpm: number) { return play({ steps: clickSteps, bpm, repeat: true, countIn: false, standalone: true }); },
     pause() {
       if (run?.guide) return stop();
       if (!run || !clock) return;
-      cursor = clock.cursor();
+      paused = clock.position(now());
+      cursor = paused?.event.index ?? clock.cursor();
       halt();
-      display({ state: "paused", standalone: false });
+      display({ state: "paused", standalone: false, event: paused?.event });
     },
     resume() { if (run) return play(run, true); },
     tempo(bpm: number) {

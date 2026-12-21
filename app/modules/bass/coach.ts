@@ -1,13 +1,16 @@
 import type { createPlayer, Guide } from "./audio";
 import type { Lesson } from "./course";
-import { attacks, calibrateTiming, evaluate, plan, type Attempt } from "./evaluation";
+import { attacks, calibrateTiming, evaluate, liveReview, nextDrill, plan, type Attempt, type Correction, type Drill } from "./evaluation";
 import type { BassInput } from "./input";
 import { clickSteps, sequence, type ScheduledStep, type Segment } from "./sequence";
 import { analyze } from "./tuner";
 import type { Observation } from "./tracker";
 
 type Status = "idle" | "timing" | "guided" | "scored";
-type State = { status: Status; delay: number | null; message: string; last?: Attempt; lesson?: string };
+type State = {
+  status: Status; delay: number | null; message: string; last?: Attempt; lesson?: string;
+  live?: Correction[]; drill?: Drill; practiced?: Attempt;
+};
 const initial: State = { status: "idle", delay: null, message: "" };
 
 export function createCoach(input: BassInput, player: ReturnType<typeof createPlayer>) {
@@ -23,8 +26,9 @@ export function createCoach(input: BassInput, player: ReturnType<typeof createPl
     return input.subscribe(() => {
       const next = input.analysis();
       if (source === next?.source && next?.status !== "noise") return;
+      const disconnected = source && !next;
       source = next?.source;
-      if (state.status === "timing" || state.status === "scored") {
+      if (state.status === "timing" || state.status === "scored" || (disconnected && state.status === "guided")) {
         player.interruptGuide();
         update({message:"Cambió la entrada. Se descartó la vuelta incompleta."});
       }
@@ -32,7 +36,12 @@ export function createCoach(input: BassInput, player: ReturnType<typeof createPl
     });
   }
 
-  function start(lesson: Lesson, range: Segment, tempo: number, mode: Exclude<Status,"idle">) {
+  function start(lesson: Lesson, range: Segment, tempo: number, mode: Exclude<Status,"idle">, adapt = false) {
+    run(lesson, range, tempo, mode, adapt);
+  }
+
+  function run(lesson: Lesson, range: Segment, tempo: number, mode: Exclude<Status,"idle">,
+    adapt: boolean, drill?: Drill) {
     player.stop();
     player.stopPreview();
     const calibration = mode === "timing";
@@ -42,14 +51,15 @@ export function createCoach(input: BassInput, player: ReturnType<typeof createPl
       update({message:"Calibrá la entrada o elegí solo guía."});
       return;
     }
-    const bpm = calibration ? 60 : tempo;
-    const steps = calibration ? [...clickSteps, ...clickSteps] : sequence(lesson,range);
+    const bpm = calibration ? 60 : drill?.bpm ?? tempo;
+    const steps = calibration ? [...clickSteps, ...clickSteps] :
+      sequence(lesson, drill ? {first:drill.bar,last:drill.bar,repeat:false,countIn:true} : range);
     const delay = calibration ? null : state.delay;
     const frames: Observation[] = [];
     let events: ScheduledStep[] = [];
     let release: (() => void) | undefined;
     let failure = "";
-    update({status:mode, message:"", lesson:lesson.id, delay,
+    update({status:mode, message:"", lesson:lesson.id, delay, live:undefined, drill, practiced:undefined,
       last: state.lesson === lesson.id ? state.last : undefined});
 
     function fail(reason: string) {
@@ -64,16 +74,22 @@ export function createCoach(input: BassInput, player: ReturnType<typeof createPl
         events = plan(steps, downbeat, bpm);
         if (!source) return;
         if (!audio) return fail("Sin reloj de audio. Probá con solo guía.");
+        const pending = liveReview(events, frames, bpm, delay);
         release = analyze(source.source, source.threshold, false, frame => {
           if (frame.status === "unavailable") return fail("No se pudo analizar la entrada. Usá solo guía.");
           if (frame.at < downbeat - Math.max(.5,events[0].duration/2) + (delay ?? 0)/1000) return;
           frames.push(frame);
+          if (!calibration) {
+            const live = pending(frame.at);
+            if (live) update({live});
+          }
         });
       },
       end(complete) {
         release?.();
         if (!complete) {
-          update({status:"idle", message:failure || "Vuelta interrumpida. Al tocar de nuevo habrá cuatro pulsos de entrada."});
+          update({status:"idle", drill:undefined, live:undefined,
+            message:failure || "Vuelta interrumpida. Al tocar de nuevo habrá cuatro pulsos de entrada."});
           return;
         }
         if (calibration) {
@@ -86,10 +102,15 @@ export function createCoach(input: BassInput, player: ReturnType<typeof createPl
         if (scored) {
           const last = evaluate(events, frames, bpm, delay);
           if (!last) {
-            update({status:"idle",message:"Sin notas claras. Revisá la entrada, apagá las otras cuerdas y probá más lento."});
+            update({status:"idle",drill:undefined,live:undefined,
+              message:"Sin notas claras. Revisá la entrada, apagá las otras cuerdas y probá más lento."});
             return;
           }
-          update({status:"idle",last,message:""});
+          const next = adapt ? nextDrill(last, drill) : undefined;
+          update({status:"idle",last:drill ? state.last : last, practiced:drill ? last : undefined,
+            drill:undefined,live:last.corrections,message:drill && !next ? "Repaso terminado. Podés retomar el tramo original." : ""});
+          if (next) return run(lesson,range,tempo,mode,true,next);
+          if (adapt) return;
         } else update({status:"idle",message:"Vuelta completa en modo guía, sin calificación."});
         if (range.repeat) start(lesson,range,tempo,mode);
       },
@@ -109,7 +130,7 @@ export function createCoach(input: BassInput, player: ReturnType<typeof createPl
     },
     clear() {
       player.interruptGuide();
-      update({...initial,lesson:undefined,last:undefined,delay:state.delay});
+      update({...initial,lesson:undefined,last:undefined,live:undefined,practiced:undefined,drill:undefined,delay:state.delay});
     },
   };
 }

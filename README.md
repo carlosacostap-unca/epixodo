@@ -396,8 +396,8 @@ la práctica interactiva.
 Elegí una lección, el tramo y la velocidad. Escuchá el ejemplo y pulsá
 **Tocar**. Hay cuatro pulsos previos en cada intento. El bajo del ejemplo
 queda silenciado, la tablatura marca el pulso y la guía anticipa la próxima
-nota. **Repetir** vuelve a contar antes de cada intento. **Vista fija** o la
-preferencia de movimiento reducido mantienen todos los compases visibles.
+nota. **Repetir** vuelve a contar antes de cada intento. En el ejemplo,
+la cuenta previa es opcional y solo se oye al iniciar el bucle.
 Sin entrada calibrada podés seguir la guía sin recibir puntuaciones.
 
 1. Para recibir correcciones, usá auriculares, conectá el bajo y calibrá la
@@ -427,6 +427,40 @@ Sin entrada calibrada podés seguir la guía sin recibir puntuaciones.
    reemplazarlo. Tu autoevaluación sigue siendo manual. El historial privado
    conserva solo el tramo, tempo, estado de calibración y conteos del informe.
    No se guardan audio, pulsaciones individuales ni datos de dispositivos.
+
+### Tablatura en movimiento
+
+En **Patrón de práctica**, elegí **En movimiento** para ver las notas acercarse
+desde la derecha. Tocá cuando el número cruce la línea vertical. Las cuerdas,
+de arriba abajo, son Sol, Re, La y Mi. El 0 indica una cuerda al aire, los
+otros números indican el traste y × pide apagar las cuerdas. La «y» marca
+la segunda corchea del pulso. A 60 BPM, cada pulso dura un segundo.
+
+- Podés alternar con **Vista fija** durante el ejemplo o el intento sin
+  reiniciarlo. Esta vista marca la columna actual y pasa de compás en
+  compás. Se activa automáticamente si preferís movimiento reducido.
+- **Ampliar** permite ensayar con espacio adicional y entrar en **Pantalla
+  completa** si el navegador lo permite. Usá **Cerrar vista** o Escape para
+  volver. La pausa y **Silenciar** (si estás escuchando tu bajo) también
+  están disponibles en la vista ampliada.
+- En una vuelta evaluada, las marcas aparecen al cerrar cada posición y
+  resolver el sonido. La racha cuenta aciertos consecutivos. Una posición
+  incierta interrumpe la racha sin sumar un error. Al terminar, el informe
+  definitivo considera también los últimos sonidos recibidos.
+
+Para **Repaso automático**, calibrá entrada y ritmo, elegí 100 % de velocidad
+y activá la casilla antes de pulsar **Tocar**. Esta opción y **Repetir** se
+alternan. Con al menos 80 % de cobertura y un error fiable se aísla el primer
+compás difícil. Cada vuelta empieza con cuatro pulsos de entrada. El tempo
+baja 5 BPM por vuelta fallida hasta un mínimo de 40. Dos vueltas perfectas
+seguidas recuperan 5 BPM, sin superar el objetivo. El repaso termina al
+recuperarlo, al faltar señal fiable o tras cinco vueltas.
+
+**Detener repaso** interrumpe la serie. Al finalizar, **Retomar tramo
+original** recupera los compases y el tempo iniciales. El informe del tramo
+original se conserva durante el repaso y se puede adjuntar a la sesión.
+El ensayo utiliza el mismo reloj de práctica. Para practicar al 50 % o 75 %
+podés usar **Repetir** a velocidad constante.
 
 ### Preparación y despliegue
 

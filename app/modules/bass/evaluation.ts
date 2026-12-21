@@ -109,6 +109,37 @@ export type Correction = {
 };
 export type Attempt = { report: PracticeReport; corrections: Correction[]; repeatBar?: number };
 
+// Keep the whole plan for matching early attacks to the next note. Only
+// publish closed columns, allowing the detector time to resolve the pitch.
+export function liveReview(events: ScheduledStep[], frames: Observation[], bpm: number, delay: number | null) {
+  let closed = 0;
+  return (at: number) => {
+    const through = at - (delay ?? 0) / 1000 - .12;
+    const previous = closed;
+    while (closed < events.length && events[closed].time + events[closed].duration <= through) closed++;
+    if (closed === previous) return;
+    return evaluate(events, frames, bpm, delay)?.corrections.slice(0,closed);
+  };
+}
+
+export type Drill = { bar: number; bpm: number; target: number; round: number; perfect: number };
+export const maxRounds = 5;
+
+export function nextDrill(attempt: Attempt, current?: Drill): Drill | undefined {
+  const { report, repeatBar } = attempt;
+  if (!report.calibrated || metrics(report).coverage < .8 || report.bpm < 40) return;
+  const slower = Math.max(40, report.bpm - 5);
+  if (!current) {
+    if (repeatBar === undefined) return;
+    return { bar:repeatBar, bpm:slower, target:report.bpm, round:1, perfect:0 };
+  }
+  if (current.round >= maxRounds || (repeatBar === undefined && report.unknown)) return;
+  const perfect = repeatBar === undefined ? current.perfect + 1 : 0;
+  const bpm = repeatBar !== undefined ? slower : perfect === 2 ? Math.min(current.bpm+5,current.target) : current.bpm;
+  if (perfect === 2 && bpm === current.target) return;
+  return { ...current, bpm, round:current.round+1, perfect:perfect % 2 };
+}
+
 export function evaluate(events: ScheduledStep[], frames: Observation[], bpm: number, delayMs: number | null): Attempt | null {
   const first = events[0], last = events[events.length-1];
   const delay = (delayMs ?? 0) / 1000;

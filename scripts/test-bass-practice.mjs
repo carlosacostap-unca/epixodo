@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { mock } from "node:test";
 import { lessons } from "../app/modules/bass/course.ts";
 import { pitch } from "../app/modules/bass/practice.ts";
 import { sequence } from "../app/modules/bass/sequence.ts";
-import { attacks, calibrateTiming, evaluate, plan, metrics, validReport } from "../app/modules/bass/evaluation.ts";
+import { attacks, calibrateTiming, evaluate, plan, metrics, validReport, liveReview, nextDrill } from "../app/modules/bass/evaluation.ts";
 import { createTracker } from "../app/modules/bass/tracker.ts";
 
 const section = (lesson, bpm=60, first=0, last=lesson.bars.length-1) =>
@@ -72,6 +73,23 @@ for(const off of [-51,-50,50,51]) {
 const uncertain=score([one,{...two,hz:0}]);
 assert.equal(metrics(uncertain.report).coverage,.75);
 assert.equal(metrics(uncertain.report).overall,null);
+for (const take of [[{...one,time:10.15},two],[{...one,hz:55},two],[one],[one,{...two,hz:0}],[two]]) {
+  const received=[];
+  const preview=liveReview(first,received,60,85);
+  let published=[];
+  for (const frame of trace(first,take,.085)) {
+    received.push(frame);
+    const closed=preview(frame.at);
+    if(!closed) continue;
+    assert.ok(closed.length>published.length);
+    assert.ok(frame.at>=10+closed.length+.085);
+    published=closed;
+    if(closed.length<4) assert.ok(frame.at<14);
+  }
+  assert.deepEqual(published,score(take).corrections);
+}
+assert.equal(nextDrill(uncertain),undefined);
+assert.equal(nextDrill(score([one],null)),undefined);
 assert.equal(score([one,{...two,hz:0,length:.1}]).corrections[2].result,"unknown");
 assert.equal(metrics(score([one,two],null).report).rhythm,null);
 assert.equal(metrics(score([one,two],null).report).overall,null);
@@ -79,6 +97,29 @@ const final=section(lessons.at(-1));
 const hits=ideal(final);
 hits.find(h=>h.time>=14).hz=196;
 assert.equal(evaluate(final,trace(final,hits),60,0).repeatBar,1);
+function drillTake(bpm, mistake, entire=false) {
+  const events=section(lessons.at(-1),bpm,entire?0:1,entire?3:1);
+  const played=ideal(events);
+  if(mistake) played.find(h=>h.time>=events.find(e=>e.bar===1).time).hz=196;
+  return evaluate(events,trace(events,played),bpm,0);
+}
+const original=drillTake(80,true,true);
+const slow=nextDrill(original);
+assert.deepEqual(slow,{bar:1,bpm:75,target:80,round:1,perfect:0});
+const once=nextDrill(drillTake(75,false),slow);
+assert.equal(once.perfect,1);
+assert.equal(nextDrill(drillTake(75,false),once),undefined);
+assert.equal(nextDrill(drillTake(75,true),once).bpm,70);
+assert.equal(original.report.bpm,80);
+assert.equal(original.report.last,3);
+let floor=nextDrill(drillTake(42,true,true));
+for(let round=1;round<=5;round++) {
+  assert.equal(floor.round,round);
+  assert.equal(floor.bpm,40);
+  floor=nextDrill(drillTake(40,true),floor);
+}
+assert.equal(floor,undefined);
+console.log("Correcciones en vivo, repaso de compás, recuperación de tempo y límite de cinco vueltas verificados.");
 const rapid=section(lessons[5],120);
 const eighths=ideal(rapid);
 eighths[0].time+=.065;
@@ -97,3 +138,77 @@ assert.equal(partial.report.unknown,1);
 assert.equal(metrics(partial.report).coverage,.875);
 assert.notEqual(metrics(partial.report).overall,null);
 console.log("Doce lecciones, calibración, omisiones, altura, pulso, silencios y cobertura verificados.");
+
+// Drive the actual coach through a full calibrated attempt and its shorter
+// repeats. Only the hardware analyser and the playback clock are substituted.
+let publish, subscription, activeRun;
+const capture=mock.module("../app/modules/bass/tuner.ts",{namedExports:{
+  analyze(_source,_threshold,_quiet,callback) {
+    assert.equal(publish,undefined);
+    publish=callback;
+    return ()=>{ publish=undefined; };
+  },
+}});
+const {createCoach}=await import("../app/modules/bass/coach.ts");
+const source={};
+let connected=true;
+const input={
+  analysis:()=>connected?{source,status:"ready",threshold:.01}:undefined,
+  subscribe(fn){subscription=fn;return ()=>{subscription=undefined;};},
+};
+function finish(complete) {
+  const run=activeRun;
+  activeRun=undefined;
+  run?.guide.end(complete);
+}
+const player={
+  stop:()=>finish(false),stopPreview(){},interruptGuide:()=>finish(false),
+  play(run){assert.ok(run.countIn);activeRun=run;run.guide.begin(10,true);},
+};
+function performTake(badBar) {
+  const events=plan(activeRun.steps,10,activeRun.bpm);
+  const hits=ideal(events);
+  if(badBar!=null)hits.find(h=>h.time>=events.find(e=>e.bar===badBar).time).hz=196;
+  for(const frame of trace(events,hits))publish(frame);
+  finish(true);
+}
+const coach=createCoach(input,player);
+const unsubscribe=coach.watch();
+const exercise=lessons.at(-1), range={first:0,last:3,countIn:false,repeat:false};
+coach.start(exercise,range,80,"timing");
+for(const t of clicks)publish({status:"note",onset:t,at:t+.12,hz:41.2,confidence:1});
+finish(true);
+assert.equal(coach.snapshot().delay,0);
+coach.start(exercise,range,80,"scored",true);
+performTake(1);
+const saved=coach.snapshot().last;
+assert.equal(saved.repeatBar,1);
+for (const round of [1,2]) {
+  assert.equal(coach.snapshot().drill.round,round);
+  assert.equal(activeRun.bpm,75);
+  assert.ok(activeRun.steps.every(s=>s.bar===1));
+  assert.equal(coach.snapshot().last,saved);
+  assert.equal(coach.snapshot().live,undefined);
+  performTake();
+}
+assert.equal(activeRun,undefined);
+assert.equal(coach.snapshot().last,saved);
+assert.equal(coach.snapshot().practiced.report.bpm,75);
+assert.equal(saved.report.bpm,80);
+assert.equal(range.last,3);
+for (const cancel of [player.stop,player.interruptGuide,()=>{connected=false;subscription();}]) {
+  coach.start(exercise,range,80,"scored",true);
+  performTake(1);
+  const original=coach.snapshot().last;
+  assert.ok(coach.snapshot().drill);
+  cancel();
+  assert.equal(publish,undefined);
+  assert.equal(activeRun,undefined);
+  assert.equal(coach.snapshot().status,"idle");
+  assert.equal(coach.snapshot().drill,undefined);
+  assert.equal(coach.snapshot().last,original);
+}
+assert.equal(coach.snapshot().delay,null);
+unsubscribe();
+capture.restore();
+console.log("Repaso del compás 2, informe original, pausa, interrupción del bloque y cambio de fuente verificados.");

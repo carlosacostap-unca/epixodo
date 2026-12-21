@@ -4,8 +4,9 @@ import { createAudioBus } from "./context";
 import { createInput } from "./input";
 import { createTuner } from "./tuner";
 import { createCoach } from "./coach";
-import { ReportSummary, Review, feedback } from "./report";
-import type { Attempt, PracticeReport } from "./evaluation";
+import { ReportSummary, Review } from "./report";
+import { maxRounds, type PracticeReport } from "./evaluation";
+import { Tablature, describe } from "./tablature";
 import { sequence } from "./sequence";
 import { initialMix, timbres, type Mix, type Timbre } from "./sounds";
 import type { Lesson, Position } from "./course";
@@ -87,7 +88,7 @@ export function Exercise({ lesson, audio, bpm, onTempo, attached, attach }: {
   const state = useSyncExternalStore(coach.subscribe, coach.snapshot, coach.snapshot);
   const status = useSyncExternalStore(input.subscribe, () => input.snapshot().status, () => "off");
   const [guideOnly, setGuideOnly] = useState(false);
-  const [fixed, setFixed] = useState(false);
+  const [adaptive, setAdaptive] = useState(false);
   const coaching = state.status !== "idle";
   const calibrating = state.status === "timing";
   const ready = status === "ready";
@@ -96,20 +97,36 @@ export function Exercise({ lesson, audio, bpm, onTempo, attached, attach }: {
   const [speed, setSpeed] = useState(1);
   const [range, setRange] = useState({ first: 0, last: lesson.bars.length - 1, repeat: false, countIn: false });
   const effective = speed * bpm;
+  const canAdapt = evaluate && speed === 1 && state.delay !== null;
+  const drill = state.drill;
+  const section = drill ? { ...range, first:drill.bar, last:drill.bar, repeat:false } : range;
   const playing = !coaching && playback.state !== "idle" && !playback.standalone;
   const event = playback.event;
   const counting = event?.bar === -1;
   const play = () => player.play({ steps: sequence(lesson, range), bpm: effective, repeat: range.repeat, countIn: range.countIn });
   function perform(segment = range, timing = false) {
     audio.stopMusic();
-    coach.start(lesson, segment, effective, timing ? "timing" : evaluate ? "scored" : "guided");
+    coach.start(lesson, segment, effective, timing ? "timing" : evaluate ? "scored" : "guided",
+      !timing && adaptive && canAdapt && !segment.repeat);
   }
   function repeatBar(bar: number) {
     const segment = { ...range, first: bar, last: bar, repeat: false };
     setRange(segment);
     perform(segment);
   }
-  const upcoming = sequence(lesson,range).slice(Math.max(0,(event?.index ?? -1)+1)).find(step => step.note);
+  function resumeOriginal() {
+    if (!last) return;
+    const { first, last: end, bpm: target } = last.report;
+    const original = { ...range, first, last:end, repeat:false };
+    audio.stopMusic();
+    setRange(original);
+    setSpeed(1);
+    onTempo(target);
+    coach.start(lesson,original,target,evaluate ? "scored" : "guided",adaptive && evaluate && state.delay !== null);
+  }
+  const steps = sequence(lesson,section);
+  const upcoming = steps.slice(Math.max(0,(event?.index ?? -1)+1)).find(step => step.note)
+    ?? (section.repeat ? steps.find(step=>step.note) : undefined);
   const nextBeat = upcoming && (Math.floor(upcoming.beat)+1) + (upcoming.beat % 1 ? " y" : "");
   function update(value: number) {
     if (!Number.isInteger(value) || value < 40 || value > 200) return;
@@ -117,26 +134,43 @@ export function Exercise({ lesson, audio, bpm, onTempo, attached, attach }: {
     onTempo(value);
   }
   const active = playing && playback.state === "playing";
+  const controls = <>
+    <button className={styles.listen} disabled={playing && playback.state === "loading"}
+      onClick={() => {
+        if (active) { input.mute(); player.pause(); }
+        else if (playback.state === "paused") player.resume();
+        else play();
+      }}>
+      <span aria-hidden="true">{active ? "Ⅱ" : "▶"}</span>
+      {active ? "Pausar ejemplo" : playback.state === "paused" ? "Retomar ejemplo" :
+        playing && playback.state === "loading" ? "Cargando…" : "Escuchar ejercicio"}
+    </button>
+    <button className={styles.perform} onClick={() => {
+      if (coaching) { input.mute(); player.stop(); }
+      else perform();
+    }}
+      disabled={status === "noise" || status === "notes"}>
+      {coaching ? (drill ? "Detener repaso" : calibrating ? "Cancelar calibración" : "Pausar intento") : "Tocar"}
+    </button>
+  </>;
+  const cue = <>
+    {drill && <div className={styles.row} role="status">
+      <strong>Repaso · Compás {drill.bar+1} · {drill.bpm} BPM</strong>
+      <span>Vuelta {drill.round} de {maxRounds} · Objetivo {drill.target} BPM</span>
+    </div>}
+    {(coaching || (playing && event)) && <div className={styles.cue}>
+      <strong>{!event || counting ? "Cuenta previa · " + (event ? event.beat+1 : "…") + " / 4" :
+        calibrating ? "Mi al aire · " + (event.index+1) + " / 8" :
+        "Compás " + (event.bar+1) + " · " + (event.note ? describe(event.note) : "Apagá las cuerdas")}</strong>
+      <span>{calibrating ? "Tocá Mi en cada clic después de los cuatro pulsos." :
+        (playing ? (active ? "Ejemplo" : "Ejemplo en pausa") : state.status === "scored" ? "Con evaluación" : "Solo guía") + (upcoming?.note ?
+          " · Sigue en compás " + (upcoming.bar+1) + ", pulso " + nextBeat + " · " + describe(upcoming.note) : " · Fin del tramo")}</span>
+    </div>}
+  </>;
   return <>
     <div className={styles.transport}>
       <div className={styles.row}>
-        <button className={styles.listen} disabled={playing && playback.state === "loading"}
-          onClick={() => {
-            if (active) { input.mute(); player.pause(); }
-            else if (playback.state === "paused") player.resume();
-            else play();
-          }}>
-          <span aria-hidden="true">{active ? "Ⅱ" : "▶"}</span>
-          {active ? "Pausar ejemplo" : playback.state === "paused" ? "Retomar ejemplo" :
-            playing && playback.state === "loading" ? "Cargando…" : "Escuchar ejercicio"}
-        </button>
-        <button className={styles.perform} onClick={() => {
-          if (coaching) { input.mute(); player.stop(); }
-          else perform();
-        }}
-          disabled={status === "noise" || status === "notes"}>
-          {coaching ? (calibrating ? "Cancelar calibración" : "Pausar intento") : "Tocar"}
-        </button>
+        {controls}
         <button className={ui.button} onClick={play} aria-label="Reiniciar ejercicio" title="Reiniciar ejercicio"><span className="text-xl" aria-hidden="true">↺</span></button>
         <button className={ui.button} onClick={player.stop} disabled={!playing} aria-label="Detener ejercicio" title="Detener ejercicio">■</button>
         <select className={ui.control + " ml-auto px-3"} aria-label="Sonido de bajo" value={audio.timbre}
@@ -153,6 +187,7 @@ export function Exercise({ lesson, audio, bpm, onTempo, attached, attach }: {
         </div>
         <label><input type="checkbox" checked={range.countIn} onChange={e => setRange({...range, countIn:e.target.checked})} /> Cuenta previa</label>
         <label><input type="checkbox" checked={range.repeat} onChange={e => {
+          if (e.target.checked) setAdaptive(false);
           player.loop(e.target.checked);
           setRange({...range, repeat:e.target.checked});
         }} /> Repetir</label>
@@ -168,7 +203,18 @@ export function Exercise({ lesson, audio, bpm, onTempo, attached, attach }: {
         </label>)}
       </div>}
       <div className={styles.row}>
-        <label><input type="checkbox" checked={fixed} onChange={e=>setFixed(e.target.checked)} /> Vista fija</label>
+        <label title="Requiere entrada y ritmo calibrados, con velocidad al 100 %">
+          <input type="checkbox" checked={adaptive && canAdapt} disabled={coaching || !canAdapt}
+            onChange={e=>{
+              setAdaptive(e.target.checked);
+              if (e.target.checked && range.repeat) {
+                if (playing) player.loop(false);
+                setRange({...range,repeat:false});
+              }
+            }} /> Repaso automático
+        </label>
+        <span className={styles.caption}>{canAdapt ? "Hasta 5 vueltas del compás difícil, en pasos de 5 BPM." :
+          "Requiere entrada y ritmo calibrados al 100 % de velocidad."}</span>
         {ready && <>
           <label><input type="checkbox" checked={guideOnly} disabled={coaching} onChange={e=>setGuideOnly(e.target.checked)} /> Solo guía</label>
           <button className={ui.button} disabled={coaching} onClick={()=>perform(range,true)}>
@@ -186,20 +232,20 @@ export function Exercise({ lesson, audio, bpm, onTempo, attached, attach }: {
         guideOnly ? "Vas a tocar sin calificación." : state.delay === null ?
         "Para medir el ritmo, usá auriculares y calibrá con ocho pulsaciones de Mi al aire, una por clic. El ajuste incluye tu reacción." :
         "Tocá con auriculares. El ajuste se resta al ataque de cada nota."}</p>}
-      {state.message && state.lesson === lesson.id && <p role="status" className={styles.caption}>{state.message}</p>}
       {message && <p role="status" className={styles.caption}>{message}</p>}
     </div>
-    {coaching && <div className={styles.cue}>
-      <strong>{!event || counting ? "Cuenta previa · " + (event ? event.beat+1 : "…") + " / 4" :
-        calibrating ? "Mi al aire · " + (event.index+1) + " / 8" :
-        "Compás " + (event.bar+1) + " · " + (event.note ? describe(event.note) : "Apagá las cuerdas")}</strong>
-      <span>{calibrating ? "Tocá Mi en cada clic después de los cuatro pulsos." :
-        (state.status === "scored" ? "Con evaluación" : "Solo guía") + (upcoming?.note ?
-          " · Sigue en compás " + (upcoming.bar+1) + ", pulso " + nextBeat + " · " + describe(upcoming.note) : " · Fin del tramo")}</span>
+    <Tablature lesson={lesson} playback={calibrating ? idle : playback} player={player} input={input}
+      range={{...section,repeat:section.repeat && playing}} bpm={calibrating ? 60 : drill?.bpm ?? effective}
+      controls={controls} cue={cue} scored={state.status === "scored"} drill={!!drill}
+      message={state.lesson === lesson.id ? state.message : ""}
+      resume={state.practiced && playback.state === "idle" ? resumeOriginal : undefined}
+      corrections={state.lesson === lesson.id && (state.status === "scored" || playback.state === "idle") ? state.live : undefined} />
+    {state.practiced && playback.state === "idle" && <div className={styles.review}>
+      <h3 className={styles.kicker}>Último repaso · Tramo original a {last?.report.bpm} BPM</h3>
+      <ReportSummary report={state.practiced.report} />
     </div>}
-    <Pattern lesson={lesson} playback={calibrating ? idle : playback} follow={coaching && !fixed && !calibrating}
-      attempt={playback.state === "idle" ? last : undefined} />
-    {last && playback.state === "idle" && <Review attempt={last} attached={attached} attach={attach} repeat={repeatBar} />}
+    {last && (playback.state === "idle" || drill) && <Review attempt={last} attached={attached} attach={attach}
+      original={!!drill || !!state.practiced} repeat={repeatBar} />}
     {!last && attached && playback.state === "idle" && <div className={styles.review}>
       <p className={styles.kicker}>Informe adjunto</p>
       <ReportSummary report={attached} />
@@ -231,41 +277,6 @@ export function Exercise({ lesson, audio, bpm, onTempo, attached, attach }: {
 }
 
 const strings = [1,2,3,4];
-function describe({string, fret}: Position) {
-  return "Cuerda " + string + ", " + (fret ? "traste " + fret : "al aire") + ", " + pitch(string, fret).label;
-}
-
-export function Pattern({ lesson, playback, follow, attempt }: {
-  lesson: Lesson; playback: Playback; follow: boolean; attempt?: Attempt;
-}) {
-  const event = playback.event;
-  return <div className={styles.score} data-follow={follow && event && event.bar >= 0}>
-    <div className="flex items-center justify-between gap-2 text-sm">
-      <h3 className="font-semibold">Patrón de práctica</h3><span className="font-mono">4/4 · {lesson.bpm} BPM</span>
-    </div>
-    {lesson.bars.map((bar, index) => <div key={index} className={styles.bar} data-current={event?.bar===index} aria-label={"Compás " + (index + 1)}>
-      <div aria-hidden="true" className={styles.column}><small>#{index + 1}</small>
-        {strings.map(s => <span key={s} aria-hidden="true">{pitch(s, 0).name}</span>)}
-      </div>
-      {bar.map((note, i) => {
-        const n = Math.floor(i * 4 / bar.length);
-        const count = bar.length === 8 && i % 2 ? "y" : String(n + 1);
-        const correction = attempt?.corrections.find(c=>c.bar===index && c.column===i);
-        return <div key={i} className={styles.column} data-result={correction?.result} data-active={event && event.bar >= 0 && (playback.standalone ? event.beat === n : event.bar === index && event.column === i)}>
-          <span className="sr-only">{count + ", " + (note ? describe(note) : "silencio")}</span>
-          <small aria-hidden="true">{count}</small>
-          {strings.map(s => <span aria-hidden="true" key={s}>{note?.string === s && <b>{note.fret}</b>}</span>)}
-          {!note && <strong aria-hidden="true">×</strong>}
-          {correction && <em title={feedback(correction)} className={styles.verdict}>
-            <span aria-hidden="true">{correction.result==="correct" ? "✓" : correction.result==="unknown" ? "?" : "!"}</span>
-            <span className="sr-only">{feedback(correction)}</span>
-          </em>}
-        </div>;
-      })}
-    </div>)}
-    <p className={styles.caption}>Leé de izquierda a derecha. La línea de abajo es Mi, la más gruesa. 0 indica cuerda al aire, los demás números indican el traste y × indica silencio.</p>
-  </div>;
-}
 
 export function Fretboard({ audio }: { audio: Instruments }) {
   const [selected, select] = useState<Position>({ string: 4, fret: 0 });

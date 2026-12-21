@@ -94,11 +94,6 @@
 .lesson:hover { background: var(--workspace-hover); }
 .lesson[aria-current=true] { background: var(--workspace-selection); }
 .lesson[aria-current=true], .lesson[aria-current=true] span { color: var(--accent); }
-.score {
-  padding: 1.15rem clamp(1rem,3vw,1.5rem);
-  background: var(--workspace-inset);
-  border-block: 1px solid var(--workspace-border);
-}
 .bar {
   display: grid;
   grid-template-columns: 2.2rem;
@@ -325,11 +320,11 @@
 }
 .cue strong { color: var(--accent); font-size: 1.1rem; }
 .cue span { font-size: .85rem; }
-@media (prefers-reduced-motion: no-preference) {
-  .score[data-follow=true] .bar[data-current=false] { display: none; }
-  .score[data-follow=true] .bar[data-current=true] { animation: enterBar .16s ease-out; }
+@media (max-width: 40rem), (max-height: 510px) {
+  .cue { padding: .45rem .65rem; gap: .1rem; }
+  .cue strong { font-size: .94rem; }
+  .cue span { font-size: .79rem; }
 }
-@keyframes enterBar { from { transform: translateX(1.2rem); opacity: .5; } }
 .column[data-result] { border-bottom: 2px solid var(--accent); color: var(--accent); }
 .column[data-result=correct] { border-color: var(--mint); color: var(--mint); }
 .column[data-result=unknown] { border-color: var(--workspace-muted); color: var(--workspace-muted); }

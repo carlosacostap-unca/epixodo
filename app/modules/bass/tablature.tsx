@@ -1,0 +1,228 @@
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import type { createPlayer, Playback } from "./audio";
+import type { BassInput } from "./input";
+import type { Lesson, Position } from "./course";
+import type { Correction } from "./evaluation";
+import type { Segment } from "./sequence";
+import { pitch } from "./practice";
+import { feedback } from "./report";
+import styles from "./bass.module.css";
+import tab from "./tablature.module.css";
+import ui from "../../components/workspace-screen.module.css";
+
+const strings = [1,2,3,4];
+export function describe({string, fret}: Position) {
+  return "Cuerda " + string + ", " + (fret ? "traste " + fret : "al aire") + ", " + pitch(string, fret).label;
+}
+
+type ScoreProps = {
+  lesson: Lesson; range: Segment; playback: Playback; player: ReturnType<typeof createPlayer>;
+  corrections?: Correction[];
+};
+
+function symbol(c: Correction) {
+  return c.result === "correct" ? "✓" : c.result === "unknown" ? "?" : "!";
+}
+
+function beatLabel(beat: number) {
+  return Number.isInteger(beat) ? beat + 1 : "y";
+}
+
+function Fixed({ lesson, playback, corrections, range }: ScoreProps) {
+  const { event, standalone } = playback;
+  const page = !standalone && event ? (event.bar < 0 ? range.first : event.bar) : undefined;
+  return <div className={tab.fixed}>
+    {lesson.bars.map((bar, index) => {
+      if (page !== undefined ? page !== index : index < range.first || index > range.last) return null;
+      return <div key={index} className={styles.bar} aria-label={"Compás " + (index + 1)}>
+        <div aria-hidden="true" className={styles.column}><small>#{index + 1}</small>
+          {strings.map(s => <span key={s} aria-hidden="true">{pitch(s, 0).name}</span>)}
+        </div>
+        {bar.map((note,i) => {
+          const beat = i * 4 / bar.length;
+          const correction = corrections?.find(c=>c.bar===index && c.column===i);
+          return <div key={i} className={styles.column} data-result={correction?.result}
+            data-active={event && event.bar >= 0 && (standalone ? event.beat === Math.floor(beat) : event.bar === index && event.column === i)}>
+            <span className="sr-only">{beatLabel(beat) + ", " + (note ? describe(note) : "silencio")}</span>
+            <small aria-hidden="true">{beatLabel(beat)}</small>
+            {strings.map(s => <span aria-hidden="true" key={s}>{note?.string === s && <b>{note.fret}</b>}</span>)}
+            {!note && <strong aria-hidden="true">×</strong>}
+            {correction && <em title={feedback(correction)} className={styles.verdict}>
+              <span aria-hidden="true">{symbol(correction)}</span>
+              <span className="sr-only">{feedback(correction)}</span>
+            </em>}
+          </div>;
+        })}
+      </div>;
+    })}
+  </div>;
+}
+
+function Moving({lesson, playback, player, range, corrections}: ScoreProps) {
+  const belt = useRef<HTMLDivElement>(null);
+  const event = playback.event;
+  const origin = Math.floor((event?.offset ?? 0) / 4) * 4;
+  const playing = playback.state === "playing";
+  const bars = range.last - range.first + 1;
+  useLayoutEffect(() => {
+    const strip = belt.current!;
+    let frame: number;
+    function paint() {
+      const beat = player.position()?.beat ?? 0;
+      strip.style.transform = "translate3d(calc(" + (origin - beat) + " * var(--step)),0,0)";
+      if (playing) frame = requestAnimationFrame(paint);
+    }
+    paint();
+    return () => cancelAnimationFrame(frame);
+  }, [player, origin, playing, playback.state]);
+
+  // One bar behind the line, the current bar and the next two cover the
+  // visible window even at the widest zoom. Negative beats are the count-in.
+  const columns: ReactNode[] = [];
+  for (let offset = origin-4; offset <= origin+8; offset+=4) {
+    if (offset < 0 && (offset !== -4 || !event || event.bar >= 0)) continue;
+    if (!range.repeat && offset >= bars*4*(event?.turn ?? 1)) continue;
+    const bar = offset < 0 ? -1 : range.first + (offset/4) % bars;
+    const notes = bar < 0 ? [null,null,null,null] : lesson.bars[bar];
+    notes.forEach((note,column) => {
+      const beat = column * 4 / notes.length;
+      const at = offset + beat;
+      const correction = corrections?.find(c=>c.bar===bar && c.column===column);
+      const label = bar === -1 ? "Cuenta previa" : "Compás " + (bar+1) + ", " + (note ? describe(note) : "silencio");
+      columns.push(<div key={at} className={tab.beat} style={{left:"calc(" + (at-origin) + " * var(--step))"}}
+        data-active={event?.offset === at} data-result={correction?.result} data-first={!column} data-beat={at}>
+        <small>{beatLabel(beat)}</small>
+        <span className="sr-only">{label}{correction && ". " + feedback(correction)}</span>
+        {note ? <b style={{"--lane":note.string} as CSSProperties}>{note.fret}</b> :
+          <strong>{bar === -1 ? column+1 : "×"}</strong>}
+        {correction && <em title={feedback(correction)}>{symbol(correction)}</em>}
+      </div>);
+    });
+  }
+  return <div className={tab.neck} aria-label="Tablatura en movimiento">
+    <div className={tab.tuning}>{strings.map(s=><span key={s}>{pitch(s,0).name}</span>)}</div>
+    <div className={tab.window}>
+      <div className={tab.strings} aria-hidden="true">{strings.map(s=><i key={s} />)}</div>
+      <div className={tab.line} aria-hidden="true" />
+      <div ref={belt} className={tab.belt}>{columns}</div>
+    </div>
+  </div>;
+}
+
+const preference = "(prefers-reduced-motion: reduce)";
+function subscribeMotion(fn: () => void) {
+  const media = window.matchMedia(preference);
+  media.addEventListener("change",fn);
+  return () => media.removeEventListener("change",fn);
+}
+
+function Live({ corrections = [] }: { corrections?: Correction[] }) {
+  const last = corrections.at(-1);
+  let streak = 0;
+  for (let i=corrections.length-1; i>=0 && corrections[i].result==="correct"; i--) streak++;
+  return <div className={tab.live} data-result={last?.result}>
+    <b>Racha · {streak}</b>
+    <div aria-label="Últimas posiciones" className={tab.trail}>
+      {corrections.slice(-8).map(c=><i key={c.bar+"-"+c.column} data-result={c.result}
+        title={"Compás " + (c.bar+1) + " · " + feedback(c)}>{symbol(c)}</i>)}
+    </div>
+    <span>{last ? feedback(last) : "Esperando la primera posición…"}</span>
+  </div>;
+}
+
+type Props = ScoreProps & {
+  input: BassInput; bpm: number; controls: ReactNode; cue: ReactNode; scored: boolean;
+  message: string; drill: boolean; resume?: () => void;
+};
+
+export function Tablature(props: Props) {
+  const { playback, controls, input, cue, scored, corrections, message, bpm, drill, resume } = props;
+  const [fixed, setFixed] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [full, setFull] = useState(false);
+  const [fallback, setFallback] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const expand = useRef<HTMLButtonElement>(null);
+  const reduced = useSyncExternalStore(subscribeMotion, () => window.matchMedia(preference).matches, () => true);
+  const monitoring = useSyncExternalStore(input.subscribe, () => input.snapshot().monitoring, () => false);
+  const still = reduced || fixed || playback.standalone;
+  const running = playback.state === "playing" && !playback.standalone;
+  useLayoutEffect(() => {
+    if (!running || expanded) return;
+    const stage = panel.current!;
+    const rect = stage.getBoundingClientRect();
+    if (rect.bottom > window.innerHeight || rect.top < 70) {
+      stage.scrollIntoView({block:"center", behavior:"instant"});
+    }
+  }, [running,expanded]);
+  useLayoutEffect(() => {
+    if (!expanded) return;
+    const modal = dialog.current!;
+    modal.showModal();
+    const change = () => setFull(document.fullscreenElement === panel.current);
+    document.addEventListener("fullscreenchange",change);
+    return () => {
+      document.removeEventListener("fullscreenchange",change);
+      modal.close();
+    };
+  },[expanded]);
+  const restore = useRef(false);
+  useLayoutEffect(() => {
+    if (!expanded && restore.current) {
+      restore.current = false;
+      expand.current?.focus({preventScroll:true});
+    }
+  },[expanded]);
+  function close() {
+    restore.current = true;
+    setExpanded(false);
+    setFallback(false);
+    setFull(false);
+  }
+  async function fullscreen() {
+    try {
+      if (full) await document.exitFullscreen();
+      else await panel.current!.requestFullscreen();
+    } catch { setFallback(true); }
+  }
+  const view = <div ref={panel} className={tab.stage} data-large={expanded} data-connected={monitoring}>
+    <div className={tab.tools}>
+      <div className={tab.heading}>
+        <h3>Patrón de práctica</h3>
+        <span>4/4 · {bpm.toLocaleString("es-AR")} BPM</span>
+        {playback.event && playback.event.turn > 1 && <span>Vuelta {playback.event.turn}</span>}
+      </div>
+      <div className={tab.options} role="group" aria-label="Vista de tablatura">
+        <button aria-pressed={still} onClick={()=>setFixed(true)}>Vista fija</button>
+        <button aria-pressed={!still} disabled={reduced || playback.standalone} onClick={()=>setFixed(false)}>En movimiento</button>
+      </div>
+      {expanded ? <>
+        <button className={ui.button} onClick={fullscreen}>{full ? "Salir de pantalla completa" : "Pantalla completa"}</button>
+        <button className={ui.button} onClick={close}>Cerrar vista</button>
+      </> : <button className={ui.button} ref={expand} onClick={()=>setExpanded(true)}>
+        <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.5" fill="none" aria-hidden="true">
+          <path d="M1 6V1h5M10 1h5v5M15 10v5h-5M6 15H1v-5"/>
+        </svg>Ampliar</button>}
+    </div>
+    {fallback && <p role="status">No se pudo usar pantalla completa. Seguís en la vista ampliada.</p>}
+    {reduced && <p className={styles.caption}>Vista fija por tu preferencia de movimiento reducido.</p>}
+    {expanded && <div className={tab.transport}>{controls}
+      {monitoring && <button className={ui.button} onClick={()=>input.mute()}>Silenciar</button>}
+    </div>}
+    {cue}
+    {still ? <Fixed {...props} /> : <Moving {...props} />}
+    {scored && <Live corrections={corrections} />}
+    {message && <p className={styles.caption} role="status">{message}</p>}
+    {resume && <button className={ui.button} onClick={resume}>Retomar tramo original</button>}
+    {expanded && !scored && corrections && <p className={tab.summary}>
+      Última vuelta · {corrections.filter(c=>c.result==="correct").length} de {corrections.length} aciertos. Cerrá la vista para revisar el informe.
+    </p>}
+    <p className={tab.legend}>{still ? "Leé de izquierda a derecha." : "Tocá al cruzar la línea."}
+      {" "}<b>0</b> al aire · <b>1–12</b> traste · <b>×</b> silencio
+      {(scored || corrections) && " · ✓ acierto · ! corregir · ? sin evaluar"}
+      {drill && " · El informe original se conserva."}</p>
+  </div>;
+  return expanded ? <dialog className={tab.modal} aria-label="Ensayo ampliado" ref={dialog}
+    onCancel={e=>{e.preventDefault(); close();}}>{view}</dialog> : view;
+}
