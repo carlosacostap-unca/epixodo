@@ -90,6 +90,7 @@ try {
     p.events.onStateChange();
     assert.equal(updates.at(-1).state,label);
     assert.equal(updates.at(-1).seconds,p.seconds);
+    if (state===3) assert.equal(updates.at(-1).frozenSeconds,updates.at(-2).seconds);
   }
   active.speed(3);
   assert.equal(p.request,undefined);

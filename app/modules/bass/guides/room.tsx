@@ -12,12 +12,13 @@ import css from "./guides.module.css";
 const example = validateGuide(sample);
 const primary = ui.button+" "+ui.primary;
 type Props = {
+  play:(video:string,id:string)=>void;
   owner:string; initialVideo:string|null; stopMusic:()=>void;
   playerRef:RefObject<VideoSession|null>; canLeaveRef:RefObject<(() => boolean)|null>;
 };
 type Selection = {saved?:Saved; video?:string; sample?:Guide};
 
-export default function Guides({owner,initialVideo,...controls}:Props) {
+export default function Guides({owner,initialVideo,play,...controls}:Props) {
   const [items,setItems] = useState<Saved[]>([]);
   const [selection,select] = useState<Selection|undefined>(()=>initialVideo ? {video:initialVideo} : undefined);
   const [preview,setPreview] = useState<Guide>();
@@ -132,6 +133,8 @@ export default function Guides({owner,initialVideo,...controls}:Props) {
             </div>
             <div className={css.row}>
               <button className={ui.button} disabled={busy} onClick={()=>open({saved:item})}>Abrir guía {i+1}</button>
+              {item.guide.videoId && <button className={ui.button} disabled={busy}
+                onClick={()=>play(item.guide.videoId!,item.id)}>Tocar con YouTube</button>}
               <button className={ui.button} onClick={()=>download(item.guide)}>Exportar</button>
               <button className={css.link} disabled={busy} onClick={()=>{
                 if (window.confirm("¿Eliminar «"+item.guide.title+"» y sus intentos de este navegador?"))

@@ -63,6 +63,64 @@
   font-size: .85rem;
 }
 .status [role=status] { color: var(--mint); }
+.room[data-active=true]:has([data-guided=true]) {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.room:has([data-guided=true]) .screen {
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(23rem, .95fr);
+  gap: 1.25rem;
+}
+.room:has([data-guided=true]) .tools { border-top: 1px solid var(--workspace-border); padding-top: 1rem; }
+.picker { min-width: 0; margin-top: .8rem; }
+.picker[data-guided=true] { margin: 0; }
+.choose, .settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem .8rem;
+  font-size: .85rem;
+}
+.choose { font-weight: 650; }
+.choose select { flex: 1 1 8rem; min-width: 0; }
+.settings { margin-block: .65rem; }
+.targets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  font-size: .83rem;
+  background: var(--workspace-inset);
+  border-radius: .6rem;
+  margin-top: .65rem;
+}
+.targets > div { padding: .7rem; min-width: 0; }
+.targets small { color: var(--workspace-muted); }
+.targets strong { display: block; font-size: 1.04rem; color: var(--accent); }
+.targets > div:first-child strong { color: var(--mint); }
+.strip { --mono: var(--font-geist-mono), monospace; container-type: inline-size; }
+.strip > div { --cap: 1.65rem; --gap: 1.85rem; --line: 29%; }
+.track { width: 100%; white-space: nowrap; }
+.range {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
+  gap: .5rem;
+  border-top: 1px solid var(--workspace-border);
+  padding-top: .6rem;
+}
+.range label { min-width: 0; }
+.range input, .range select { display: block; width: 100%; padding-inline: .4rem; margin-top: .25rem; }
+.offset { flex: 1 1 12rem; }
+.offset input { display: block; width: 100%; accent-color: var(--mint); margin-block: .35rem; }
+@media (max-width: 1050px) {
+  .room:has([data-guided=true]) .screen { grid-template-columns: minmax(0,1fr); gap: .6rem; }
+}
+@media (max-width: 550px) {
+  .range { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .range label:first-child { grid-column: span 2; }
+  .targets > div { padding: .45rem; }
+  .targets strong { font-size: .95rem; }
+}
 @media (max-width: 940px) {
   .room, .room[data-active=true] { grid-template-columns: minmax(0, 1fr); padding: 1rem; }
   .room[data-active=true] .screen { grid-row: 1; }

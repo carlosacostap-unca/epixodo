@@ -486,7 +486,35 @@ conectá el Rocksmith en **Conectar bajo**, elegí la entrada, calibrá y
 activá **Escuchar mi bajo**. El amplificador actúa solo sobre tu instrumento.
 Terminá cualquier toma antes de entrar. La rutina queda en pausa y no se
 graba durante esta práctica libre. Epixodo no descarga ni analiza el audio
-del video. Esta vista todavía no muestra acordes ni tablatura sincronizada.
+del video.
+
+**Tocar con una guía.** En **Bajo → Acordes**, guardá o importá una guía
+que tenga el enlace de esa versión del video. Pulsá **Tocar con YouTube**
+y confirmá con **Cargar video**. También podés pegar el enlace directamente
+en **YouTube**. Si hay una sola guía para ese identificador, se abre sola.
+Si hay varias, elegí una en **Guía de Epixodo**. **Solo video** oculta la
+guía. Si falta la referencia o es otra versión, usá **Revisar en Acordes**
+para corregirla o **Crear guía de acordes** para preparar una nueva.
+
+- Seguí **Ahora** y anticipá **Después**. Para cada acorde se indica la
+  fundamental más grave en los trastes 0 a 4. Por ejemplo, para Em tocá
+  Mi en la cuarta cuerda al aire y para C, Do en la tercera, traste 3.
+  El símbolo × pide apagar las cuerdas. Los puntos suspensivos indican
+  un tramo sin guía. Elegí **Vista fija** o **En movimiento**. Si tu
+  dispositivo pide reducir el movimiento, la vista queda fija.
+- Elegí una **Sección** o escribí **Inicio A** y **Final B** en segundos
+  o en formato `00:08.500`. Usá **Ir a A** para saltar una vez o
+  **Repetir A–B** para volver al inicio cada vez que llegues a B.
+  Mantené el video visible y reanudalo en YouTube si está en pausa.
+  Si el salto cae antes de A, esperá la indicación. Si llega tarde,
+  se avisa que la vuelta quedó incompleta. **Salir del bucle** permite
+  seguir desde el punto actual. Un salto manual fuera del tramo o cinco
+  segundos sin confirmación cancelan la repetición.
+- Si ves tarde las notas, subí **Desfase visual**. Por ejemplo, +150 ms
+  adelanta la vista 150 milisegundos. Podés ajustar hasta un segundo en
+  cada sentido y volver a cero con **Restablecer desfase**. Solo cambia
+  la vista de esa sesión. Se conservan el audio, los límites A–B, los
+  tiempos guardados y la calibración del bajo.
 
 Si ocultás la pestaña o el video sale de la pantalla, la reproducción
 se pausa. Al ocultar la pestaña también se desconecta la entrada de Bajo.

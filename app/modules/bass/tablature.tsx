@@ -78,6 +78,17 @@ function Fixed({ lesson, playback, corrections, range }: ScoreProps) {
   </div>;
 }
 
+export function Neck({children,dense=false,label}: {children:ReactNode;dense?:boolean;label:string}) {
+  return <div className={tab.neck} data-dense={dense} aria-label={label}>
+    <div className={tab.tuning}>{strings.map(s=><span key={s}>{pitch(s,0).name}</span>)}</div>
+    <div className={tab.window}>
+      <div className={tab.strings} aria-hidden="true">{strings.map(s=><i key={s} />)}</div>
+      <div className={tab.line} aria-hidden="true" />
+      {children}
+    </div>
+  </div>;
+}
+
 function Moving({lesson, playback, player, range, corrections}: ScoreProps) {
   const belt = useRef<HTMLDivElement>(null);
   const event = playback.event;
@@ -119,14 +130,9 @@ function Moving({lesson, playback, player, range, corrections}: ScoreProps) {
       </div>);
     });
   }
-  return <div className={tab.neck} data-dense={lesson.bars.some(bar=>bar.length===16)} aria-label="Tablatura en movimiento">
-    <div className={tab.tuning}>{strings.map(s=><span key={s}>{pitch(s,0).name}</span>)}</div>
-    <div className={tab.window}>
-      <div className={tab.strings} aria-hidden="true">{strings.map(s=><i key={s} />)}</div>
-      <div className={tab.line} aria-hidden="true" />
-      <div ref={belt} className={tab.belt}>{columns}</div>
-    </div>
-  </div>;
+  return <Neck dense={lesson.bars.some(bar=>bar.length===16)} label="Tablatura en movimiento">
+    <div ref={belt} className={tab.belt}>{columns}</div>
+  </Neck>;
 }
 
 const preference = "(prefers-reduced-motion: reduce)";
@@ -134,6 +140,17 @@ function subscribeMotion(fn: () => void) {
   const media = window.matchMedia(preference);
   media.addEventListener("change",fn);
   return () => media.removeEventListener("change",fn);
+}
+
+export function useReducedMotion() {
+  return useSyncExternalStore(subscribeMotion, () => window.matchMedia(preference).matches, () => true);
+}
+
+export function ViewOptions({still,disabled,setFixed}: {still:boolean;disabled:boolean;setFixed:(value:boolean)=>void}) {
+  return <div className={tab.options} role="group" aria-label="Vista de tablatura">
+    <button aria-pressed={still} onClick={()=>setFixed(true)}>Vista fija</button>
+    <button aria-pressed={!still} disabled={disabled} onClick={()=>setFixed(false)}>En movimiento</button>
+  </div>;
 }
 
 function Live({ corrections = [] }: { corrections?: Correction[] }) {
@@ -165,7 +182,7 @@ export function Tablature(props: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const expand = useRef<HTMLButtonElement>(null);
-  const reduced = useSyncExternalStore(subscribeMotion, () => window.matchMedia(preference).matches, () => true);
+  const reduced = useReducedMotion();
   const monitoring = useSyncExternalStore(input.subscribe, () => input.snapshot().monitoring, () => false);
   const still = reduced || fixed || playback.standalone;
   const running = playback.state === "playing" && !playback.standalone;
@@ -214,10 +231,7 @@ export function Tablature(props: Props) {
         <span>4/4 · {bpm.toLocaleString("es-AR")} BPM</span>
         {playback.event && playback.event.turn > 1 && <span>Vuelta {playback.event.turn}</span>}
       </div>
-      <div className={tab.options} role="group" aria-label="Vista de tablatura">
-        <button aria-pressed={still} onClick={()=>setFixed(true)}>Vista fija</button>
-        <button aria-pressed={!still} disabled={reduced || playback.standalone} onClick={()=>setFixed(false)}>En movimiento</button>
-      </div>
+      <ViewOptions still={still} disabled={reduced || playback.standalone} setFixed={setFixed} />
       {expanded ? <>
         <button className={ui.button} onClick={fullscreen}>{full ? "Salir de pantalla completa" : "Pantalla completa"}</button>
         <button className={ui.button} onClick={close}>Cerrar vista</button>

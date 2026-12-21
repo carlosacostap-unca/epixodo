@@ -1,15 +1,21 @@
+import { videoId } from "./link";
+
 export type VideoState = "loading" | "ready" | "playing" | "paused" | "buffering" | "ended";
 export type VideoSnapshot = {
   session: number;
-  video: string;
+  video: string | null;
+  at: number;
+  duration: number;
   state: VideoState;
   seconds: number;
+  frozenSeconds?: number;
   rate: number;
   rates: number[];
   canSeek: boolean;
 };
 
 type Player = {
+  getVideoUrl?(): string;
   getCurrentTime(): number;
   getDuration(): number;
   getPlaybackRate(): number;
@@ -131,13 +137,17 @@ export function openVideo(container: HTMLElement, options: Options, load = loadP
       }
       if (state === "playing" && last?.state !== state) options.onPlay();
     }
-    const seconds = player.getCurrentTime() || 0;
+    const seconds = player.getCurrentTime();
+    // The iframe can report an intermediate seek position while buffering.
+    const frozenSeconds = state==="buffering" ? last?.frozenSeconds ?? last?.seconds : undefined;
+    const active = player.getVideoUrl ? videoId(player.getVideoUrl() || "") : video;
+    const duration = player.getDuration() || 0;
     const rate = player.getPlaybackRate() || 1;
     const rates = player.getAvailablePlaybackRates() ?? [];
-    const canSeek = player.getDuration() > 0;
+    const canSeek = duration > 0 && active === video && Number.isFinite(seconds);
     if (last && last.state === state && last.seconds === seconds && last.rate === rate &&
-        last.canSeek === canSeek && last.rates.join() === rates.join()) return;
-    last = { session, video, state, seconds, rate, rates, canSeek };
+        last.video === active && last.duration === duration && last.rates.join() === rates.join()) return;
+    last = { session, video:active, state, seconds, frozenSeconds, rate, rates, canSeek, duration, at:performance.now() };
     options.update(last);
   }
   void load().then(api => {
@@ -168,7 +178,7 @@ export function openVideo(container: HTMLElement, options: Options, load = loadP
   return {
     destroy, pause,
     positionMs() {
-      if (closed || !ready || !player || document.hidden) return null;
+      if (closed || !ready || !player || document.hidden || last?.video !== video) return null;
       const seconds = player.getCurrentTime();
       if (![0,1,2,5].includes(player.getPlayerState()) || !Number.isFinite(seconds)) return null;
       return Math.round(seconds * 1000);
@@ -182,8 +192,9 @@ export function openVideo(container: HTMLElement, options: Options, load = loadP
       if (!closed && last?.rates.includes(rate)) player?.setPlaybackRate(rate);
     },
     seek(seconds: number) {
-      if (closed || !player || !visible || document.hidden || !last?.canSeek || !Number.isFinite(seconds)) return;
+      if (closed || !player || !visible || document.hidden || !last?.canSeek || !Number.isFinite(seconds)) return false;
       player.seekTo(Math.min(player.getDuration(), Math.max(0, seconds)), true);
+      return true;
     },
   };
 }

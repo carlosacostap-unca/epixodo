@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { GuidePicker } from "./play-along";
 import { clock } from "../practice";
 import { videoId } from "./link";
 import { openVideo, type VideoSession, type VideoSnapshot } from "./player";
@@ -7,17 +8,21 @@ import styles from "../bass.module.css";
 import css from "./room.module.css";
 
 type Props = {
+  owner:string;
+  initialVideo:string|null;
+  preferred?:string;
   playerRef: RefObject<VideoSession | null>;
   stopMusic: () => void;
   leave: () => void;
-  createGuide: (id:string) => void;
+  createGuide: (id?:string) => void;
 };
 const labels = {
   loading: "Preparando video", ready: "Listo para tocar", playing: "Reproduciendo",
   paused: "En pausa", buffering: "Cargando video", ended: "Video terminado",
 };
 
-export function VideoScreen({ playerRef, stopMusic, video, session, retry }: Pick<Props,"playerRef"|"stopMusic"> & {
+export function VideoScreen({ playerRef, stopMusic, video, session, retry, practice }: Pick<Props,"playerRef"|"stopMusic"> & {
+  practice?:Pick<Props,"owner"|"preferred"> & {review:()=>void};
   video: string; session: number; retry: () => void;
 }) {
   const frame = useRef<HTMLDivElement>(null);
@@ -61,6 +66,7 @@ export function VideoScreen({ playerRef, stopMusic, video, session, retry }: Pic
 
   const state = snapshot?.state ?? "loading";
   return <div className={css.screen}>
+    <div>
     <div className={css.frame} ref={frame} hidden={!!failure} />
     {failure ? <div className={css.failure}>
       <p role="alert">{failure}</p>
@@ -78,11 +84,14 @@ export function VideoScreen({ playerRef, stopMusic, video, session, retry }: Pic
         </label>}
       </div>
     </>}
+    </div>
+    {!failure && snapshot && practice && <GuidePicker {...practice}
+      video={video} sample={snapshot} frame={frame} playerRef={playerRef} />}
   </div>;
 }
 
-export default function VideoRoom({ playerRef, stopMusic, leave, createGuide }: Props) {
-  const [link, setLink] = useState("");
+export default function VideoRoom({ playerRef, stopMusic, leave, createGuide, owner, initialVideo, preferred }: Props) {
+  const [link, setLink] = useState(initialVideo ? "https://youtu.be/"+initialVideo : "");
   const [invalid, setInvalid] = useState(false);
   const [current, setCurrent] = useState<{video:string; session:number}>();
   const id = videoId(link);
@@ -136,7 +145,8 @@ export default function VideoRoom({ playerRef, stopMusic, leave, createGuide }: 
       <button className={css.back} onClick={leave}>← Volver a la práctica</button>
     </div>
     {current ? <VideoScreen key={current.session} {...current} playerRef={playerRef} stopMusic={stopMusic}
-      retry={() => load(current.video)} /> : <div className={css.tip}>
+      retry={() => load(current.video)} practice={{owner,preferred:initialVideo===current.video ? preferred : undefined,
+        review:()=>createGuide()}} /> : <div className={css.tip}>
       <div className={css.strings} aria-hidden="true"><i /><i /><i /><i /></div>
       <h3 className={ui.panelTitle}>Escuchá tu bajo y el video</h3>
       <p className={styles.caption}>Con auriculares, conectá el cable USB y activá «Escuchar mi bajo». Ajustá el volumen del video desde YouTube.</p>

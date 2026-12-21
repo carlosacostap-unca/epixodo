@@ -5,6 +5,7 @@ import { pitch, position, progress } from "../app/modules/bass/practice.ts";
 
 await import("./test-bass-curriculum.mjs");
 await import("./test-bass-youtube.mjs");
+await import("./test-bass-play-along.mjs");
 await import("./test-bass-guides.mjs");
 assert.equal(lessons.length, 100);
 assert.equal(new Set(lessons.map(l => l.id)).size, 100);
