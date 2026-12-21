@@ -1,4 +1,5 @@
 import { blocks, goal, lessons } from "./course";
+import type { PracticeReport } from "./evaluation";
 
 export const results = { pending: "Sin evaluar", review: "Necesito repasar", learned: "Lo logré" };
 export type Practice = {
@@ -10,6 +11,7 @@ export type Practice = {
   tempo_bpm: number;
   assessment: keyof typeof results;
   notes: string;
+  practice_report?: PracticeReport | null;
 };
 export type ProgressEntry = Pick<Practice, "practice_date" | "lesson_id" | "active_seconds" | "assessment">;
 export type HistoryPage = { items: Practice[]; totalPages: number };

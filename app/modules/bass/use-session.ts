@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getTodayDateOnly, isValidDateOnly } from "../../lib/tasks";
 import { goal, lessons, type Lesson } from "./course";
-import type { Practice, Progress } from "./practice";
+import { position, type Practice, type Progress } from "./practice";
+import { validReport } from "./evaluation";
 
 type Draft = {
   owner: string;
@@ -16,15 +17,20 @@ const key = "epixodo:bass";
 function restore(owner: string): Draft | null {
   try {
     const draft: Draft = JSON.parse(sessionStorage.getItem(key) ?? "null");
-    if (draft?.owner === owner && lessons.some(l => l.id === draft.data.lesson_id) &&
+    const lesson = lessons.find(l => l.id === draft?.data.lesson_id);
+    if (draft?.owner === owner && lesson &&
         isValidDateOnly(draft.data.practice_date) && draft.elapsed >= 0 && draft.offset >= 0 &&
-        draft.offset + draft.elapsed / 1000 <= goal) return draft;
+        draft.offset + draft.elapsed / 1000 <= goal) {
+      if (draft.data.practice_report != null && !validReport(draft.data.practice_report,lesson)) delete draft.data.practice_report;
+      return draft;
+    }
     sessionStorage.removeItem(key);
   } catch { /* Storage is optional. */ }
   return null;
 }
 
-export function useSession(owner: string, stopAudio: () => void, saved: () => void) {
+export function useSession(owner: string, stopAudio: () => void, saved: () => void,
+  clearReport: () => void, interruptGuide: () => void) {
   const [draft, setDraft] = useState(() => restore(owner));
   const live = useRef(draft);
   const since = useRef<number | null>(null);
@@ -57,11 +63,12 @@ export function useSession(owner: string, stopAudio: () => void, saved: () => vo
     const elapsed = Math.min(limit, current.elapsed + now - since.current);
     const active_seconds = Math.floor(elapsed / 1000);
     if (halt || elapsed >= limit || active_seconds !== current.data.active_seconds) {
+      if (position(current.offset + active_seconds).index !== position(current.offset + current.data.active_seconds).index) interruptGuide();
       since.current = now;
       write({ ...current, elapsed, closing: elapsed >= limit, data: { ...current.data, active_seconds } });
     }
     if (halt || elapsed >= limit) pause();
-  }, [pause, write]);
+  }, [interruptGuide, pause, write]);
 
   useEffect(() => {
     const hide = () => { if (document.hidden) capture(true); };
@@ -110,6 +117,7 @@ export function useSession(owner: string, stopAudio: () => void, saved: () => vo
   function discard() {
     if (!window.confirm("¿Descartar esta práctica sin guardar?")) return;
     pause();
+    clearReport();
     write(null);
     setError("");
   }

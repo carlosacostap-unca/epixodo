@@ -21,24 +21,37 @@ const indexes = [
   "CREATE INDEX idx_bass_owner_date ON bass_practice_sessions (owner, practice_date)",
 ];
 const rules = { listRule: null, viewRule: null, createRule: null, updateRule: null, deleteRule: null };
+const report = { name: "practice_report", type: "json", required: false, maxSize: 4096 };
 let collection;
 try {
   collection = await pocketBaseRequest("/api/collections/" + name);
 } catch (error) {
   if (!error.message.startsWith("PocketBase 404:")) throw error;
   collection = await pocketBaseRequest("/api/collections", {
-    method: "POST", body: { name, type: "base", fields, indexes, ...rules },
+    method: "POST", body: { name, type: "base", fields: [...fields, report], indexes, ...rules },
   });
 }
-for (const field of fields) {
-  const actual = collection.fields.find(f => f.name === field.name);
-  if (!actual || Object.entries(field).some(([k,v]) => JSON.stringify(actual[k]) !== JSON.stringify(v))) {
-    throw new Error("Campo incompatible en Bajo: " + field.name);
+const normalize = index => index.toLowerCase().replace(/[\s`";]+/g, "");
+function verify(schema, expected) {
+  for (const field of expected) {
+    const actual = schema.fields.find(f => f.name === field.name);
+    if (!actual || Object.entries(field).some(([k,v]) => JSON.stringify(actual[k]) !== JSON.stringify(v))) {
+      throw new Error("Campo incompatible en Bajo: " + field.name);
+    }
+  }
+  if (schema.type !== "base" || Object.keys(rules).some(k => schema[k] !== null) ||
+      indexes.some(index => !schema.indexes.map(normalize).includes(normalize(index)))) {
+    throw new Error("Revisá las reglas privadas y los índices de Bajo.");
   }
 }
-const normalize = index => index.toLowerCase().replace(/[\s`";]+/g, "");
-if (collection.type !== "base" || Object.keys(rules).some(k => collection[k] !== null) ||
-    indexes.some(index => !collection.indexes.map(normalize).includes(normalize(index)))) {
-  throw new Error("Revisá las reglas privadas y los índices de Bajo.");
+verify(collection, fields);
+if (!collection.fields.some(f => f.name === report.name)) {
+  const path = "/api/collections/" + collection.id;
+  await pocketBaseRequest(path, { method: "PATCH", body: { fields: [...collection.fields, report] } });
+  const updated = await pocketBaseRequest(path);
+  verify(updated, collection.fields);
+  if (JSON.stringify(updated.indexes) !== JSON.stringify(collection.indexes)) throw new Error("Cambiaron los índices de Bajo.");
+  collection = updated;
 }
+verify(collection, [...fields, report]);
 console.log("Esquema de Bajo verificado.");

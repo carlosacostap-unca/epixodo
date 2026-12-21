@@ -4,6 +4,7 @@ import { blocks, goal, lessons, units, type Lesson } from "./course";
 import { clock, position, results, type HistoryPage, type Progress } from "./practice";
 import { Exercise, Fretboard, useInstruments } from "./instruments";
 import Connection from "./connection";
+import { ReportSummary } from "./report";
 import { useSession } from "./use-session";
 import styles from "./bass.module.css";
 
@@ -25,6 +26,7 @@ function History({ report, page, change }: { report: Report; page: number; chang
           <span className="text-sm text-(--accent)">{results[item.assessment]}</span>
         </div>
         <p className={styles.caption}>{dateText(item.practice_date)} · {clock(item.active_seconds)} min · {item.tempo_bpm} BPM</p>
+        {item.practice_report && <ReportSummary report={item.practice_report} />}
         {item.notes && <p className="mt-2 text-sm whitespace-pre-wrap wrap-anywhere">{item.notes}</p>}
       </li>)}
     </ol>
@@ -45,6 +47,11 @@ function Finish({ session, lesson }: { session: Session; lesson: Lesson }) {
       <h2 className={styles.title}>{lesson.title}</h2>
       <p className={styles.caption}>{dateText(data.practice_date)} · {clock(data.active_seconds)} min · {data.tempo_bpm} BPM</p>
     </div>
+    {data.practice_report && <div>
+      <h3 className={styles.kicker}>Informe adjunto</h3>
+      <ReportSummary report={data.practice_report} />
+      {!submitted && <button className={ui.button} onClick={()=>session.update({practice_report:null})}>Quitar informe</button>}
+    </div>}
     <fieldset disabled={submitted}>
       <legend className="font-semibold">¿Cómo te fue?</legend>
       <p className="mt-1 text-sm">{lesson.criterion}</p>
@@ -96,12 +103,13 @@ export default function Studio({ date, owner }: { date: string; owner: string })
   const [notice, setNotice] = useState("");
   const audio = useInstruments();
   const session = useSession(owner, audio.stop, () => {
+    audio.coach.clear();
     setNotice("Práctica guardada.");
     setSelection(undefined);
     setTempo(undefined);
     setPage(1);
     reload(n => n + 1);
-  });
+  }, audio.coach.clear, audio.player.interruptGuide);
   const { draft } = session;
   const query = "/api/bass?date=" + date + "&page=" + page;
   const key = query + ":" + refresh;
@@ -133,6 +141,7 @@ export default function Studio({ date, owner }: { date: string; owner: string })
 
   function choose(next: Lesson) {
     audio.stopMusic();
+    audio.coach.clear();
     setSelection(next.id);
     setTempo(undefined);
     setNotice("");
@@ -195,7 +204,9 @@ export default function Studio({ date, owner }: { date: string; owner: string })
                 </ol>
                 <p aria-live="polite" className="mt-4 leading-relaxed">{lesson.steps[index]}</p>
               </div>
-              <Exercise key={lesson.id} lesson={lesson} audio={audio} bpm={bpm} onTempo={value => { setTempo(value); session.update({ tempo_bpm: value }); }} />
+              <Exercise key={lesson.id} lesson={lesson} audio={audio} bpm={bpm}
+                attached={draft?.data.practice_report} attach={draft ? value=>session.update({practice_report:value}) : undefined}
+                onTempo={value => { setTempo(value); session.update({ tempo_bpm: value }); }} />
             </section>
             <Fretboard audio={audio} />
             <section className={ui.panel + " p-4 sm:p-5"}>

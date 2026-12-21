@@ -1,10 +1,11 @@
 import { pocketBaseRequest } from "../../lib/pocketbase-server";
+import { isDeepStrictEqual } from "node:util";
 import { goal } from "./course";
 import { progress, type Practice, type ProgressEntry } from "./practice";
 
 export const bassCollection = "bass_practice_sessions";
 const path = "/api/collections/" + bassCollection + "/records";
-const sessionFields = "session_key,practice_date,lesson_id,lesson_version,active_seconds,tempo_bpm,assessment,notes";
+const sessionFields = "session_key,practice_date,lesson_id,lesson_version,active_seconds,tempo_bpm,assessment,notes,practice_report";
 
 function list<T>(owner: string, fields: string, page: number, perPage: number, condition = "", sort = "-created,-id") {
   const params = new URLSearchParams({
@@ -32,10 +33,18 @@ export async function savePractice(owner: string, data: Practice) {
   async function replay() {
     const [saved] = (await list<Practice>(owner, sessionFields, 1, 1, " && session_key = " + JSON.stringify(data.session_key))).items;
     if (!saved) return null;
-    return (Object.keys(data) as (keyof Practice)[]).every(key => saved[key] === data[key]) ? "saved" : "conflict";
+    return sessionFields.split(",").every(field => {
+      const key = field as keyof Practice;
+      return isDeepStrictEqual(saved[key] ?? null, data[key] ?? null);
+    }) ? "saved" : "conflict";
   }
   const previous = await replay();
   if (previous) return previous;
+  // Older PocketBase schemas can silently discard unknown fields.
+  if (data.practice_report) {
+    const schema = await pocketBaseRequest<{fields: {name:string; type:string}[]}>("/api/collections/" + bassCollection);
+    if (!schema.fields.some(f => f.name === "practice_report" && f.type === "json")) return "schema";
+  }
   const { offsets } = await readProgress(owner, data.practice_date, data.lesson_id);
   if (data.active_seconds + (offsets[data.lesson_id] ?? 0) > goal) return await replay() ?? "duration";
   try {

@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { createPlayer, idle, type Playback } from "./audio";
 import { createAudioBus } from "./context";
 import { createInput } from "./input";
 import { createTuner } from "./tuner";
+import { createCoach } from "./coach";
+import { ReportSummary, Review, feedback } from "./report";
+import type { Attempt, PracticeReport } from "./evaluation";
 import { sequence } from "./sequence";
 import { initialMix, timbres, type Mix, type Timbre } from "./sounds";
 import type { Lesson, Position } from "./course";
@@ -17,6 +20,8 @@ export function useInstruments() {
   const [player] = useState(() => createPlayer(bus, display, setMessage));
   const [input] = useState(() => createInput(bus));
   const [tuner] = useState(() => createTuner(input, bus));
+  const [coach] = useState(() => createCoach(input, player));
+  useEffect(() => coach.watch(), [coach]);
   const [timbre, setTimbre] = useState<Timbre>("clean");
   const [mix, setMix] = useState(initialMix);
   const stopMusic = useCallback(() => {
@@ -42,7 +47,7 @@ export function useInstruments() {
   }, [stop]);
 
   return {
-    playback, message, player, input, tuner, timbre, mix, stop, stopMusic,
+    playback, message, player, input, tuner, coach, timbre, mix, stop, stopMusic,
     select(value: Timbre) { player.timbre(value); setTimbre(value); },
     level(key: keyof Mix, value: number) {
       player.volume(key, value);
@@ -74,17 +79,38 @@ function Mixer({ audio }: { audio: Instruments }) {
   </details>;
 }
 
-export function Exercise({ lesson, audio, bpm, onTempo }: {
+export function Exercise({ lesson, audio, bpm, onTempo, attached, attach }: {
   lesson: Lesson; audio: Instruments; bpm: number; onTempo: (value: number) => void;
+  attached?: PracticeReport | null; attach?: (value: PracticeReport | null) => void;
 }) {
-  const { player, playback, message } = audio;
+  const { player, playback, message, input, coach } = audio;
+  const state = useSyncExternalStore(coach.subscribe, coach.snapshot, coach.snapshot);
+  const status = useSyncExternalStore(input.subscribe, () => input.snapshot().status, () => "off");
+  const [guideOnly, setGuideOnly] = useState(false);
+  const [fixed, setFixed] = useState(false);
+  const coaching = state.status !== "idle";
+  const calibrating = state.status === "timing";
+  const ready = status === "ready";
+  const evaluate = ready && !guideOnly;
+  const last = state.lesson === lesson.id ? state.last : undefined;
   const [speed, setSpeed] = useState(1);
   const [range, setRange] = useState({ first: 0, last: lesson.bars.length - 1, repeat: false, countIn: false });
   const effective = speed * bpm;
-  const playing = playback.state !== "idle" && !playback.standalone;
+  const playing = !coaching && playback.state !== "idle" && !playback.standalone;
   const event = playback.event;
   const counting = event?.bar === -1;
   const play = () => player.play({ steps: sequence(lesson, range), bpm: effective, repeat: range.repeat, countIn: range.countIn });
+  function perform(segment = range, timing = false) {
+    audio.stopMusic();
+    coach.start(lesson, segment, effective, timing ? "timing" : evaluate ? "scored" : "guided");
+  }
+  function repeatBar(bar: number) {
+    const segment = { ...range, first: bar, last: bar, repeat: false };
+    setRange(segment);
+    perform(segment);
+  }
+  const upcoming = sequence(lesson,range).slice(Math.max(0,(event?.index ?? -1)+1)).find(step => step.note);
+  const nextBeat = upcoming && (Math.floor(upcoming.beat)+1) + (upcoming.beat % 1 ? " y" : "");
   function update(value: number) {
     if (!Number.isInteger(value) || value < 40 || value > 200) return;
     player.tempo(playing ? value * speed : value);
@@ -100,6 +126,10 @@ export function Exercise({ lesson, audio, bpm, onTempo }: {
           {active ? "Pausar ejemplo" : playback.state === "paused" ? "Retomar ejemplo" :
             playing && playback.state === "loading" ? "Cargando…" : "Escuchar ejercicio"}
         </button>
+        <button className={styles.perform} onClick={() => coaching ? player.stop() : perform()}
+          disabled={status === "noise" || status === "notes"}>
+          {coaching ? (calibrating ? "Cancelar calibración" : "Pausar intento") : "Tocar"}
+        </button>
         <button className={ui.button} onClick={play} aria-label="Reiniciar ejercicio" title="Reiniciar ejercicio"><span className="text-xl" aria-hidden="true">↺</span></button>
         <button className={ui.button} onClick={player.stop} disabled={!playing} aria-label="Detener ejercicio" title="Detener ejercicio">■</button>
         <select className={ui.control + " ml-auto px-3"} aria-label="Sonido de bajo" value={audio.timbre}
@@ -111,7 +141,7 @@ export function Exercise({ lesson, audio, bpm, onTempo }: {
         <div className={styles.speeds} role="group" aria-label="Velocidad de reproducción">
           {[0.5,0.75,1].map(s => <button key={s} aria-pressed={speed === s} onClick={() => {
             setSpeed(s);
-            if (playing) player.tempo(bpm * s);
+            if (playing || coaching) player.tempo(bpm * s);
           }}>{s * 100}%</button>)}
         </div>
         <label><input type="checkbox" checked={range.countIn} onChange={e => setRange({...range, countIn:e.target.checked})} /> Cuenta previa</label>
@@ -124,15 +154,50 @@ export function Exercise({ lesson, audio, bpm, onTempo }: {
         {(["first","last"] as const).map(edge => <label key={edge}>
           {edge === "first" ? "Desde el compás" : "Hasta el compás"}
           <select className={ui.control + " px-2"} value={range[edge]} onChange={e => {
-            if (playing) player.stop();
+            if (playing || coaching) player.stop();
             setRange({...range, [edge]: Number(e.target.value)});
           }}>{lesson.bars.map((_,n) => <option key={n} value={n}
             disabled={edge === "first" ? n > range.last : n < range.first}>{n+1}</option>)}</select>
         </label>)}
       </div>}
+      <div className={styles.row}>
+        <label><input type="checkbox" checked={fixed} onChange={e=>setFixed(e.target.checked)} /> Vista fija</label>
+        {ready && <>
+          <label><input type="checkbox" checked={guideOnly} disabled={coaching} onChange={e=>setGuideOnly(e.target.checked)} /> Solo guía</label>
+          <button className={ui.button} disabled={coaching} onClick={()=>perform(range,true)}>
+            {state.delay === null ? "Calibrar ritmo" : "Recalibrar ritmo"}
+          </button>
+          {state.delay !== null && <label>Ajuste
+            <input type="range" aria-label="Ajuste de ritmo en milisegundos" min={-500} max={500} step={1}
+              value={state.delay} disabled={coaching} onChange={e=>coach.adjust(e.target.valueAsNumber)} />
+            {state.delay} ms
+          </label>}
+        </>}
+      </div>
+      {!coaching && <p className={styles.caption}>{!ready ?
+        "Tocar te guía con cuatro pulsos de entrada. Para recibir correcciones, conectá el bajo y calibrá la entrada." :
+        guideOnly ? "Vas a tocar sin calificación." : state.delay === null ?
+        "Para medir el ritmo, usá auriculares y calibrá con ocho pulsaciones de Mi al aire, una por clic. El ajuste incluye tu reacción." :
+        "Tocá con auriculares. El ajuste se resta al ataque de cada nota."}</p>}
+      {state.message && state.lesson === lesson.id && <p role="status" className={styles.caption}>{state.message}</p>}
       {message && <p role="status" className={styles.caption}>{message}</p>}
     </div>
-    <Pattern lesson={lesson} playback={playback} />
+    {coaching && <div className={styles.cue}>
+      <strong>{!event || counting ? "Cuenta previa · " + (event ? event.beat+1 : "…") + " / 4" :
+        calibrating ? "Mi al aire · " + (event.index+1) + " / 8" :
+        "Compás " + (event.bar+1) + " · " + (event.note ? describe(event.note) : "Apagá las cuerdas")}</strong>
+      <span>{calibrating ? "Tocá Mi en cada clic después de los cuatro pulsos." :
+        (state.status === "scored" ? "Con evaluación" : "Solo guía") + (upcoming?.note ?
+          " · Sigue en compás " + (upcoming.bar+1) + ", pulso " + nextBeat + " · " + describe(upcoming.note) : " · Fin del tramo")}</span>
+    </div>}
+    <Pattern lesson={lesson} playback={calibrating ? idle : playback} follow={coaching && !fixed && !calibrating}
+      attempt={playback.state === "idle" ? last : undefined} />
+    {last && playback.state === "idle" && <Review attempt={last} attached={attached} attach={attach} repeat={repeatBar} />}
+    {!last && attached && playback.state === "idle" && <div className={styles.review}>
+      <p className={styles.kicker}>Informe adjunto</p>
+      <ReportSummary report={attached} />
+      {attach && <button className={ui.button} onClick={()=>attach(null)}>Quitar informe</button>}
+    </div>}
     <div className={styles.metronome}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className={ui.panelTitle}>{counting ? "Cuenta previa" : "Metrónomo"}</h3>
@@ -163,24 +228,31 @@ function describe({string, fret}: Position) {
   return "Cuerda " + string + ", " + (fret ? "traste " + fret : "al aire") + ", " + pitch(string, fret).label;
 }
 
-export function Pattern({ lesson, playback }: { lesson: Lesson; playback: Playback }) {
+export function Pattern({ lesson, playback, follow, attempt }: {
+  lesson: Lesson; playback: Playback; follow: boolean; attempt?: Attempt;
+}) {
   const event = playback.event;
-  return <div className={styles.score}>
+  return <div className={styles.score} data-follow={follow && event && event.bar >= 0}>
     <div className="flex items-center justify-between gap-2 text-sm">
       <h3 className="font-semibold">Patrón de práctica</h3><span className="font-mono">4/4 · {lesson.bpm} BPM</span>
     </div>
-    {lesson.bars.map((bar, index) => <div key={index} className={styles.bar} aria-label={"Compás " + (index + 1)}>
+    {lesson.bars.map((bar, index) => <div key={index} className={styles.bar} data-current={event?.bar===index} aria-label={"Compás " + (index + 1)}>
       <div aria-hidden="true" className={styles.column}><small>#{index + 1}</small>
         {strings.map(s => <span key={s} aria-hidden="true">{pitch(s, 0).name}</span>)}
       </div>
       {bar.map((note, i) => {
         const n = Math.floor(i * 4 / bar.length);
         const count = bar.length === 8 && i % 2 ? "y" : String(n + 1);
-        return <div key={i} className={styles.column} data-active={event && event.bar >= 0 && (playback.standalone ? event.beat === n : event.bar === index && event.column === i)}>
+        const correction = attempt?.corrections.find(c=>c.bar===index && c.column===i);
+        return <div key={i} className={styles.column} data-result={correction?.result} data-active={event && event.bar >= 0 && (playback.standalone ? event.beat === n : event.bar === index && event.column === i)}>
           <span className="sr-only">{count + ", " + (note ? describe(note) : "silencio")}</span>
           <small aria-hidden="true">{count}</small>
           {strings.map(s => <span aria-hidden="true" key={s}>{note?.string === s && <b>{note.fret}</b>}</span>)}
           {!note && <strong aria-hidden="true">×</strong>}
+          {correction && <em title={feedback(correction)} className={styles.verdict}>
+            <span aria-hidden="true">{correction.result==="correct" ? "✓" : correction.result==="unknown" ? "?" : "!"}</span>
+            <span className="sr-only">{feedback(correction)}</span>
+          </em>}
         </div>;
       })}
     </div>)}

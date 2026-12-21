@@ -1,14 +1,14 @@
 import type { BassInput } from "./input";
 import type { AudioBus } from "./context";
-import type { Detection } from "./tracker";
+import type { Detection, Observation } from "./tracker";
 import { pitch } from "./practice";
 
 type Status = "off" | "disconnected" | "calibrating" | "unavailable" | "starting" | "playing" | "reference" | "failed";
 type Reading = Detection | { status: Status; string?: number };
 const modules = new WeakMap<BaseAudioContext, Promise<void>>();
 
-function analyze(source: MediaStreamAudioSourceNode, threshold: number, waitForQuiet: boolean,
-  publish: (value: Reading) => void) {
+export function analyze(source: MediaStreamAudioSourceNode, threshold: number, waitForQuiet: boolean,
+  publish: (value: Observation | {status:"unavailable"}) => void) {
   const ctx = source.context;
   let worker: Worker | undefined;
   let tap: AudioWorkletNode | undefined;
@@ -49,7 +49,7 @@ function analyze(source: MediaStreamAudioSourceNode, threshold: number, waitForQ
     worker.onerror = fail;
     worker.onmessageerror = fail;
     tap.onprocessorerror = fail;
-    worker.onmessage = ({ data }: MessageEvent<Detection>) => {
+    worker.onmessage = ({ data }: MessageEvent<Observation>) => {
       if (closed || ctx.currentTime - data.time > .3) return;
       lastFrame = ctx.currentTime;
       publish(data);
@@ -64,7 +64,7 @@ function analyze(source: MediaStreamAudioSourceNode, threshold: number, waitForQ
     if (closed) return;
     const age = ctx.currentTime - (lastFrame ?? started);
     if (age > 5) fail();
-    else if (lastFrame !== undefined && age > .3) publish({ status: "unstable", time: ctx.currentTime });
+    else if (lastFrame !== undefined && age > .3) publish({ status: "unstable", time: ctx.currentTime, at: ctx.currentTime });
   }, 200);
   void start().catch(fail);
   return close;

@@ -3,7 +3,13 @@ import type { Position } from "./course";
 import { clickSteps, transport, type ScheduledStep, type Step } from "./sequence";
 import { createVoices, initialMix, loadSamples, type Mix, type Timbre } from "./sounds";
 
-type Run = { steps: Step[]; bpm: number; repeat: boolean; countIn: boolean; standalone?: boolean };
+export type Guide = {
+  calibration: boolean;
+  tail: number;
+  begin: (downbeat: number, audio: boolean) => void;
+  end: (complete: boolean) => void;
+};
+type Run = { steps: Step[]; bpm: number; repeat: boolean; countIn: boolean; standalone?: boolean; guide?: Guide };
 export type Playback = {
   state: "idle" | "loading" | "playing" | "paused";
   standalone: boolean;
@@ -34,11 +40,14 @@ export function createPlayer(bus: AudioBus, display: (state: Playback) => void, 
   }
 
   function halt() {
+    const guide = run?.guide;
+    if (guide) run = undefined;
     request?.abort();
     window.clearInterval(timer);
     voices?.stop();
     voices = undefined;
     clock = undefined;
+    guide?.end(false);
     bus.release("player");
   }
 
@@ -76,26 +85,39 @@ export function createPlayer(bus: AudioBus, display: (state: Playback) => void, 
     const { signal } = request;
     display({ state: "loading", standalone });
     message("");
-    const ctx = await ready("player", options.steps.flatMap(s => s.note ? [s.note] : []), signal);
+    const guide = options.guide;
+    const ctx = await ready("player", guide ? [] : options.steps.flatMap(s => s.note ? [s.note] : []), signal);
     if (signal.aborted) return;
     now = ctx ? () => ctx.currentTime : () => performance.now() / 1000;
-    if (ctx) voices = createVoices(ctx, mix);
-    clock = transport(options.steps, now() + 0.025, cursor, options.bpm, options.repeat,
-      event => voices?.schedule(event, sound, standalone) ?? (() => {}),
+    if (ctx) voices = createVoices(ctx, guide ? {...mix,click:mix.click || 50} : mix);
+    const start = now() + .025;
+    guide?.begin(start + 240/options.bpm, !!ctx);
+    if (signal.aborted) return;
+    let endedAt: number | undefined;
+    clock = transport(options.steps, start, cursor, options.bpm, options.repeat,
+      event => voices?.schedule(guide ? {...event,note:null} : event, sound, standalone || !!guide?.calibration) ?? (() => {}),
       event => display({ state: "playing", standalone, event }));
     timer = window.setInterval(() => {
       if (ctx && ctx.state !== "running") {
         stop();
         message("El navegador interrumpió el audio. Volvé a iniciar la reproducción.");
-      } else if (!clock?.tick(now())) stop();
+      } else if (!clock?.tick(now())) {
+        endedAt ??= now();
+        if (guide && now() < endedAt + guide.tail) return;
+        run = undefined;
+        stop();
+        guide?.end(true);
+      }
     }, 15);
     clock.tick(now());
   }
 
   return {
     play, stop, stopPreview,
+    interruptGuide() { if (run?.guide) stop(); },
     metronome(bpm: number) { return play({ steps: clickSteps, bpm, repeat: true, countIn: false, standalone: true }); },
     pause() {
+      if (run?.guide) return stop();
       if (!run || !clock) return;
       cursor = clock.cursor();
       halt();
@@ -103,10 +125,12 @@ export function createPlayer(bus: AudioBus, display: (state: Playback) => void, 
     },
     resume() { if (run) return play(run, true); },
     tempo(bpm: number) {
+      if (run?.guide) return stop();
       if (run) run.bpm = bpm;
       clock?.tempo(bpm, now());
     },
     loop(repeat: boolean) {
+      if (run?.guide) return stop();
       if (run && !run.standalone) { run.repeat = repeat; clock?.loop(repeat, now()); }
     },
     timbre(value: Timbre) {
@@ -120,6 +144,7 @@ export function createPlayer(bus: AudioBus, display: (state: Playback) => void, 
       preview?.volume(key, value);
     },
     async note(note: Position) {
+      if (run?.guide) stop();
       stopPreview();
       previewRequest = new AbortController();
       const { signal } = previewRequest;

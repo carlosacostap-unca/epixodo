@@ -356,15 +356,57 @@ durante la referencia y la reproducción del curso. Apagá las cuerdas y volvé
 a pulsar cuando termine el sonido. Si la lectura es inestable, reducí el
 ruido de fondo y repetí la calibración. Cerrá **Afinador** para dejar de
 analizar notas o pulsá **Desconectar** para liberar también la entrada.
-El reconocimiento es local y no califica ejercicios ni guarda notas tocadas.
+El afinador funciona localmente. La evaluación es opcional y se activa en
+la práctica interactiva.
+
+### Práctica interactiva
+
+Elegí una lección, el tramo y la velocidad. Escuchá el ejemplo y pulsá
+**Tocar**. Hay cuatro pulsos previos en cada intento. El bajo del ejemplo
+queda silenciado, la tablatura marca el pulso y la guía anticipa la próxima
+nota. **Repetir** vuelve a contar antes de cada intento. **Vista fija** o la
+preferencia de movimiento reducido mantienen todos los compases visibles.
+Sin entrada calibrada podés seguir la guía sin recibir puntuaciones.
+
+1. Para recibir correcciones, usá auriculares, conectá el bajo y calibrá la
+   entrada. Si el micrófono capta la batería, bajala en la mezcla.
+2. Pulsá **Calibrar ritmo**. Esperá cuatro clics y tocá ocho veces Mi al
+   aire, una vez por pulso, apagando la cuerda entre ataques. El ajuste
+   aproximado incluye tu reacción y la latencia del equipo. Requiere al
+   menos seis ataques consistentes y una desviación absoluta mediana de
+   hasta 60 ms. Podés corregirlo con el deslizador o repetir la prueba.
+   Al cambiar de entrada hay que recalibrar. El ajuste modifica la medición
+   del ritmo, sin cambiar el retardo que escuchás.
+3. Pulsá **Tocar** y revisá las posiciones al terminar. ✓ indica acierto,
+   ! indica algo para corregir y ? indica señal dudosa. Una nota es correcta
+   dentro de ±50 cents. Para el ritmo se admite hasta un cuarto de columna
+   o 100 ms, lo que sea menor. El silencio permite 50 ms para apagar la cuerda.
+   Podés repetir el primer compás con errores o tocar más lento si las
+   corcheas no dan tiempo suficiente para reconocer la altura.
+4. La cobertura es la proporción de posiciones evaluables. Las omisiones
+   con señal fiable y los ataques extra afectan el resultado. La continuidad
+   compara la mejor racha con las posiciones evaluadas. El general promedia
+   las métricas aplicables y requiere ritmo calibrado y un 80 % de cobertura.
+   **Sin datos** indica que faltó evidencia. Una pausa, un cambio de tramo,
+   tempo o bloque y una desconexión interrumpen la vuelta incompleta.
+5. Solo **Comenzar práctica** o **Reanudar** ponen en marcha el reloj.
+   Con una sesión abierta, elegí **Adjuntar informe** en la vuelta que quieras
+   guardar y después **Terminar → Guardar práctica**. Podés quitarlo o
+   reemplazarlo. Tu autoevaluación sigue siendo manual. El historial privado
+   conserva solo el tramo, tempo, estado de calibración y conteos del informe.
+   No se guardan audio, pulsaciones individuales ni datos de dispositivos.
 
 ### Preparación y despliegue
 
 1. Configurá la URL y las credenciales de servidor de PocketBase como para
    los demás scripts de esquema. Confirmá la instancia de destino. Ejecutá
    `npm run schema:bass` antes de publicar la aplicación. Crea la colección
-   privada `bass_practice_sessions` si falta. Si existe, verifica campos,
-   reglas e índices y se detiene ante incompatibilidades sin reemplazarla.
+   privada `bass_practice_sessions` si falta. Si existe, verifica los campos,
+   reglas e índices antes de añadir únicamente `practice_report` (JSON opcional,
+   máximo 4096 bytes). Repetí la ejecución para comprobar la idempotencia.
+   Publicá primero el esquema, después la API compatible con sesiones con y
+   sin informe y por último los controles. Si falta el campo, se puede quitar
+   el informe antes de guardar.
 2. Ejecutá `npm run test:bass`, `npm run test:access`,
    `npm run test:normalized-persistence`, `npm run lint` y `npm run build`.
    Las pruebas de Bajo usan datos simulados y no requieren credenciales.
@@ -374,8 +416,9 @@ El reconocimiento es local y no califica ejercicios ni guarda notas tocadas.
    que el recorrido esté en cero y que no se vea el comentario. Al deshabilitar
    Espacio personal para esa cuenta, comprobá que Bajo desaparezca y su API
    responda 403. Restaurá los permisos de prueba al terminar.
-4. Para revertir la publicación, volvé a la versión anterior de la aplicación
-   y conservá la colección y sus registros. El espacio sincronizado y los
+4. Para revertir la evaluación, retirale al cliente la opción de adjuntar
+   informes nuevos. Conservá el lector, la API compatible con reintentos, la
+   columna opcional y los registros anteriores. El espacio sincronizado y los
    permisos MCP no requieren migración.
 
 ## Learn More

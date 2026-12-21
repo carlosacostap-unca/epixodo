@@ -2,6 +2,7 @@ import { z } from "zod";
 import { getAuthenticatedUser } from "../../lib/auth";
 import { isValidDateOnly } from "../../lib/tasks";
 import { goal, lessons } from "../../modules/bass/course";
+import { validReport, type PracticeReport } from "../../modules/bass/evaluation";
 import { history, readProgress, savePractice } from "../../modules/bass/store";
 
 const practice = z.strictObject({
@@ -13,6 +14,7 @@ const practice = z.strictObject({
   tempo_bpm: z.number().int().min(40).max(200),
   assessment: z.enum(["pending", "review", "learned"]),
   notes: z.string().max(1000).trim(),
+  practice_report: z.custom<PracticeReport>(value => typeof value === "object" && value !== null).nullish(),
 });
 
 function respond(body: unknown, status = 200) {
@@ -59,10 +61,15 @@ export async function PUT(request: Request) {
       return respond({ error: "Revisá " + (labels[String(parsed.error.issues[0].path[0])] ?? "los datos de la práctica") + "." }, 400);
     }
     const data = parsed.data;
-    if (!lessons.some(l => l.id === data.lesson_id && l.version === data.lesson_version)) {
+    const lesson = lessons.find(l => l.id === data.lesson_id && l.version === data.lesson_version);
+    if (!lesson) {
       return respond({ error: "La lección o su versión no existe." }, 400);
     }
+    if (data.practice_report != null && !validReport(data.practice_report,lesson)) {
+      return respond({ error: "Revisá el informe de la práctica." }, 400);
+    }
     const result = await savePractice(owner, data);
+    if (result === "schema") return respond({ error: "El servidor aún no admite informes. Podés quitar el informe y guardar la sesión." }, 400);
     if (result === "duration") return respond({ error: "Superaste el tiempo restante de la lección. Revisá tu historial." }, 400);
     if (result === "conflict") return respond({ error: "Esta sesión ya se guardó con otros datos. Revisá tu historial." }, 409);
     return respond({ saved: true });

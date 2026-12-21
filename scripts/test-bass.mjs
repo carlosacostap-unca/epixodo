@@ -53,8 +53,12 @@ const request = (data, query = "", headers = {}) => new Request("https://test.lo
   { method: data ? "PUT" : "GET", body: JSON.stringify(data), headers });
 const rows = [];
 let lost = true;
+let migrated = true;
 globalThis.fetch = async (url, options) => {
   assert.equal(url.origin, "https://pb.test");
+  if (url.pathname === "/api/collections/bass_practice_sessions") {
+    return Response.json({fields:migrated?[{name:"practice_report",type:"json"}]:[]});
+  }
   assert.equal(url.pathname, "/api/collections/bass_practice_sessions/records");
   if (options.method === "POST") {
     const body = JSON.parse(options.body);
@@ -105,7 +109,30 @@ assert.equal((await (await GET(request())).json()).summary.total, 0);
 assert.equal((await PUT(request(sample,"",{"X-Workspace-Owner":"first"}))).status, 403);
 assert.equal((await PUT(request(sample))).status, 200);
 assert.equal((await (await GET(request())).json()).summary.total, 720);
+assert.equal((await PUT(request({...sample,practice_report:null}))).status,200);
+const report={version:1,first:0,last:0,bpm:60,calibrated:true,notes:2,rests:2,unknown:0,missed:0,extra:0,pitchHits:2,rhythmHits:2,quiet:2,correct:4,streak:4};
+const withReport={...sample,session_key:crypto.randomUUID(),practice_report:report};
+for(const invalid of [{version:2},{first:-1},{last:1},{notes:3},{rests:0},{missed:1},{correct:3},{streak:3},
+  {rhythmHits:-1},{pitchHits:2.1},{calibrated:false},{audio:"raw"},{comments:"x".repeat(4096)},{bpm:90.1},{extra:"3"}]) {
+  assert.equal((await PUT(request({...withReport,practice_report:{...report,...invalid}}))).status,400);
+}
+migrated=false;
+assert.equal((await PUT(request(withReport))).status,400);
+migrated=true;
+lost=true;
+const before=rows.length;
+assert.equal((await PUT(request(withReport))).status,200);
+assert.equal((await PUT(request({...withReport,practice_report:Object.fromEntries(Object.entries(report).reverse())}))).status,200);
+assert.equal((await PUT(request({...withReport,practice_report:undefined}))).status,409);
+assert.equal((await PUT(request({...withReport,practice_report:{...report,bpm:45}}))).status,409);
+assert.equal((await PUT(request({...sample,practice_report:report}))).status,409);
+assert.equal(rows.length,before+1);
+assert.deepEqual((await (await GET(request())).json()).history.items[0].practice_report,report);
+assert.equal((await (await GET(request(undefined,"&summary=1"))).text()).includes("practice_report"),false);
+user.id="first";
+assert.equal((await (await GET(request())).json()).history.items.some(s=>s.practice_report),false);
 console.log("API, permisos, historial y reintentos verificados.");
 
 await import("./test-bass-audio.mjs");
 await import("./test-bass-tuner.mjs");
+await import("./test-bass-practice.mjs");

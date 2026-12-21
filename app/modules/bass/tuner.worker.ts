@@ -6,6 +6,6 @@ type Block = { samples: Float32Array; time: number };
 self.onmessage = ({ data }: MessageEvent<Setup>) => {
   const track = createTracker(data.rate, data.threshold, data.waitForQuiet);
   data.port.onmessage = ({ data: block }: MessageEvent<Block>) => {
-    self.postMessage(track(block.samples, block.time));
+    self.postMessage({ ...track(block.samples, block.time), at: block.time });
   };
 };
