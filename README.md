@@ -444,6 +444,35 @@ Si falla una descarga se usa síntesis de respaldo. En **Mezcla de bajo,
 clic y batería** podés ajustar cada nivel o pulsar su nombre para silenciarlo.
 El control del clic independiente permite practicar sin el ejemplo.
 
+### Practicar con YouTube
+
+En **Bajo → YouTube**, pegá un enlace HTTPS de un video de YouTube
+(`youtube.com/watch`, `youtu.be` o `youtube.com/shorts`). Revisá el
+identificador y pulsá **Cargar video**. Se ignoran la lista, la posición
+inicial y los parámetros de seguimiento. Pegar o cancelar el enlace no
+carga el reproductor. Al confirmar, el navegador contacta con YouTube y
+comparte, entre otros datos, tu IP y el origen de Epixodo. Consultá los
+[términos de YouTube](https://www.youtube.com/t/terms) y la
+[política de privacidad de Google](https://policies.google.com/privacy).
+
+Pulsá reproducir en el video. Podés pausar, adelantar y ajustar el volumen
+con los controles de YouTube. **Velocidad** aparece si hay varias opciones
+y muestra la que acepta el video. Si la inserción está restringida, probá
+otro enlace con **Cambiar video**. Si falla la red, usá **Reintentar carga**.
+
+Podés tocar sin permiso de micrófono. Para escucharte por auriculares,
+conectá el Rocksmith en **Conectar bajo**, elegí la entrada, calibrá y
+activá **Escuchar mi bajo**. El amplificador actúa solo sobre tu instrumento.
+Terminá cualquier toma antes de entrar. La rutina queda en pausa y no se
+graba durante esta práctica libre. Epixodo no descarga ni analiza el audio
+del video. Esta vista todavía no muestra acordes ni tablatura sincronizada.
+
+Si ocultás la pestaña o el video sale de la pantalla, la reproducción
+se pausa. Al ocultar la pestaña también se desconecta la entrada de Bajo.
+Volvé a conectar el instrumento si hace falta y reanudá el video manualmente.
+Con **Volver a la práctica** se cierra el reproductor y se descarta el enlace.
+Si tenías una rutina abierta, pulsá **Reanudar** para continuarla.
+
 ### Entrenamiento auditivo
 
 Abrí **Bajo → Oído**, elegí **Notas** y el nivel **Inicio**. Pulsá

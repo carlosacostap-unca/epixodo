@@ -1,0 +1,69 @@
+.room {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(1.25rem, 4vw, 3rem);
+  padding: clamp(1rem, 3vw, 2.25rem);
+}
+.room[data-active=true] {
+  grid-template-columns: minmax(16rem, 1fr) minmax(0, 2fr);
+  gap: 1.5rem;
+  padding: 1.25rem;
+}
+.tools, .screen { min-width: 0; overflow-wrap: anywhere; }
+.form { display: grid; gap: .6rem; margin-block: 1.25rem; }
+.form input { margin-top: .35rem; }
+.form a, .back { text-decoration: underline; text-underline-offset: .18rem; }
+.back { font-size: .875rem; color: var(--workspace-muted); cursor: pointer; }
+.form a:hover, .back:hover { color: var(--workspace-ink); }
+.form [role=alert], .failure { color: var(--accent); font-size: .9rem; }
+.tip, .failure {
+  background: var(--workspace-inset);
+  border-radius: var(--workspace-radius);
+  padding: clamp(1rem, 3vw, 2rem);
+}
+.strings { display: grid; gap: 1rem; margin: .5rem 0 1.6rem; }
+.strings i {
+  height: 1px;
+  background: var(--workspace-control-border);
+  display: flex;
+  align-items: center;
+}
+.strings i::before {
+  content: "";
+  margin-left: 60%;
+  width: .75rem;
+  height: .75rem;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--workspace-inset);
+}
+.strings i:nth-child(2)::before { margin-left: 36%; background: var(--mint); }
+.strings i:nth-child(3)::before { margin-left: 78%; }
+.strings i:nth-child(4)::before { margin-left: 15%; background: var(--mint); }
+.preview { color: var(--mint); font: .85rem var(--font-geist-mono), monospace; }
+.frame {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  min-height: 200px;
+  max-height: 75dvh;
+  background: #000;
+  scroll-margin-block: 5rem;
+}
+.frame iframe { display: block; width: 100%; height: 100%; border: 0; }
+.screen { container-type: inline-size; }
+@container (width < 200px) { .frame { visibility: hidden; } }
+@media (height < 200px) { .frame { visibility: hidden; } }
+.status, .failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem;
+  padding-top: .8rem;
+  font-size: .85rem;
+}
+.status [role=status] { color: var(--mint); }
+@media (max-width: 940px) {
+  .room, .room[data-active=true] { grid-template-columns: minmax(0, 1fr); padding: 1rem; }
+  .room[data-active=true] .screen { grid-row: 1; }
+}

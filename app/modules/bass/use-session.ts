@@ -48,14 +48,14 @@ export function useSession(owner: string, stopAudio: () => void, saved: () => vo
     } catch { setStorageError(true); }
   }, []);
 
-  const pause = useCallback(() => {
+  const pause = useCallback((keepInput = false) => {
     since.current = null;
     setRunning(false);
-    stopAudio();
+    if (!keepInput) stopAudio();
   }, [stopAudio]);
 
   // Integrate monotonic intervals, retaining fractions across pauses and reloads.
-  const capture = useCallback((halt = false) => {
+  const capture = useCallback((halt = false, keepInput = false) => {
     const current = live.current;
     if (!current || since.current === null) return;
     const now = performance.now();
@@ -67,7 +67,7 @@ export function useSession(owner: string, stopAudio: () => void, saved: () => vo
       since.current = now;
       write({ ...current, elapsed, closing: elapsed >= limit, data: { ...current.data, active_seconds } });
     }
-    if (halt || elapsed >= limit) pause();
+    if (halt || elapsed >= limit) pause(keepInput && elapsed < limit);
   }, [interruptGuide, pause, write]);
 
   useEffect(() => {
@@ -145,5 +145,6 @@ export function useSession(owner: string, stopAudio: () => void, saved: () => vo
       setError("No se confirmó el guardado. Reintentá con los mismos datos.");
     } finally { setSaving(false); }
   }
-  return { draft, running, saving, error, storageError, start, pause: () => capture(true), update, close, discard, save };
+  return { draft, running, saving, error, storageError, start, pause: () => capture(true),
+    pauseWithInput: () => capture(true, true), update, close, discard, save };
 }

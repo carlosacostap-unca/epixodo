@@ -4,6 +4,7 @@ import { blocks, goal, lessons } from "../app/modules/bass/course.ts";
 import { pitch, position, progress } from "../app/modules/bass/practice.ts";
 
 await import("./test-bass-curriculum.mjs");
+await import("./test-bass-youtube.mjs");
 assert.equal(lessons.length, 100);
 assert.equal(new Set(lessons.map(l => l.id)).size, 100);
 assert.deepEqual(blocks.map(b => b.seconds), [300, 600, 300, 600]);

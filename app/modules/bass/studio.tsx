@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ui from "../../components/workspace-screen.module.css";
 import { blocks, catalogue, goal, lessons, lessonVersion, levels, type Lesson } from "./course";
 import { clock, position, results, type HistoryPage, type Progress } from "./practice";
@@ -6,6 +6,8 @@ import { Exercise, Fretboard, useInstruments } from "./instruments";
 import { BandRoom } from "./band-room";
 import SongLibrary from "./songs/song-library";
 import EarTraining from "./ear/training";
+import VideoRoom from "./youtube/room";
+import type { VideoSession } from "./youtube/player";
 import Connection from "./connection";
 import RecordingDesk from "./recording/desk";
 import { ReportSummary } from "./report";
@@ -120,7 +122,8 @@ export default function Studio({ date, owner }: { date: string; owner: string })
   const [selection, setSelection] = useState<string>();
   const [customTempo, setTempo] = useState<number>();
   const [page, setPage] = useState(1);
-  const [view, setView] = useState<"practice"|"free"|"history"|"songs"|"ear">("practice");
+  const [view, setView] = useState<"practice"|"free"|"history"|"songs"|"ear"|"youtube">("practice");
+  const video = useRef<VideoSession | null>(null);
   const history = view === "history";
   const [refresh, reload] = useState(0);
   const [loaded, setLoaded] = useState<{ key: string; report?: Report }>();
@@ -168,10 +171,18 @@ export default function Studio({ date, owner }: { date: string; owner: string })
   const { index, remaining } = position(offset + played);
   const today = (summary?.today ?? 0) + (draft?.data.practice_date === date && !draft.submitted ? played : 0);
 
-  function openRoom(next:"free"|"songs"|"ear") {
+  function openRoom(next:"free"|"songs"|"ear"|"youtube") {
     if (view === next) return;
     if (next==="ear") audio.capture.stop("Se abrió el entrenamiento auditivo.");
-    if (session.running) session.pause();
+    if (next==="youtube") {
+      const { phase } = audio.capture.snapshot();
+      if (phase==="recording" || phase==="finishing") {
+        setNotice("Terminá de grabar la toma antes de abrir YouTube.");
+        return;
+      }
+      session.pauseWithInput();
+      audio.stopMusic();
+    } else if (session.running) session.pause();
     else audio.stopMusic();
     setView(next);
     setNotice("");
@@ -199,6 +210,7 @@ export default function Studio({ date, owner }: { date: string; owner: string })
               }}>{draft ? "Volver a la práctica" : "Práctica"}</button>}
             <button className={ui.tab} aria-pressed={view==="free"} onClick={()=>openRoom("free")}>Banda libre</button>
             <button className={ui.tab} aria-pressed={view==="songs"} onClick={()=>openRoom("songs")}>Canciones</button>
+            <button className={ui.tab} aria-pressed={view==="youtube"} onClick={()=>openRoom("youtube")}>YouTube</button>
             <button className={ui.tab} aria-pressed={view==="ear"} onClick={()=>openRoom("ear")}>Oído</button>
             {!draft && <button className={ui.tab} aria-pressed={history} onClick={() => { audio.stop(); setView("history"); }}>Historial</button>}
           </div>}
@@ -211,13 +223,16 @@ export default function Studio({ date, owner }: { date: string; owner: string })
           <progress max={goal} value={Math.min(today, goal)} aria-label="Tiempo de práctica de hoy" />
         </div>}
       </header>
-      {!history && view!=="ear" && !draft?.closing && <Connection input={audio.input} tuner={audio.tuner} stopMusic={audio.stopMusic} />}
-      <RecordingDesk key={owner} owner={owner} audio={audio} suspended={view==="ear"} enabled={!history && !draft?.closing} />
+      {!history && view!=="ear" && !draft?.closing && <Connection input={audio.input} tuner={audio.tuner}
+        stopMusic={() => { video.current?.pause(); audio.stopMusic(); }} />}
+      <RecordingDesk key={owner} owner={owner} audio={audio} suspended={view==="ear" || view==="youtube"} enabled={!history && !draft?.closing} />
       {notice && <p role="status" className="mb-3 text-(--accent)">{notice}</p>}
       {session.storageError && <p role="alert">El navegador no pudo conservar el borrador. Guardá antes de salir.</p>}
       {!report && (loaded?.key !== key ? <p role="status">Cargando tu progreso…</p> :
         <p role="alert">No pudimos cargar tu progreso. <button className={ui.button} onClick={() => reload(n => n+1)}>Reintentar</button></p>)}
       {draft?.closing ? <Finish session={session} lesson={lesson} />
+        : view === "youtube" ? <VideoRoom key={owner} playerRef={video} stopMusic={audio.stopMusic}
+            leave={() => { audio.stopMusic(); setView("practice"); }} />
         : view === "ear" ? <EarTraining key={owner} audio={audio} />
         : view === "songs" ? <SongLibrary key={owner} owner={owner} audio={audio} />
         : view === "free" ? <BandRoom audio={audio} />
