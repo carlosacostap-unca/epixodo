@@ -8,6 +8,7 @@ import { BandRoom } from "./band-room";
 import SongLibrary from "./songs/song-library";
 import EarTraining from "./ear/training";
 import VideoRoom from "./youtube/room";
+import type { EditorStart } from "./discovery/catalog";
 import type { VideoSession } from "./youtube/player";
 import Connection from "./connection";
 import RecordingDesk from "./recording/desk";
@@ -127,6 +128,7 @@ export default function Studio({ date, owner }: { date: string; owner: string })
   const [view, setView] = useState<"practice"|"free"|"history"|"songs"|"ear"|"youtube"|"guides">("practice");
   const [guideVideo, setGuideVideo] = useState<string|null>(null);
   const [preferredGuide, setPreferredGuide] = useState<string>();
+  const [editorStart,setEditorStart] = useState<{owner:string;entry:EditorStart}>();
   const canLeaveRef = useRef<(() => boolean)|null>(null);
   const video = useRef<VideoSession | null>(null);
   const history = view === "history";
@@ -176,7 +178,7 @@ export default function Studio({ date, owner }: { date: string; owner: string })
   const { index, remaining } = position(offset + played);
   const today = (summary?.today ?? 0) + (draft?.data.practice_date === date && !draft.submitted ? played : 0);
 
-  function openRoom(next:"free"|"songs"|"ear"|"youtube"|"guides", reference:string|null=null, preferred?:string) {
+  function openRoom(next:"free"|"songs"|"ear"|"youtube"|"guides", reference:string|null=null, preferred?:string, entry?:EditorStart) {
     if (view === next || canLeaveRef.current?.()===false) return;
     if (next==="ear") audio.capture.stop("Se abrió el entrenamiento auditivo.");
     if (next==="youtube" || next==="guides") {
@@ -191,6 +193,7 @@ export default function Studio({ date, owner }: { date: string; owner: string })
     else audio.stopMusic();
     setGuideVideo(reference);
     setPreferredGuide(preferred);
+    setEditorStart(entry ? {owner,entry} : undefined);
     setView(next);
     setNotice("");
   }
@@ -244,9 +247,10 @@ export default function Studio({ date, owner }: { date: string; owner: string })
         <p role="alert">No pudimos cargar tu progreso. <button className={ui.button} onClick={() => reload(n => n+1)}>Reintentar</button></p>)}
       {draft?.closing ? <Finish session={session} lesson={lesson} />
         : view === "guides" ? <Guides key={owner} owner={owner} playerRef={video} stopMusic={audio.stopMusic}
-            initialVideo={guideVideo} canLeaveRef={canLeaveRef} play={(ref,id)=>openRoom("youtube",ref,id)} />
+            initial={editorStart?.owner===owner ? editorStart.entry : undefined} canLeaveRef={canLeaveRef}
+            play={(ref,id)=>openRoom("youtube",ref,id)} />
         : view === "youtube" ? <VideoRoom key={owner} owner={owner} initialVideo={guideVideo} preferred={preferredGuide}
-            playerRef={video} stopMusic={audio.stopMusic} createGuide={id=>openRoom("guides",id)}
+            playerRef={video} stopMusic={audio.stopMusic} edit={entry=>openRoom("guides",null,undefined,entry)}
             leave={() => { audio.stopMusic(); setView("practice"); }} />
         : view === "ear" ? <EarTraining key={owner} audio={audio} />
         : view === "songs" ? <SongLibrary key={owner} owner={owner} audio={audio} openGuides={()=>openRoom("guides")} />

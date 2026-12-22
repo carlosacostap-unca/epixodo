@@ -491,10 +491,9 @@ del video.
 **Tocar con una guía.** En **Bajo → Acordes**, guardá o importá una guía
 que tenga el enlace de esa versión del video. Pulsá **Tocar con YouTube**
 y confirmá con **Cargar video**. También podés pegar el enlace directamente
-en **YouTube**. Si hay una sola guía para ese identificador, se abre sola.
-Si hay varias, elegí una en **Guía de Epixodo**. **Solo video** oculta la
-guía. Si falta la referencia o es otra versión, usá **Revisar en Acordes**
-para corregirla o **Crear guía de acordes** para preparar una nueva.
+en **YouTube**. Si hay una sola guía válida para ese identificador queda
+seleccionada. Si hay varias, usá **Elegir guía**. Con **Cambiar guía**
+volvés a los resultados y **Solo video** oculta el acompañamiento.
 
 - Seguí **Ahora** y anticipá **Después**. Para cada acorde se indica la
   fundamental más grave en los trastes 0 a 4. Por ejemplo, para Em tocá
@@ -521,6 +520,94 @@ se pausa. Al ocultar la pestaña también se desconecta la entrada de Bajo.
 Volvé a conectar el instrumento si hace falta y reanudá el video manualmente.
 Con **Volver a la práctica** se cierra el reproductor y se descarta el enlace.
 Si tenías una rutina abierta, pulsá **Reanudar** para continuarla.
+
+### Buscar una guía por video o por canción
+
+1. Pegá el enlace en **Bajo → YouTube**. Antes de cargar el video, Epixodo
+   busca el identificador en las guías de tu cuenta en este navegador y en el
+   catálogo incluido. No envía el enlace a terceros ni pide el micrófono.
+   La coincidencia indica que alguien asoció esa guía al video. Comprobá los
+   tiempos en **Vista previa**. La franja muestra acordes en verde, silencios
+   en naranja y huecos en gris.
+2. En **Buscar por canción** podés completar o corregir el título y el artista.
+   Los filtros locales ignoran acentos, mayúsculas y espacios repetidos.
+   Las guías personales v1 solo identifican título, procedencia y video.
+   Dejá el artista vacío para incluir resultados sin ese dato. El título
+   y el canal de YouTube se muestran por separado, si están habilitados.
+3. Para practicar sin claves externas, pulsá **Ver ejemplo · Luces del andén**.
+   El ejemplo original no tiene video asignado. Usá **Adaptar una copia**
+   para probar el editor con el enlace elegido. Ajustá los tiempos y confirmá
+   la alineación antes de guardar. La copia es independiente. **Descartar y
+   volver** recupera el enlace sin cambiar la guía original.
+4. Cuando exista una fuente externa, **Consultar catálogo** muestra resultados
+   del proveedor indicado. Revisá los campos antes de enviarlos. **Consultar
+   guía** solicita el arreglo por identificador y revisión. Si se admite la
+   copia, abrila en Acordes y pulsá **Guardar guía** para conservarla. Si la
+   guía cambió en otra pestaña, usá **Actualizar guías**.
+5. Si falta una guía, podés cargar el video por separado, **Importar guía**
+   desde un archivo JSON o **Crear guía de acordes**. El enlace por sí solo
+   no genera una transcripción. La cobertura depende de los catálogos disponibles.
+
+#### Fuentes opcionales para el servidor
+
+La búsqueda local funciona sin claves ni migraciones. Configurá en el servidor
+solo las fuentes para las que tengas autorización y reiniciá Epixodo.
+
+| Variable | Uso |
+| --- | --- |
+| `BASS_YOUTUBE_API_KEY` | Habilita la casilla para pedir título y canal al cargar el video. Usa [videos.list](https://developers.google.com/youtube/v3/docs/videos/list) con su identificador. Los datos son temporales y quedan fuera de la búsqueda musical. |
+| `BASS_CATALOG_URL` | Destino HTTPS fijo de un catálogo JSON autorizado, sin credenciales en la URL, parámetros, fragmentos ni redirecciones. |
+| `BASS_CATALOG_TOKEN` | Credencial Bearer del proveedor, solo en servidor. |
+| `BASS_CATALOG_PERMISSIONS` | Lista separada por comas. Por ejemplo, `consult,practice` para consulta y práctica. Sin `consult` o sin alguna de las tres variables del catálogo, la fuente queda deshabilitada. |
+
+El navegador usa `POST /api/bass/song-discovery` con la sesión de Epixodo,
+origen del sitio y `X-Workspace-Owner` del titular con acceso al espacio.
+La operación `settings` solo devuelve el host disponible y si hay metadatos.
+Las consultas externas tienen un límite de 30 por minuto y titular por proceso,
+8 segundos de espera y respuestas privadas sin caché. La aplicación no registra
+el contenido de las búsquedas. El proveedor musical recibe únicamente solicitudes
+POST JSON con uno de estos cuerpos.
+
+```json
+{"op":"search","title":"Luces del andén","artist":"Epixodo","page":1,"limit":20}
+```
+
+```json
+{"op":"read","id":"luces-01","revision":1}
+```
+
+En búsqueda se exige título o artista, de hasta 120 caracteres cada uno.
+Las páginas empiezan en 1 y llegan hasta 1000. El proveedor devuelve
+`{"items":[...],"more":false}` con hasta 20 fichas como la siguiente.
+
+```json
+{
+  "id": "luces-01",
+  "revision": 1,
+  "title": "Luces del andén",
+  "artist": "Epixodo",
+  "edition": "Ejemplo original",
+  "videoId": null,
+  "credit": "Ejemplo original de Epixodo",
+  "attributionRequired": false,
+  "permissions": ["consult", "practice"]
+}
+```
+
+La lectura devuelve la misma ficha con un campo adicional `guide` de formato
+[`bass-chord-guide` v1](public/bass/guia-acordes.json) con título y referencia
+coincidentes. Se admiten 256 KiB por guía y 300 KiB por respuesta. El identificador
+es opaco, de 1 a 96 letras ASCII, dígitos, guiones o guiones bajos. La revisión
+es un entero positivo. Se pueden omitir `artist` y `edition`. Usá `null`
+en `videoId` si no hay una asociación documentada.
+
+Los permisos efectivos son la intersección entre la configuración y la obra.
+`consult` habilita la ficha y `practice` permite leer el arreglo para tocarlo.
+La versión v1 es libremente editable y exportable y no conserva restricciones
+de uso. Por eso solo se ofrece copia si se admiten además `copy`, `edit`,
+`export` y `ai`, sin atribución obligatoria. El permiso `ai` por sí solo no
+activa un asistente ni envía datos. Para deshabilitar la fuente, quitá su
+configuración y reiniciá el servidor.
 
 ### Guías de acordes
 

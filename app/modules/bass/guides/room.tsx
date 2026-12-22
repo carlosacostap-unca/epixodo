@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import sample from "../../../../public/bass/guia-acordes.json";
 import type { VideoSession } from "../youtube/player";
+import type { EditorStart } from "../discovery/catalog";
 import { checkBytes, decodeGuide, validateGuide, type Guide } from "./guide";
 import { guides, type Change, type Saved } from "./storage";
 import { download, Preview, Timeline } from "./preview";
@@ -12,15 +13,15 @@ import css from "./guides.module.css";
 const example = validateGuide(sample);
 const primary = ui.button+" "+ui.primary;
 type Props = {
-  play:(video:string,id:string)=>void;
-  owner:string; initialVideo:string|null; stopMusic:()=>void;
+  play:(video:string,id?:string)=>void;
+  owner:string; initial?:EditorStart; stopMusic:()=>void;
   playerRef:RefObject<VideoSession|null>; canLeaveRef:RefObject<(() => boolean)|null>;
 };
 type Selection = {saved?:Saved; video?:string; sample?:Guide};
 
-export default function Guides({owner,initialVideo,play,...controls}:Props) {
+export default function Guides({owner,initial,play,...controls}:Props) {
   const [items,setItems] = useState<Saved[]>([]);
-  const [selection,select] = useState<Selection|undefined>(()=>initialVideo ? {video:initialVideo} : undefined);
+  const [selection,select] = useState<Selection|undefined>(initial);
   const [preview,setPreview] = useState<Guide>();
   const [busy,setBusy] = useState(false);
   const [available,setAvailable] = useState<boolean>();
@@ -96,7 +97,8 @@ export default function Guides({owner,initialVideo,play,...controls}:Props) {
   return <section aria-label="Guías de acordes" className={css.room}>
     {available===false && <p role="alert">El almacenamiento local no está disponible. Podés editar y exportar tu guía.</p>}
     {notice && <p role="status" className={css.success}>{notice}</p>}
-    {selection ? <Editor {...controls} {...selection} busy={busy} error={error} cancel={()=>open()} save={commit} />
+    {selection ? <Editor {...controls} {...selection} busy={busy} error={error}
+      cancel={()=>selection.video ? play(selection.video,selection.saved?.id) : open()} save={commit} />
       : preview ? <div className={ui.panel+" "+css.panel}>
         <p className={base.kicker}>Revisá la guía antes de importar</p>
         <Preview guide={preview} />

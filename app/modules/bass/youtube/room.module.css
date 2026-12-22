@@ -83,8 +83,9 @@
   gap: .45rem .8rem;
   font-size: .85rem;
 }
-.choose { font-weight: 650; }
-.choose select { flex: 1 1 8rem; min-width: 0; }
+.choose { font-weight: 650; justify-content: space-between; }
+.room:has([aria-label="Buscar guías"]) { align-items: start; }
+.screen > p { grid-column: 1 / -1; }
 .settings { margin-block: .65rem; }
 .targets {
   display: grid;

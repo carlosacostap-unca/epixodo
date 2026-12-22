@@ -52,6 +52,9 @@ process.env.POCKETBASE_URL = "https://pb.test";
 process.env.POCKETBASE_ADMIN_TOKEN = "test-only";
 let user = null;
 mock.module("../app/lib/auth.ts", { namedExports: { getAuthenticatedUser: async () => user } });
+const { testDiscovery } = await import("./test-bass-discovery.mjs");
+await testDiscovery(value=>{ user=value; });
+user = null;
 const { GET, PUT } = await import("../app/api/bass/route.ts");
 const request = (data, query = "", headers = {}) => new Request("https://test.local/api/bass?date=" + date + query,
   { method: data ? "PUT" : "GET", body: JSON.stringify(data), headers });

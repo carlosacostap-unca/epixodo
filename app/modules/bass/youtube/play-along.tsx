@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { guides, type Saved } from "../guides/storage";
+import type { Saved } from "../guides/storage";
+import type { Practice } from "../discovery/catalog";
 import { ms, time } from "../guides/draft";
 import { TimeField } from "../guides/marks";
 import { describe, Neck, useReducedMotion, ViewOptions } from "../tablature";
@@ -16,39 +17,18 @@ type Transport = {
   frame:RefObject<HTMLDivElement|null>;
 };
 
-export function GuidePicker({owner,video,preferred,review,...transport}:Transport & {
-  owner:string; video:string; preferred?:string; review:()=>void;
+export function GuidePicker({video,practice,...transport}:Transport & {
+  video:string; practice?:Practice;
 }) {
-  const [matches,setMatches] = useState<Saved[]>();
-  const [failed,setFailed] = useState(false);
-  const [choice,choose] = useState(preferred);
-  useEffect(()=>{
-    const controller = new AbortController();
-    guides(owner,controller.signal).then(items=>{
-      if (!controller.signal.aborted) setMatches(items.filter(item=>item.guide.videoId===video));
-    }).catch(()=>{ if (!controller.signal.aborted) setFailed(true); });
-    return ()=>controller.abort();
-  },[owner,video]);
-
-  const current = choice===undefined && matches?.length===1 ? matches[0] : matches?.find(item=>item.id===choice);
-  const {sample} = transport;
-  const verified = sample.video===video;
-  const problem = !verified ? "El reproductor no confirma este video. Volvé a cargar el enlace para seguir la guía."
-    : failed ? "No se pudieron leer tus guías locales."
-    : !matches ? "Buscando tus guías…"
-    : !matches.length ? "No hay guías para este video. Podés tocar sin guía o revisar el enlace en Acordes."
-    : choice && !current ? "La guía elegida ya no coincide con este video." : "";
-  return <div className={css.picker} data-guided={!!current && verified}>
-    {verified && !!matches?.length && <label className={css.choose}>
-      Guía de Epixodo
-      <select aria-label="Guía de Epixodo" className={ui.control+" px-2"} value={current?.id ?? ""} onChange={e=>choose(e.target.value)}>
-        <option value="">Solo video</option>
-        {matches.map(({guide,id},i)=><option key={id} value={id}>{i+1} · {guide.title}</option>)}
-      </select>
-    </label>}
-    {problem && <p role="status" className={base.caption}>{problem}</p>}
-    {!current && matches && <button className={css.back} onClick={review}>Revisar en Acordes</button>}
-    {verified && current && <PlayAlong key={current.id} saved={current} {...transport} />}
+  const verified = transport.sample.video===video;
+  const saved = verified && practice?.saved.guide.videoId===video ? practice.saved : undefined;
+  return <div className={css.picker} data-guided={!!saved}>
+    {!verified && <p role="status" className={base.caption}>El reproductor no confirma este video. Volvé a cargar el enlace para seguir la guía.</p>}
+    {verified && <div className={css.choose}>
+      {saved && <div>Guía de Epixodo · {saved.guide.title}<p className={base.caption}>{practice?.source}</p></div>}
+      <a href="#bass-discovery" className={css.back}>{saved ? "Cambiar guía" : "Buscar guías"}</a>
+    </div>}
+    {saved && <PlayAlong key={saved.id} saved={saved} {...transport} />}
   </div>;
 }
 

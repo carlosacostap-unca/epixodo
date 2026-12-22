@@ -60,7 +60,7 @@ export default function Editor({saved,sample,video,playerRef,canLeaveRef,stopMus
   const [original] = useState(()=>draftOf(saved?.guide ?? sample,video));
   const [draft,update] = useState(original);
   const [section,select] = useState(0);
-  const [link,setLink] = useState(original.videoId ? "https://youtu.be/"+original.videoId : "");
+  const [link,setLink] = useState(video || original.videoId ? "https://youtu.be/"+(video ?? original.videoId) : "");
   const [reviewed,review] = useState(false);
   const [session,load] = useState(0);
   const [checking,check] = useState(false);
@@ -68,7 +68,7 @@ export default function Editor({saved,sample,video,playerRef,canLeaveRef,stopMus
   const alerts = useRef<HTMLParagraphElement>(null);
   const id = videoId(link);
   const invalid = !!link.trim() && !id;
-  const replacing = !!original.videoId && original.videoId!==id;
+  const replacing = original.videoId!==id && (!!original.videoId || !!sample || !!saved);
   const pending = replacing && !reviewed;
   const part = draft.sections[section];
   const {guide,problem,local} = inspect({...draft,videoId:id},section);
@@ -120,7 +120,7 @@ export default function Editor({saved,sample,video,playerRef,canLeaveRef,stopMus
         <h2 className={base.title}>{saved?.guide.title ?? "Nueva guía"}</h2>
       </div>
       <div className={css.row}>
-        <button className={css.link} onClick={()=>{if (canLeaveRef.current?.()!==false) cancel();}}>Descartar y volver</button>
+        <button className={css.link} onClick={()=>{if (video || canLeaveRef.current?.()!==false) cancel();}}>Descartar y volver</button>
         <button className={ui.button} onClick={()=>submit("export")}>Exportar</button>
         <button className={primary} onClick={()=>submit("save")}>{busy ? "Guardando…" : "Guardar guía"}</button>
       </div>
@@ -142,9 +142,9 @@ export default function Editor({saved,sample,video,playerRef,canLeaveRef,stopMus
           </label>
           {invalid && <p role="alert">Pegá el enlace HTTPS de un video de YouTube.</p>}
           {replacing && <div className={css.review}>
-            <p>La referencia anterior es {original.videoId}. Revisá los tiempos antes de guardar esta versión.</p>
+            <p>{original.videoId ? "La referencia anterior es "+original.videoId+"." : "La guía no tenía video."} Revisá los tiempos antes de guardar esta versión.</p>
             <label><input type="checkbox" checked={reviewed} onChange={e=>review(e.target.checked)} /> Revisé la alineación y confirmo el cambio</label>
-            <button className={css.link} onClick={()=>changeLink("https://youtu.be/"+original.videoId)}>Cancelar cambio de video</button>
+            <button className={css.link} onClick={()=>changeLink(original.videoId ? "https://youtu.be/"+original.videoId : "")}>Cancelar cambio de video</button>
           </div>}
           {id && <>
             <p className={base.caption}>Cargar el video comparte tu IP y el origen del sitio con YouTube. Consultá los{" "}

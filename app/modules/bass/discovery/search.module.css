@@ -1,0 +1,44 @@
+.search {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: .85rem;
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+  scroll-margin-block-start: 5rem;
+  font-size: .9rem;
+}
+.search[data-loaded=true] { grid-column: 1 / -1; border-top: 1px solid var(--workspace-border); padding-top: 1.25rem; }
+.heading, .actions, .inputs { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .9rem; }
+.heading { justify-content: space-between; }
+.search p, .search small { color: var(--workspace-muted); }
+.search small { font: .78rem var(--font-geist-mono), monospace; }
+.search h4 { color: var(--workspace-ink); font-size: 1.05rem; font-weight: 650; }
+.search p[role=alert], .search .warning { color: var(--accent); }
+.search button { cursor: pointer; min-height: 2.7rem; }
+.search button:disabled { cursor: default; opacity: .5; }
+.search :focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
+.link { font-weight: 540; color: var(--mint); text-decoration: underline; text-underline-offset: .2rem; }
+.filters, .imported { display: grid; gap: .6rem; min-width: 0; justify-items: start; }
+.filters { padding-top: .85rem; border-top: 1px solid var(--workspace-border); }
+.inputs { width: 100%; }
+.inputs label { min-width: 0; flex: 1 1 10rem; }
+.inputs input { margin-top: .3rem; padding-inline: .65rem; display: block; min-width: 0; width: 100%; }
+.list { display: grid; width: 100%; min-width: 0; gap: .75rem; }
+.list li, .imported {
+  padding: 1rem;
+  background: var(--workspace-inset);
+  border-inline-start: .2rem solid var(--workspace-control-border);
+  border-radius: .4rem;
+  min-width: 0;
+}
+.list li[data-selected=true] { border-color: var(--mint); }
+.list li[data-selected=true] h4 { color: var(--mint); }
+.list h4 { margin-block: .25rem; }
+.list .actions { margin-top: .6rem; }
+.list .terms { font-size: .82rem; margin-top: .3rem; }
+.map { display: block; width: 100%; height: .55rem; margin: .8rem 0 .3rem; background: var(--workspace-control-border); }
+@container (min-width: 46rem) {
+  .list { grid-template-columns: repeat(auto-fit,minmax(22rem,1fr)); }
+  .list li:has(button[aria-expanded=true]) { grid-column: 1 / -1; }
+}
