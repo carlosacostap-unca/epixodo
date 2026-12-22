@@ -20,8 +20,12 @@ const corrections = {
 
 export function sampleFor(note: Note, sound: Timbre) {
   const attack = note.articulation === "slap" ? "slap" : sound === "pick" || sound === "slap" ? sound : "finger";
-  const hz = pitch(note.string, note.fret).hz;
-  const target = 69 + 12 * Math.log2(hz / 440);
+  const { hz } = pitch(note.string, note.fret);
+  return bassSample(69 + 12 * Math.log2(hz / 440), attack);
+}
+
+export function bassSample(target: number, attack: keyof typeof corrections) {
+  const hz = 440 * 2 ** ((target - 69) / 12);
   const i = midi.reduce((best, key, index) => Math.abs(key - target) < Math.abs(midi[best] - target) ? index : best, 0);
   const [ms, cents] = corrections[attack][i];
   return {
@@ -33,8 +37,14 @@ export function sampleFor(note: Note, sound: Timbre) {
 }
 
 const cache = new Map<string, AudioBuffer>();
+export function cachedSample(url: string) { return cache.get(url); }
+
 export async function loadSamples(context: BaseAudioContext, notes: Note[], sound: Timbre, signal: AbortSignal) {
   const urls = new Set(notes.map(note => sampleFor(note, sound).url));
+  return loadSampleUrls(context, urls, signal);
+}
+
+export async function loadSampleUrls(context: BaseAudioContext, urls: Set<string>, signal: AbortSignal) {
   const loaded = await Promise.all([...urls].map(async url => {
     if (cache.has(url)) return true;
     try {

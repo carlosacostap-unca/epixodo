@@ -8,6 +8,7 @@ await import("./test-bass-youtube.mjs");
 await import("./test-bass-play-along.mjs");
 await import("./test-bass-guides.mjs");
 await import("./test-bass-guitar-pro.mjs");
+await import("./test-bass-guitar-pro-player.mjs");
 assert.equal(lessons.length, 100);
 assert.equal(new Set(lessons.map(l => l.id)).size, 100);
 assert.deepEqual(blocks.map(b => b.seconds), [300, 600, 300, 600]);

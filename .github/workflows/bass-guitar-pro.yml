@@ -1,11 +1,11 @@
-name: Importación de Guitar Pro
+name: Importación y reproducción de Guitar Pro
 
 on:
   push:
     paths:
       - "app/modules/bass/guitar-pro/**"
       - "scripts/bass-gp-fixtures.mjs"
-      - "scripts/test-bass-guitar-pro.mjs"
+      - "scripts/test-bass-guitar-pro*.mjs"
       - "scripts/ts-extension-loader.mjs"
       - "package-lock.json"
       - ".github/workflows/bass-guitar-pro.yml"
@@ -13,7 +13,7 @@ on:
     paths:
       - "app/modules/bass/guitar-pro/**"
       - "scripts/bass-gp-fixtures.mjs"
-      - "scripts/test-bass-guitar-pro.mjs"
+      - "scripts/test-bass-guitar-pro*.mjs"
       - "scripts/ts-extension-loader.mjs"
       - "package-lock.json"
       - ".github/workflows/bass-guitar-pro.yml"
@@ -35,3 +35,4 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: node --experimental-strip-types --experimental-loader ./scripts/ts-extension-loader.mjs scripts/test-bass-guitar-pro.mjs
+      - run: node --experimental-strip-types --experimental-loader ./scripts/ts-extension-loader.mjs scripts/test-bass-guitar-pro-player.mjs

@@ -49,7 +49,8 @@ function Preview({ piece, part }: { piece: Piece; part: number }) {
   </div>;
 }
 
-export default function Review({ piece, confirm, disabled }: {
+export default function Review({ piece, confirm, disabled, children }: {
+  children: React.ReactNode;
   piece: Piece; confirm: (part: number) => void; disabled: boolean;
 }) {
   const suggested = suggestion(piece.parts);
@@ -67,10 +68,11 @@ export default function Review({ piece, confirm, disabled }: {
         {" · "}{piece.bars.length} compases · {piece.visits.length} apariciones · {tracks} {tracks === 1 ? "pista" : "pistas"}
       </p>
     </div>
+    {children}
     <div className={css.grid}>
       <div>
         <h4 className={ui.panelTitle}>Pistas</h4>
-        <p className={base.caption}>{!piece.parts.some(p => !p.issue) ? "Solo lectura. No hay un bajo compatible de cuatro cuerdas." :
+        <p className={base.caption}>{!piece.parts.some(p => !p.issue) ? "Podés escuchar la pieza. No hay un bajo compatible de cuatro cuerdas para retirar." :
           suggested === null ? "Hay varios bajos compatibles. Elegí cuál querés usar." : "Revisá la sugerencia o explorá otra pista."}</p>
         <div className={css.parts}>
           {piece.parts.map((p,i) => <button key={i} aria-pressed={inspect === i} onClick={() => setInspect(i)}
@@ -89,7 +91,7 @@ export default function Review({ piece, confirm, disabled }: {
       </div>
       <div className={css.stack}>
         <Preview piece={piece} part={inspect} />
-        {part.issue ? <p className={base.caption}>Solo lectura · {part.issue}</p> :
+        {part.issue ? <p className={base.caption}>Sin selección de bajo · {part.issue}</p> :
           piece.selected !== inspect && <button className={ui.button+" "+ui.primary} disabled={disabled}
             onClick={() => confirm(inspect)}>Confirmar pista de bajo</button>}
         {piece.selected !== null && <p className={css.success}>Pista confirmada · {piece.parts[piece.selected].name}</p>}

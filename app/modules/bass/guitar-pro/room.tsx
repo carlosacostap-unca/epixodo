@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Piece } from "./model";
+import type { Instruments } from "../instruments";
+import ScorePlayer from "./player";
 import { importFile } from "./import-file";
 import { library, LibraryError, type Action, type Entry } from "./storage";
 import Review from "./review";
@@ -11,7 +13,7 @@ import css from "./room.module.css";
 
 const primary = ui.button + " " + ui.primary;
 
-export default function GuitarPro({ owner }: { owner: string }) {
+export default function GuitarPro({ owner, audio }: { owner: string; audio: Instruments }) {
   const [piece, setPiece] = useState<Piece>();
   const [entries, setEntries] = useState<Entry[]>([]);
   const [dirty, setDirty] = useState(false);
@@ -59,6 +61,7 @@ export default function GuitarPro({ owner }: { owner: string }) {
   }
 
   async function read(file: File) {
+    audio.bus.interruptScore();
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
@@ -80,6 +83,7 @@ export default function GuitarPro({ owner }: { owner: string }) {
     if (action.kind === "delete" && !window.confirm(
       "¿Eliminar la copia de «" + action.entry.title + "» y todos sus vínculos, intentos y variantes de este navegador?"
     )) return;
+    if (action.kind === "open" || (action.kind === "delete" && piece?.id === action.entry.id)) audio.bus.interruptScore();
     const signal = lifetime.current!.signal;
     setBusy(true);
     fail(""); notify("");
@@ -130,7 +134,9 @@ export default function GuitarPro({ owner }: { owner: string }) {
       {message && <p role="status" className={css.success}>{message}</p>}
       {piece && <>
         <Review key={piece.id+"-"+piece.revision} piece={piece} disabled={locked}
-          confirm={selected => { setPiece({ ...piece, selected }); setDirty(true); notify(""); }} />
+          confirm={selected => { setPiece({ ...piece, selected }); setDirty(true); notify(""); }}>
+          <ScorePlayer piece={piece} audio={audio} disabled={locked} />
+        </Review>
         <div className={css.row}>
           <p className={base.caption}>{dirty ? "Cambios en memoria. Guardá para volver a abrirlos con tu cuenta." :
             "Guardada solo para tu cuenta en este navegador."}</p>

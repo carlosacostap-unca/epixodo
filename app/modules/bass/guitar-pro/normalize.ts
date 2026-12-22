@@ -85,7 +85,7 @@ export function normalize(score: model.Score, format: number): Piece {
                 info.issue = "Hay posiciones que no coinciden con la afinación";
               }
               const effects = articulations(item, beat);
-              if (effects.length) warnings.add("Las técnicas se indican como referencia, sin interpretar su sonido.");
+              if (effects.length) warnings.add("Las técnicas se indican como referencia. El sonido es aproximado.");
               const kind = unresolved ? "unknown" : origin !== null ? "hold" : "attack";
               if (kind === "attack") playable = true;
               const id = add({ ...base, kind, note, midi: valid ? midi : null, string, fret, effects, origin });

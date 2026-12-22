@@ -517,15 +517,14 @@ La cuerda 1 es Sol y la 4 es Mi. Si hay un solo bajo compatible se sugiere
 por instrumento y afinación. Con varios, elegí uno. Pulsá **Confirmar pista
 de bajo** para fijar tu elección. Inspeccionar otra pista conserva la
 confirmación. Si faltan cuerdas, hay cinco, cambia la afinación o hace falta
-transponer, podés revisar la pieza en modo de lectura. Se conservan los
+transponer, podés revisar y escuchar la pieza. Se conservan los
 trastes originales, incluso por encima del 12. **Sin acordes escritos**
 indica que esa pista carece de cifrado explícito.
 
 La lectura distingue compases escritos de apariciones, voces, ataques,
 ligaduras y silencios. Las técnicas se muestran como referencia. Si hay
 saltos de navegación o curvas de tempo sin resolver, se avisa y se omite
-el tiempo de entrada. Esta etapa incluye inspección y biblioteca. La
-reproducción y la sincronización con video corresponden a otras propuestas.
+el tiempo de entrada. La pieza sigue disponible para inspección sin audio.
 
 La pieza es temporal hasta pulsar **Guardar en este navegador**. Al salir
 de la sección, cerrar sesión o reemplazar la pieza se descarta la vista
@@ -543,6 +542,50 @@ Lectores locales [alphaTab 1.9.0 y fflate 0.8.2](public/bass/guitar-pro-licenses
 privada opcional se puede indicar la ruta del GP4 de referencia mediante
 `BASS_GP_TEST_FILE`. Los ejemplos del repositorio y la CI son independientes
 del archivo privado.
+
+### Ensayar con las pistas de Guitar Pro
+
+Abrí una partitura temporal o una copia de **Mi biblioteca local**. Pulsá
+**Reproducir** para escuchar el conjunto. **Pausar** y **Retomar** conservan
+la posición. **Detener** vuelve al inicio del tramo. La barra resume los
+ataques de todas las pistas y marca en verde las entradas del bajo confirmado.
+Pulsá sobre ella para buscar una posición o usá las flechas izquierda y derecha
+para mover el cursor un segundo. Los botones a los lados de **Reproducir**
+saltan por compás en el orden en que se toca la obra.
+
+- **Velocidad** va de 0,5× a 1,5× sin cambiar la afinación. El reloj indica
+  tiempo de la partitura original. Una introducción de ocho segundos dura
+  dieciséis segundos a 0,5×.
+- En **Elegir tramo**, indicá la primera y la última aparición, ambas
+  incluidas. Para repetir un único compás, usá el mismo número en ambos
+  campos. Si la partitura trae secciones, también podés elegir una por nombre.
+  Al modificar los límites se detiene el ensayo.
+- Activá **Cuenta previa** antes de reproducir para escuchar un compás con
+  la métrica y el tempo de entrada. **Metrónomo** agrega el clic durante la
+  pieza. **Repetir** vuelve al comienzo del tramo sin repetir la cuenta.
+  **Salir del bucle** continúa desde la posición actual hasta el fin de la obra.
+- En **Mezcla de pistas** podés regular el volumen general, el del clic y
+  el de cada instrumento. Usá **Silenciar** para quitar una pista o **Solo**
+  para escucharla aislada. Pulsá **Solo** otra vez para volver al conjunto.
+- Confirmá la pista de bajo y pulsá **Tocar sin el bajo**. Se suspende el
+  aislamiento y se retira únicamente ese bajo. Las demás pistas conservan
+  sus niveles y silencios. **Restaurar mezcla** recupera todos los ajustes
+  anteriores. El volumen de tu entrada USB o micrófono y los efectos de tu
+  amplificador se controlan aparte.
+
+El sonido se genera en el navegador a partir de las notas escritas. Se usan
+las [muestras locales de bajo](public/bass/README.md) con síntesis de respaldo
+si faltan o si el sostén supera su duración. La guitarra y la batería usan
+síntesis. Las demás familias se aproximan con un teclado identificado en la
+mezcla. Las técnicas, la batería y los timbres pueden diferir de la grabación
+original. Se omiten los adjuntos de audio y no hace falta cargar YouTube.
+
+Terminá cualquier grabación activa antes de entrar. La rutina queda en pausa
+y la escucha de tu instrumento puede seguir activa. Al pasar a otra referencia
+musical se detiene la anterior. Al ocultar la pestaña se pausa la reproducción
+y se desconecta la entrada según la política de Bajo. Volvé a conectarla si
+hace falta y pulsá **Retomar**. La reproducción no genera informes ni añade
+tiempo a la práctica diaria.
 
 ### Practicar con YouTube
 

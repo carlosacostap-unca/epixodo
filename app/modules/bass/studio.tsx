@@ -240,7 +240,7 @@ export default function Studio({ date, owner }: { date: string; owner: string })
           <progress max={goal} value={Math.min(today, goal)} aria-label="Tiempo de práctica de hoy" />
         </div>}
       </header>
-      {!history && view!=="ear" && view!=="gp" && !draft?.closing && <Connection input={audio.input} tuner={audio.tuner}
+      {!history && view!=="ear" && !draft?.closing && <Connection input={audio.input} tuner={audio.tuner}
         stopMusic={() => { video.current?.pause(); audio.stopMusic(); }} />}
       <RecordingDesk key={owner} owner={owner} audio={audio} suspended={view==="ear" || view==="youtube" || view==="guides" || view==="gp"} enabled={!history && !draft?.closing} />
       {notice && <p role="status" className="mb-3 text-(--accent)">{notice}</p>}
@@ -248,7 +248,7 @@ export default function Studio({ date, owner }: { date: string; owner: string })
       {!report && (loaded?.key !== key ? <p role="status">Cargando tu progreso…</p> :
         <p role="alert">No pudimos cargar tu progreso. <button className={ui.button} onClick={() => reload(n => n+1)}>Reintentar</button></p>)}
       {draft?.closing ? <Finish session={session} lesson={lesson} />
-        : view === "gp" ? <GuitarPro key={owner} owner={owner} />
+        : view === "gp" ? <GuitarPro key={owner} owner={owner} audio={audio} />
         : view === "guides" ? <Guides key={owner} owner={owner} playerRef={video} stopMusic={audio.stopMusic}
             initial={editorStart?.owner===owner ? editorStart.entry : undefined} canLeaveRef={canLeaveRef}
             play={(ref,id)=>openRoom("youtube",ref,id)} />

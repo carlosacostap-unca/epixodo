@@ -32,10 +32,11 @@ export function useInstruments() {
   const [last, remember] = useState(initialMix);
   const [muted, setMuted] = useState(false);
   const stopMusic = useCallback(() => {
+    bus.interruptScore();
     tuner.stopReference();
     player.stop();
     player.stopPreview();
-  }, [player, tuner]);
+  }, [bus, player, tuner]);
   const stop = useCallback(() => {
     capture.stop("Se interrumpió la práctica o la entrada.");
     stopMusic();
