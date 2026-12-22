@@ -4,6 +4,9 @@ import { lessons, type Lesson } from "./course";
 import { nextLesson, retry, type Results } from "./progress";
 import Conversation from "./listening";
 import LessonBook from "./lesson";
+import CoursePath from "./course-path";
+import ExamScreen from "./exam-screen";
+import { courseProgress } from "./syllabus";
 import Guided from "./guided";
 import VoiceClass from "./voice-class";
 import type { DailyPlan } from "./daily";
@@ -69,6 +72,8 @@ export default function Practice({ owner, date, review }: { owner: string; date:
   const state = useSyncExternalStore(session.subscribe, session.snapshot);
   const { progress, active_seconds: seconds, voice_turns: turns } = state.day;
   const [activity, setActivity] = useState(review ? 3 : 4);
+  const [examOpen, setExamOpen] = useState(false);
+  const [book, setBook] = useState({ visit: 0, checkpoint: false });
   const [daily, setDaily] = useState<DailyPlan>();
   const [handsFree, setHandsFree] = useState(false);
   const preparingCall = useRef<AbortController | null>(null);
@@ -106,6 +111,7 @@ export default function Practice({ owner, date, review }: { owner: string; date:
   const total = Object.values(progress.results).flat();
   const mastered = total.filter(Boolean).length;
   const studied = progress.studied ?? [];
+  const course = courseProgress(progress);
 
   const save = session.save;
   async function begin(byVoice: boolean) {
@@ -148,6 +154,7 @@ export default function Practice({ owner, date, review }: { owner: string; date:
     heading.current?.focus();
   }
   function select(id: string) {
+    setBook(current => ({ visit: current.visit + 1, checkpoint: false }));
     setPersonal(undefined);
     setScene(undefined);
     setScheduled(undefined);
@@ -156,12 +163,21 @@ export default function Practice({ owner, date, review }: { owner: string; date:
   }
 
   function changeActivity(next: number) {
+    setBook(current => ({ visit: current.visit + 1, checkpoint: false }));
     setPersonal(undefined);
     log.dismiss();
     setScene(undefined);
     setScheduled(undefined);
     setActivity(next);
     advance();
+  }
+
+  function openUnit(id: string, destination: string) {
+    voice.current?.pause();
+    changeActivity(destination === "listening" ? 0 : 4);
+    if (id !== progress.selected) save({ ...progress, selected: id });
+    setBook(current => ({ ...current, checkpoint: destination === "checkpoint" }));
+    requestAnimationFrame(() => heading.current?.scrollIntoView({ block: "start" }));
   }
 
   function apply(lessonId: string, turn: number) {
@@ -200,6 +216,13 @@ export default function Practice({ owner, date, review }: { owner: string; date:
   const voiceSummary = seconds >= goal && log.calls.some(call =>
     call.practice_date === date && call.summary.spokenResults !== undefined);
   const Class = handsFree ? VoiceClass : Guided;
+  if (examOpen) return <ExamScreen owner={owner} result={progress.exam} pending={state.pending} error={state.error}
+    retry={session.retry} save={exam => save({ ...session.snapshot().day.progress, exam })}
+    leave={id => {
+      setExamOpen(false);
+      if (id) openUnit(id, "lesson");
+      else window.scrollTo(0, 0);
+    }}/>;
   if (daily) return <Class plan={daily} owner={owner} session={session} state={state} log={log}
     leave={review => {
       session.pause();
@@ -224,6 +247,10 @@ export default function Practice({ owner, date, review }: { owner: string; date:
           </div>
         </div>
       </header>
+      {activity === 4 && <div inert={preparing}>
+        <CoursePath course={course} open={openUnit} result={progress.exam}
+          exam={() => { session.pause(); setExamOpen(true); }} />
+      </div>}
       {(!review || activity !== 3) && (seconds < goal || progress.guided?.date === date) && <section className={styles.invite}>
         <div>
           <span className={styles.speaker}>Tu plan con IA · 15 min</span>
@@ -274,9 +301,9 @@ export default function Practice({ owner, date, review }: { owner: string; date:
           </p>}
           {(scene !== undefined || personal) && <button className={styles.link} onClick={() => changeActivity(3)}>← Volver al repaso</button>}
           <CallResult log={log} practice={practiceNote} review={() => changeActivity(3)} />
-          {activity === 4 ? <LessonBook key={lesson.id} lesson={lesson} level={level} studied={studied}
+          {activity === 4 ? <LessonBook key={lesson.id + ":" + book.visit} checkpoint={book.checkpoint} lesson={lesson} level={level} studied={studied}
             start={session.start} select={select} listen={() => changeActivity(0)} talk={() => changeActivity(1)}
-            passed={key => save({ ...progress, studied: [...studied, key] })} />
+            passed={key => { if (!studied.includes(key)) save({ ...progress, studied: [...studied, key] }); }} />
             : activity === 1 || activity === 2 ? <Voice key={[lesson.id, activity, scene, personal?.call.call_key, personal?.index].join("-")} ref={voice} owner={owner} lesson={lesson}
             sceneIndex={scene} level={level} initialTurn={activity === 2 ? personal ? 0 : plan.suggested : undefined}
             ended={log.ended} starting={log.dismiss} card={personal} start={session.start} spoken={session.spoken} />
@@ -312,12 +339,12 @@ export default function Practice({ owner, date, review }: { owner: string; date:
         </article>
         <aside className={ui.panel + " overflow-hidden"}>
           <section className={styles.coach}>
-            <label className={ui.label}>Dificultad
+            <label className={ui.label}>Apoyo dentro de A1
               <select className={ui.control + " px-2"} value={override ?? "auto"} onChange={event => {
                 setOverride(event.target.value === "auto" ? null : Number(event.target.value) as Level);
                 setListening(null);
               }}>
-                <option value="auto">Automática · {levels[plan.level]}</option>
+                <option value="auto">Automático · {levels[plan.level]}</option>
                 {levels.map((label, i) => <option key={label} value={i}>{label}</option>)}
               </select>
             </label>
@@ -332,7 +359,7 @@ export default function Practice({ owner, date, review }: { owner: string; date:
               <p>Los avances incluyen los repasos que resolviste sin ayuda.</p>
             </details>}
             <details>
-              <summary className="cursor-pointer">{override === null ? "¿Por qué este nivel?" : "Nivel manual durante esta visita"}</summary>
+              <summary className="cursor-pointer">{override === null ? "¿Por qué este ritmo?" : "Apoyo manual durante esta visita"}</summary>
               <p className="mt-2">{plan.reason}</p>
               <p className="mt-1">{plan.oral ? "Pronunciación clara · " + plan.clear + " de " + plan.oral + (plan.oral === 1 ? " intento reciente." : " intentos recientes.")
                 : "Todavía no hay evaluaciones de voz."}</p>
@@ -346,8 +373,8 @@ export default function Practice({ owner, date, review }: { owner: string; date:
           <div className="p-5">
             <h2 className={ui.panelTitle}>{activity === 4 ? "Lecciones" : "Conversaciones"}</h2>
             {activity === 4 ? <>
-              <p className={styles.caption}>{studied.length} de {lessons.length * 2} ejercicios de teoría resueltos</p>
-              <progress className={styles.progress} aria-label="Ejercicios de teoría resueltos" value={studied.length} max={lessons.length * 2} />
+              <p className={styles.caption}>{course.theory} de {lessons.length * 2} ejercicios de teoría resueltos</p>
+              <progress className={styles.progress} aria-label="Ejercicios de teoría resueltos" value={course.theory} max={lessons.length * 2} />
             </> : <>
               <p className={styles.caption}>{mastered} de {total.length} respuestas correctas</p>
               <progress className={styles.progress} aria-label="Respuestas correctas" value={mastered} max={total.length} />

@@ -42,6 +42,8 @@ const scenes: Record<string, [string, string, string][]> = {
 };
 
 export function sceneFor(lesson: Lesson, index: number): Scene {
+  const scene = lesson.turns[index].scene;
+  if (scene) return scene;
   const [task, prompt, translation] = scenes[lesson.id][index];
   return { task, prompt, translation };
 }

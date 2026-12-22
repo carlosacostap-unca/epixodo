@@ -19,12 +19,39 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 ## Inglés
 
 Abrí **Inicio → Inglés** (`/ingles`) con acceso a Espacio personal. En
-**Lecciones** elegí una de las seis situaciones de inglés americano básico.
-**Escena** permite escuchar el diálogo línea por línea y ver su traducción.
+**Lecciones** podés explorar los niveles A1 a C2. A1 es el curso activo y
+A2 a C2 muestran sus objetivos como vista previa. El programa de inglés
+americano A1 reúne doce lecciones en cuatro bloques sobre personas, rutinas,
+la ciudad y viajes. Podés elegir el orden o seguir la primera actividad pendiente.
+**Escena** permite explorar vocabulario con audio, escuchar el diálogo línea
+por línea y ver su traducción.
 **Gramática** explica la regla, cómo armar la frase y qué errores evitar.
 **Frases y slang** muestra expresiones cotidianas y cuándo conviene usarlas.
 Los dos ejercicios de cada lección se pueden repetir y se guardan en
 `progress.studied` en PocketBase. Al final podés probar una variante con la IA.
+
+Cada bloque se completa al resolver los dos ejercicios de teoría y las cuatro
+respuestas de cada lección, más las tres actividades de **Cierre**. La lectura
+tiene corrección automática. En escritura y expresión oral marcás tu propia
+evaluación. Solo se guarda la marca de finalización, sin texto ni audio del cierre.
+Es un indicador de avance del curso y no otorga una certificación.
+
+En **Lecciones → Examen integral A1** podés rendir sin completar antes el
+programa. El reloj de la práctica diaria queda en pausa. Hay dos versiones
+que se alternan al repetir. Cada una incluye cuatro preguntas de escucha,
+cuatro de lectura y cuatro de gramática y vocabulario, un mensaje escrito y
+una intervención oral de hasta 30 segundos. La escucha usa la voz del navegador.
+
+Cada área vale 20 puntos. Las opciones correctas y los criterios cumplidos
+valen 5 puntos cada uno. La meta interna es 70/100 con 10/20 como mínimo
+en cada área. La devolución es orientativa y A2 sigue en vista previa.
+Al enviar se usa el modelo de audio de OpenAI para evaluar el mensaje y
+la grabación. Si el audio no resulta evaluable, se pide otra toma. El intento
+en curso solo vive en la pantalla. Usá datos ficticios y evitá recargar.
+El último resultado se guarda en `progress.exam` con fecha, versión, opciones
+elegidas, criterios y consejos. No se guardan la grabación ni el mensaje en
+PocketBase. Al generar un plan diario nuevo se incluyen los puntajes y los temas
+por reforzar sin reemplazar un plan ya guardado para ese día.
 
 En **Escucha**, cada diálogo combina preguntas de opción múltiple y frases para completar.
 En **Solo audio**, pulsá **Escuchar** o **Más lento**. La reproducción usa
@@ -135,9 +162,10 @@ escena distinta para practicar la misma intención. En **Hoy** podés ver
 cuántas frases tenés pendientes. Las fechas y etapas se guardan en
 `progress.reviews` dentro del registro diario existente.
 
-La dificultad **Automática** ajusta las pistas, la velocidad de la voz y las
-preguntas del tutor. En **¿Por qué este nivel?** podés ver el motivo. Podés
-elegir un nivel manual durante la visita. El campo existente `progress`
+En **Apoyo dentro de A1**, la opción **Automático** ajusta las pistas, la
+velocidad de la voz y las preguntas del tutor sin cambiar el nivel del curso.
+En **¿Por qué este ritmo?** podés ver el motivo. Podés elegir el apoyo
+manualmente durante la visita. El campo existente `progress`
 guarda hasta 16 resultados recientes entre respuestas y prácticas orales,
 solo con identificador, lección, turno y categoría. La recomendación usa los
 aciertos del curso y hasta seis resultados recientes de cada tipo.

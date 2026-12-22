@@ -16,8 +16,8 @@ export type Exchange = z.infer<typeof reply> & { student: string; assessment?: A
 
 const instructions = [
   "Nivel inicial A1. Usá vocabulario frecuente, una pregunta directa con dos opciones o respuesta corta y hasta 14 palabras.",
-  "Nivel básico A2. Pedí un detalle concreto de la situación, en un máximo de 25 palabras.",
-  "Nivel intermedio B1. Introducí un pequeño imprevisto y pedí una explicación o una alternativa en hasta 35 palabras.",
+  "Nivel A1. Hacé una pregunta cotidiana de hasta 14 palabras y pedí un dato concreto. Da una pista si hace falta.",
+  "Nivel A1. Hacé una pregunta breve sin dar opciones. Pedí otra frase simple con vocabulario conocido, de a una por vez.",
 ];
 
 function role(lesson: Lesson, level: Level, scene?: Scene, notes: Note[] = [], plan?: DailyPlan) {
@@ -110,10 +110,10 @@ export async function connectLive(lesson: Lesson, level: Level, scene: Scene | u
       audio: { output: { voice: "marin" } },
       ...(opening && { input: [{ type: "message", role: "developer", content: [{ type: "input_text", text: opening }] }] }),
       instructions: [
-        opening && plan ? voiceLesson(lesson, plan, notes ?? []) : role(lesson, level, scene, notes, plan),
+        opening && plan ? voiceLesson(lesson, plan, notes ?? []) + " " + instructions[level] : role(lesson, level, scene, notes, plan),
         opening ? "Empezá a hablar de inmediato en el tramo indicado por la aplicación." :
           "Hablá en inglés. Abrí la charla diciendo: " + JSON.stringify(scene?.prompt ?? lesson.turns[0].prompt),
-        ["Hablá despacio con pausas breves.", "Hablá a velocidad media.", "Usá un ritmo natural."][level],
+        ["Hablá despacio con pausas breves.", "Hablá con claridad y pausas.", "Hablá con claridad, sin apurar al alumno."][level],
         "Esperá que el estudiante termine. Una pregunta por vez. Si pide ayuda, explicá brevemente en español y retomá en inglés.",
         "Al corregir, esperá una pausa natural. Explicá una sola mejora en español breve y mostrá cómo decirlo en inglés.",
         "Si mejora al repetir, destacá el cambio concreto que oíste. No des elogios técnicos si no tenés evidencia.",
@@ -211,7 +211,7 @@ const pronunciation = z.strictObject({
   phrase: z.string().trim().max(100),
 });
 
-async function audioInput(audio: File) {
+export async function audioInput(audio: File) {
   const mime = audio.type.split(";")[0];
   const data = Buffer.from(await audio.arrayBuffer()).toString("base64");
   return { type: "input_audio", audio_url: "data:" + mime + ";base64," + data };

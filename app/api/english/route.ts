@@ -2,6 +2,8 @@ import { z } from "zod";
 import { getAuthenticatedUser } from "../../lib/auth";
 import { isValidDateOnly } from "../../lib/tasks";
 import { lessons } from "../../modules/english/course";
+import { gradeExam } from "../../modules/english/exam-grader";
+import { validAnswers, validExam, type ExamResult } from "../../modules/english/exam";
 import { correctionModes, defaultCorrection } from "../../modules/english/correction";
 import { historyLimit, validAttempt, type Attempt, type Level } from "../../modules/english/coach";
 import { goal } from "../../modules/english/day";
@@ -64,6 +66,7 @@ const checkpoint = z.strictObject({
   voice_turns: z.number().int().min(0).max(10000),
   revision: z.uuid(),
   progress: z.strictObject({
+    exam: z.custom<ExamResult>(validExam).optional(),
     studied: z.custom<string[]>(validStudy).optional(),
     guided: z.custom<GuidedResults>(validGuide).optional(),
     selected: z.string().refine(id => lessons.some(lesson => lesson.id === id)),
@@ -103,6 +106,23 @@ function validRecording(audio: unknown): audio is File {
 
 export function POST(request: Request) {
   return authorized(request, async owner => {
+    if (new URL(request.url).searchParams.has("exam")) {
+      if (!request.headers.get("content-type")?.startsWith("multipart/form-data") ||
+          Number(request.headers.get("content-length")) > 5_300_000) return respond({ error: "Revisá el envío del examen." }, 400);
+      const form = await request.formData().catch(() => null);
+      const audio = form?.get("audio");
+      const text = form?.get("message");
+      const paper = form?.get("paper");
+      let answers;
+      try { answers = JSON.parse(String(form?.get("answers"))); } catch { answers = null; }
+      if (!validRecording(audio) || typeof text !== "string" || !text.trim() || text.length > 600 ||
+          (paper !== "0" && paper !== "1") || !validAnswers(answers)) return respond({ error: "Revisá las respuestas y la grabación." }, 400);
+      try {
+        const grade = await gradeExam(owner, Number(paper), answers, text.trim(), audio,
+          AbortSignal.any([request.signal, AbortSignal.timeout(60000)]));
+        return grade ? respond(grade) : respond({ error: "No se oyó suficiente voz. Volvé a grabar la parte oral." }, 422);
+      } catch { return respond({ error: "No se pudo evaluar el examen. Podés reintentar sin perder tus respuestas." }, 502); }
+    }
     if (request.headers.get("content-type")?.split(";")[0] === "application/json") {
       if (Number(request.headers.get("content-length")) > 70000) return respond({ error: "Solicitud demasiado grande." }, 413);
       if (new URL(request.url).searchParams.has("plan")) {

@@ -7,8 +7,8 @@ export type Level = 0 | 1 | 2;
 export const rates = [0.8, 0.92, 1.04] as const;
 export const goals = [
   "Preguntas cortas y voz pausada.",
-  "Situaciones cotidianas a velocidad media.",
-  "Preguntas abiertas, voz natural y escucha sin texto.",
+  "Una pregunta cotidiana y una pista si la necesitás.",
+  "Preguntas breves sin opciones y escucha sin texto.",
 ];
 export const focus = {
   clear: "Pronunciación clara",

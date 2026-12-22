@@ -1,4 +1,9 @@
+import { foundations } from "./foundations";
+import { blocks } from "./syllabus";
+import type { Scene } from "./scenes";
+
 export type Turn = {
+  scene?: Scene;
   prompt: string;
   translation: string;
   answer: string;
@@ -16,7 +21,7 @@ export type Lesson = {
   turns: Turn[];
 };
 
-export const lessons: Lesson[] = [
+const situations: Lesson[] = [
   {
     id: "hello", title: "Presentarte", speaker: "Maya",
     turns: [
@@ -180,3 +185,10 @@ export const lessons: Lesson[] = [
     ],
   },
 ];
+
+const catalog = [...situations, ...foundations];
+export const lessons = blocks.flatMap(block => block.lessons.map(id => {
+  const lesson = catalog.find(item => item.id === id);
+  if (!lesson) throw new Error("Falta la lección " + id);
+  return lesson;
+}));

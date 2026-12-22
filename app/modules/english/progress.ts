@@ -1,4 +1,6 @@
 import { lessons, type Turn } from "./course";
+import { blocks, checkpointKeys } from "./syllabus";
+import { validExam, type ExamResult } from "./exam";
 import { historyLimit, validAttempt, type Attempt } from "./coach";
 import { validSchedule, type Schedule } from "./review";
 import { isValidDateOnly } from "../../lib/tasks";
@@ -17,13 +19,17 @@ export function validGuide(value: unknown): value is GuidedResults {
 }
 
 export type Results = (boolean | null)[];
-const studyKeys = new Set(lessons.flatMap(lesson => [lesson.id + "-grammar", lesson.id + "-usage"]));
+const studyKeys = new Set([
+  ...lessons.flatMap(lesson => [lesson.id + "-grammar", lesson.id + "-usage"]),
+  ...blocks.flatMap(block => checkpointKeys(block.id)),
+]);
 export function validStudy(value: unknown): value is string[] {
   return Array.isArray(value) && value.length <= studyKeys.size &&
     new Set(value).size === value.length && value.every(key => studyKeys.has(key));
 }
 
 export type Progress = {
+  exam?: ExamResult;
   studied?: string[];
   selected: string;
   results: Record<string, Results>;
@@ -54,6 +60,7 @@ export function readProgress(raw: string | null): Progress {
   const attempts = Array.isArray(saved?.attempts) ? saved.attempts.filter(validAttempt).slice(-historyLimit) : [];
   return { selected: selected.id, results, attempts, reviews: validSchedule(saved?.reviews) ? saved.reviews : {},
     ...(validStudy(saved?.studied) && { studied: saved.studied }),
+    ...(validExam(saved?.exam) && { exam: saved.exam }),
     ...(validGuide(saved?.guided) && { guided: saved.guided }) };
 }
 

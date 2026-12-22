@@ -10,6 +10,9 @@ import { destinationArea } from "../app/lib/access.ts";
 import { modules, resolveWorkspaceView, workspaceHref } from "../app/lib/module-navigation.ts";
 import { lessons } from "../app/modules/english/course.ts";
 import { teachingFocus, unitFor } from "../app/modules/english/units.ts";
+import { blocks, checkpointKeys, courseProgress, levelsCEFR } from "../app/modules/english/syllabus.ts";
+import { vocabulary } from "../app/modules/english/vocabulary.ts";
+import { examReport, papers, validExam } from "../app/modules/english/exam.ts";
 import { cards, dueCards, introduce, recall, validSchedule } from "../app/modules/english/review.ts";
 import { sceneFor } from "../app/modules/english/scenes.ts";
 import { changeCorrection, liveCaptions, transcript } from "../app/modules/english/live.ts";
@@ -25,6 +28,11 @@ assert.equal(new Set(lessons.map(item => item.id)).size, lessons.length);
 for (const lesson of lessons) {
   assert.ok(lesson.title && lesson.speaker && lesson.turns.length);
   const unit = unitFor(lesson);
+  assert.ok(vocabulary[lesson.id].length);
+  for (const group of vocabulary[lesson.id]) {
+    assert.ok(group.topic && group.tip && group.words.length);
+    for (const [en,es] of group.words) assert.ok(en.trim() && es.trim());
+  }
   assert.ok(unit.setting && unit.challenge && unit.grammar.pattern && unit.grammar.pitfall && unit.usage.context);
   assert.equal(unit.dialogue.length, 4);
   for (const [en,es] of [...unit.dialogue,...unit.grammar.examples,unit.usage.phrase,unit.usage.casual]) {
@@ -51,6 +59,62 @@ for (const lesson of lessons) {
 
 const initial = readProgress(null);
 const studied = ["hello-grammar","hello-usage"];
+for (const paper of papers) {
+  assert.equal(paper.questions.length,12);
+  assert.equal(new Set(paper.questions.map(q=>q.lesson)).size,12);
+  for(const [i,q] of paper.questions.entries()) {
+    assert.ok(lessons.some(item=>item.id===q.lesson));
+    assert.ok(q.options[q.correct] && q.explanation && q.prompt);
+    assert.equal(new Set(q.options).size,3);
+    if(i<8) assert.ok(q.source);
+  }
+}
+const perfect = { at:Date.now(), paper:0, answers:papers[0].questions.map(q=>q.correct),
+  writing:[true,true,true,true], speaking:[true,true,true,true], tips:["Bien.","Claro."] };
+assert.ok(validExam(perfect));
+assert.equal(examReport(perfect).total,100);
+assert.equal(examReport(perfect).review.length,0);
+const weak = {...perfect,speaking:[true,false,false,false]};
+assert.equal(examReport(weak).total,85);
+assert.equal(examReport(weak).passed,false);
+const half = [true,true,false,false];
+const borderline = {...perfect,answers:perfect.answers.map((n,i)=>i<2?(n+1)%3:n),writing:half,speaking:half};
+assert.equal(examReport(borderline).total,70);
+assert.equal(examReport(borderline).passed,true);
+assert.equal(examReport({...borderline,answers:borderline.answers.map((n,i)=>i===4?(n+1)%3:n)}).passed,false);
+assert.deepEqual(readProgress(JSON.stringify({exam:perfect})).exam,perfect);
+assert.equal(readProgress(JSON.stringify({exam:{...perfect,raw:"sensitive"}})).exam,undefined);
+assert.deepEqual(levelsCEFR.map(([code]) => code), ["A1","A2","B1","B2","C1","C2"]);
+assert.equal(lessons.length,12);
+assert.equal(cards.length,48);
+const legacy = readProgress(JSON.stringify({ selected:"coffee",studied,results:{coffee:[true,null,false,true]} }));
+assert.equal(legacy.selected,"coffee");
+assert.deepEqual(legacy.results.coffee,[true,null,false,true]);
+assert.deepEqual(legacy.results.family,[null,null,null,null]);
+assert.deepEqual(courseProgress(legacy).next,{id:"hello",activity:"listening"});
+const course = structuredClone(initial);
+course.studied = [];
+for (const [index, block] of blocks.entries()) {
+  assert.equal(courseProgress(course).completed,index);
+  assert.ok(block.reading.options.includes(block.reading.answer));
+  assert.ok(block.text && block.writing && block.example && block.speaking);
+  for (const id of block.lessons) {
+    assert.deepEqual(courseProgress(course).next,{id,activity:"lesson"});
+    course.studied.push(id+"-grammar",id+"-usage");
+    assert.deepEqual(courseProgress(course).next,{id,activity:"listening"});
+    course.results[id].fill(true);
+  }
+  assert.equal(courseProgress(course).next.activity,"checkpoint");
+  course.studied.push(...checkpointKeys(block.id));
+}
+assert.equal(courseProgress(course).completed,4);
+assert.equal(courseProgress(course).theory,24);
+assert.equal(courseProgress(course).next,undefined);
+assert.deepEqual(readProgress(JSON.stringify(course)),course);
+const full = {...course,attempts:Array.from({length:16},()=>({id:crypto.randomUUID(),lesson:"directions",turn:2,result:"intonation"})),
+  reviews:Object.fromEntries(cards.map(card=>[card.key,{due:"2027-01-01",step:5}]))};
+assert.ok(Buffer.byteLength(JSON.stringify(full)) < 8192);
+assert.ok(Buffer.byteLength(JSON.stringify({...full,exam:{...perfect,tips:["á".repeat(200),"í".repeat(200)]}}))<8192);
 assert.deepEqual(readProgress(JSON.stringify({studied})).studied,studied);
 for (const invalid of [["hello"],["hello-usage","hello-usage"],["unknown-grammar"],"hello-usage",{}]) {
   assert.equal(readProgress(JSON.stringify({studied:invalid})).studied,undefined);
@@ -127,6 +191,8 @@ const remote = { ...structuredClone(base), revision: crypto.randomUUID(), active
 local.progress.results.hello[0] = true;
 remote.progress.results.coffee[0] = false;
 const merged = reconcile(base, local, remote);
+assert.deepEqual(reconcile(base,{...local,progress:{...local.progress,exam:perfect}},
+  {...remote,progress:{...remote.progress,exam:{...weak,at:perfect.at-1}}}).progress.exam,perfect);
 assert.deepEqual(reconcile(base,
   {...local,progress:{...local.progress,studied:["hello-usage"]}},
   {...remote,progress:{...remote.progress,studied:["hello-grammar"]}}).progress.studied,studied);
@@ -227,6 +293,7 @@ assert.equal((await write({ ...draft, owner: "another" })).status, 400);
 assert.equal((await write({ ...draft, active_seconds: 901 })).status, 400);
 assert.equal((await write({ ...draft, practice_date: "2026-02-30" })).status, 400);
 assert.equal((await write({ ...draft, progress: { selected: "hello", results: {} } })).status, 400);
+assert.equal((await write({...draft,progress:{...initial,exam:{...perfect,answers:[42]}}})).status,400);
 const attempt = student.attempts[0];
 for (const attempts of [[{ ...attempt, text: "private" }], [{ ...attempt, result: "uncertain" }],
   [{ ...attempt, turn: 20 }], [attempt, attempt], [null], [...student.attempts, attempt]]) {
@@ -246,9 +313,9 @@ process.env.OPENAI_API_KEY = "test-only";
 const ai = { english: "Hello! Where are you from?", spanish: "¡Hola! ¿De dónde sos?", tip: "Muy bien." };
 let requests = 0;
 let failAudio = false;
+let audibleExam = true;
 const liveInstructions = [];
 let opening;
-let level = "A1";
 const assessment = { outcome: "sound", feedback: "Probá de nuevo.", phrase: "Hi" };
 globalThis.fetch = async (endpoint, options) => {
   requests++;
@@ -260,6 +327,7 @@ globalThis.fetch = async (endpoint, options) => {
   const body = JSON.parse(options.body);
   if (endpoint.endsWith("/live/sessions")) {
     opening = body.session.input;
+    assert.match(body.session.instructions,/\bA1\b/);
     assert.equal(body.session.store, false);
     assert.equal(body.transport.type,"webrtc");
     assert.match(body.session.instructions,/panadería|plan de prueba/);
@@ -270,6 +338,7 @@ globalThis.fetch = async (endpoint, options) => {
   assert.ok(endpoint.endsWith("/responses"));
   assert.equal(body.store, false);
   if (body.text.format.name === "daily_english") {
+    assert.equal(JSON.parse(body.input).nivel,"A1");
     generated++;
     assert.match(body.input, /I'd like a coffee/);
     return Response.json({ output_text: JSON.stringify({
@@ -297,6 +366,15 @@ globalThis.fetch = async (endpoint, options) => {
         {...note, skill:"pronunciation", quote:"invented"}],
     })});
   }
+  if (body.text.format.name === "english_a1_exam") {
+    assert.equal(body.input[0].content[1].type,"input_audio");
+    assert.match(body.input[0].content[0].text,/Meet at six/);
+    return Response.json({output_text:JSON.stringify({
+      audible:audibleExam,
+      writing:{when:true,place:true,confirmation:false,understandable:true,tip:"Preguntá si puede."},
+      speaking:{introduction:true,routine:false,question:true,intelligible:true,tip:"Incluí la hora."},
+    })});
+  }
   if (body.text.format.name === "pronunciation") {
     if (failAudio) return Response.json({}, { status: 503 });
     const prompt = body.input[0].content[0];
@@ -307,7 +385,8 @@ globalThis.fetch = async (endpoint, options) => {
     assert.ok(prompt.text.includes(lessons[0].turns[0].answer) || prompt.text.includes("libre"));
     return Response.json({ output_text: JSON.stringify(assessment) });
   }
-  assert.ok(body.instructions.includes(level));
+  assert.match(body.instructions,/\bA1\b/);
+  assert.doesNotMatch(body.instructions,/\b(A2|B1)\b/);
   assert.equal(body.input.at(-1).content, "Hi!");
   assert.equal(body.input[0].role, "assistant");
   assert.ok(!JSON.stringify(body).includes("owner"));
@@ -334,7 +413,6 @@ assert.equal((await chat()).status, 400);
 form.delete("turn");
 form.set("evaluate","true");
 form.set("level","2");
-level = "B1";
 assert.deepEqual(await (await chat()).json(), { ...ai, student: "Hi!", assessment });
 failAudio = true;
 const fallback = await (await chat()).json();
@@ -348,6 +426,24 @@ assert.deepEqual(await (await chat()).json(), { ...ai, student: "Hi!" });
 form.set("level","3");
 assert.equal((await chat()).status, 400);
 const live = data => POST(new Request(url, { method: "POST", headers: { "X-Workspace-Owner":"owner","Content-Type":"application/json" }, body: JSON.stringify(data) }));
+const submitExam = (answers,owner="owner",type="audio/webm") => {
+  const exam = new FormData();
+  exam.set("answers",JSON.stringify(answers));
+  exam.set("paper","0");
+  exam.set("message","Meet at six.");
+  exam.set("audio",new File(["spoken"],"test",{type}));
+  return POST(new Request(url+"&exam=1",{method:"POST",headers:{"X-Workspace-Owner":owner},body:exam}));
+};
+assert.equal((await submitExam(perfect.answers,"other")).status,403);
+assert.equal((await submitExam([])).status,400);
+assert.equal((await submitExam(perfect.answers,"owner","text/plain")).status,400);
+audibleExam = false;
+assert.equal((await submitExam(perfect.answers)).status,422);
+audibleExam = true;
+const graded = await (await submitExam(perfect.answers)).json();
+assert.ok(validExam(graded));
+assert.equal(examReport(graded).total,90);
+assert.ok(!JSON.stringify(graded).includes("Meet at six"));
 const offer = {lesson:"coffee",level:1,scene:0,sdp:"v=0\r\nm=audio 9\r\nm=application 9\r\n"};
 assert.equal((await live({...offer,scene:50})).status,400);
 assert.equal((await live({...offer,sdp:offer.sdp+"m=video 9"})).status,400);
@@ -459,7 +555,7 @@ for (const handsFreeAt of [0,122,420,730,850,890]) {
   if (handsFreeAt < 875) assert.ok(opening[0].content[0].text.includes(JSON.stringify([es,en].join(" ").trim())));
   if (handsFreeAt >= 720) assert.equal(en,"");
   assert.match(liveInstructions.at(-1),/sin pantalla/);
-  assert.ok(liveInstructions.at(-1).includes(unitFor(lessons[1]).grammar.title));
+  assert.ok(liveInstructions.at(-1).includes(unitFor(lessons.find(item => item.id === guided.lesson)).grammar.title));
   assert.match(liveInstructions.at(-1),/más despacio/);
 }
 const { summarize } = await import("../app/modules/english/tutor.ts");
@@ -509,7 +605,7 @@ const session = createSession("owner", date);
 const disconnect = session.connect();
 await settled();
 assert.equal(session.snapshot().ready, true);
-session.save({...session.snapshot().day.progress,studied});
+session.save({...session.snapshot().day.progress,studied,exam:graded});
 await settled();
 assert.deepEqual(record.progress.studied,studied);
 session.spoken({ ...assessment, outcome: "uncertain" }, 0);
@@ -535,6 +631,7 @@ const leave = reload.connect();
 await settled();
 assert.equal(reload.snapshot().day.voice_turns, 2);
 assert.deepEqual(reload.snapshot().day.progress.studied,studied);
+assert.deepEqual(reload.snapshot().day.progress.exam,graded);
 assert.equal(reload.snapshot().day.progress.attempts[0].result, "sound");
 assert.ok(!JSON.stringify(record).includes(assessment.feedback));
 assert.equal(reload.snapshot().pending, false);

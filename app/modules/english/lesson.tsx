@@ -4,9 +4,11 @@ import { SoundIcon, useSpeech } from "./audio";
 import type { Level } from "./coach";
 import { lessons, type Lesson } from "./course";
 import { unitFor, type Check } from "./units";
+import { blockOf, blocks, checkpointKeys, type Block } from "./syllabus";
+import { vocabulary } from "./vocabulary";
 import styles from "./english.module.css";
 
-const parts = ["Escena", "Gramática", "Frases y slang"];
+const parts = ["Escena", "Gramática", "Frases y slang", "Cierre"];
 const primary = ui.button + " " + ui.primary;
 
 function QuickCheck({ check, passed, answer }: {
@@ -31,14 +33,54 @@ function QuickCheck({ check, passed, answer }: {
   </fieldset>;
 }
 
-export default function LessonBook({ lesson, level, studied, select, start, passed, listen, talk }: {
+function Checkpoint({ block, studied, passed, start, select }: {
+  block: Block; studied: string[]; passed: (key: string) => void; start: () => void; select: (id: string) => void;
+}) {
+  const [reading, writing, speaking] = checkpointKeys(block.id);
+  const [draft, setDraft] = useState("");
+  const [compare, setCompare] = useState(false);
+  const [spoken, setSpoken] = useState(false);
+  const next = blocks[blocks.indexOf(block) + 1];
+  return <div className={styles.checkpoint}>
+    <h4>1. Leé el mensaje</h4>
+    <p lang="en" className={styles.ruleNote}>{block.text}</p>
+    <QuickCheck check={block.reading} passed={studied.includes(reading)}
+      answer={ok => { start(); if (ok) passed(reading); }} />
+    <h4>2. Escribí una respuesta {studied.includes(writing) && "✓"}</h4>
+    <label>{block.writing}
+      <textarea className={ui.control} lang="en" maxLength={300} value={draft} rows={3}
+        onChange={e => { start(); setDraft(e.target.value); setCompare(false); }} />
+    </label>
+    <p className={styles.caption}>Se guarda tu autoevaluación. El texto se borra al salir del ejercicio.</p>
+    <button className={ui.button} disabled={!draft.trim()} onClick={() => setCompare(true)}>Comparar con un ejemplo</button>
+    {compare && <>
+      <p className={styles.ruleNote} lang="en">{block.example}</p>
+      <p>Revisá si incluiste lo que pide la consigna. Podés usar otras palabras.</p>
+      {!studied.includes(writing) && <button className={styles.link} onClick={() => passed(writing)}>Mi mensaje cumple la consigna</button>}
+    </>}
+    <h4>3. Respondé en voz alta {studied.includes(speaking) && "✓"}</h4>
+    <p>{block.speaking}</p>
+    <p className={styles.caption}>Autoevaluación sin micrófono. Para recibir correcciones, usá Conversación con IA.</p>
+    {!studied.includes(speaking) && (spoken ?
+      <div className={styles.row}>
+        <button className={primary} onClick={() => passed(speaking)}>Pude hacerlo sin leer</button>
+        <button className={styles.link} onClick={() => setSpoken(false)}>Volver a practicar</button>
+      </div> : <button className={ui.button} onClick={() => { start(); setSpoken(true); }}>Ya lo intenté</button>)}
+    <p role="status">{checkpointKeys(block.id).filter(key => studied.includes(key)).length} de 3 actividades de cierre completas</p>
+    {next && <button className={styles.link} onClick={() => select(next.lessons[0])}>Siguiente bloque · {next.title} →</button>}
+  </div>;
+}
+
+export default function LessonBook({ lesson, level, studied, select, start, passed, listen, talk, checkpoint }: {
   lesson: Lesson; level: Level; studied: string[]; select: (id: string) => void;
+  checkpoint: boolean;
   start: () => void; passed: (key: string) => void; listen: () => void; talk: () => void;
 }) {
   const unit = unitFor(lesson);
   const { grammar, usage } = unit;
   const number = lessons.indexOf(lesson) + 1;
-  const [part, setPart] = useState(0);
+  const block = blockOf(lesson.id);
+  const [part, setPart] = useState(checkpoint ? 3 : 0);
   const [translated, setTranslated] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const audio = useSpeech(level);
@@ -63,20 +105,31 @@ export default function LessonBook({ lesson, level, studied, select, start, pass
 
   return <section className={styles.book}>
     <label className={styles.unitSelector}>
-      <span className={styles.speaker}>Inglés americano · Básico</span>
+      <span className={styles.speaker}>A1 · {block.title}</span>
       <select className={ui.control} value={lesson.id} aria-label="Elegir lección" onChange={e => select(e.target.value)}>
         {lessons.map((item, i) => <option value={item.id} key={item.id}>{i + 1}. {item.title}</option>)}
       </select>
     </label>
     <div className={styles.parts} role="group" aria-label="Partes de la lección">
       {parts.map((name, i) => <button key={name} aria-pressed={i === part} onClick={() => page(i)}>
-        {name}{i > 0 && studied.includes(lesson.id + (i === 1 ? "-grammar" : "-usage")) && " ✓"}
+        {name}{(i === 3 ? checkpointKeys(block.id).every(item => studied.includes(item)) :
+          i > 0 && studied.includes(lesson.id + (i === 1 ? "-grammar" : "-usage"))) && " ✓"}
       </button>)}
     </div>
     <h3 ref={heading} tabIndex={-1} className={styles.chapter}>
-      {part === 0 ? unit.setting : part === 1 ? grammar.title : "Lo que se dice en la vida real"}
+      {part === 0 ? unit.setting : part === 1 ? grammar.title : part === 2 ? "Lo que se dice en la vida real" : "Cierre de bloque · " + block.title}
     </h3>
-    {part === 0 ? <>
+    {part === 3 ? <Checkpoint block={block} studied={studied} passed={passed} start={start} select={select}/> : part === 0 ? <>
+      {vocabulary[lesson.id].map(group => <details key={group.topic} className={styles.words}>
+        <summary>Vocabulario · {group.topic}</summary>
+        <p>{group.tip}</p>
+        <dl className={styles.examples}>
+          {group.words.map(([word, meaning]) => <div key={word}>
+            <dt lang="en">{word}</dt><dd>{meaning}</dd>
+            {recording(word)}
+          </div>)}
+        </dl>
+      </details>)}
       <p className={styles.caption}>Escuchá cada intervención. Repetí en voz alta las líneas que dicen «Vos».</p>
       <ol className={styles.script}>
         {unit.dialogue.map(([line, meaning], i) => <li key={line}>
@@ -118,7 +171,8 @@ export default function LessonBook({ lesson, level, studied, select, start, pass
             <button className={primary} onClick={talk}>Conversar con IA</button>
             <button className={ui.button} onClick={listen}>Practicar escucha</button>
           </div>
-          {number < lessons.length && <button className={styles.link} onClick={() => select(lessons[number].id)}>
+          {block.lessons.at(-1) === lesson.id ? <button className={styles.link} onClick={() => page(3)}>Ir al cierre de bloque →</button> :
+            number < lessons.length && <button className={styles.link} onClick={() => select(lessons[number].id)}>
             Siguiente lección · {lessons[number].title} →
           </button>}
         </div>}

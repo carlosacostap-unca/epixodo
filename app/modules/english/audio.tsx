@@ -23,7 +23,7 @@ export function useSpeech(level: Level = 1) {
     };
   }, []);
 
-  function speak(text: string, slow = false) {
+  function speak(text: string, slow = false, onPlayed?: () => void) {
     if (!supported) return;
     const synth = window.speechSynthesis;
     const utterance = new SpeechSynthesisUtterance(text);
@@ -34,6 +34,7 @@ export function useSpeech(level: Level = 1) {
       active.current = null;
       setPlaying("");
       setFailed(error);
+      if (!error) onPlayed?.();
     };
     utterance.onend = () => finish(false);
     utterance.onerror = () => finish(true);
