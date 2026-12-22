@@ -1,0 +1,190 @@
+export type Example = [english: string, spanish: string];
+export type Topic = {
+  id: string; title: string; lesson: string; rule: string; pattern: string;
+  examples: [Example, Example, Example];
+  pitfall: string;
+  choice: [question: string, options: [string,string,string], answer: string, why: string];
+  order: [translation: string, chunks: string[]];
+  write: [prompt: string, answers: string[]];
+};
+
+export const topics: Topic[] = [
+  {
+    id: "be", title: "El verbo be", lesson: "origin",
+    rule: "Be significa ser o estar. En presente usá am con I, is con he, she o it y are con you, we o they. Para negar, agregá not. Para preguntar, poné el verbo antes del sujeto.",
+    pattern: "Sujeto + am/is/are + dato / Am/Is/Are + sujeto + dato?",
+    examples: [["I’m from Peru.", "Soy de Perú."], ["She isn’t at home.", "Ella no está en casa."], ["Are you from here?", "¿Sos de acá?"]],
+    pitfall: "Decí “I’m twenty”, sin have. La edad se expresa con be.",
+    choice: ["We ___ from Lima.", ["am", "are", "is"], "are", "We siempre se combina con are en presente."],
+    order: ["¿Ella es de Chile?", ["Is", "she", "from", "Chile?"]],
+    write: ["Negá “He is from Spain”.", ["He is not from Spain.", "He isn’t from Spain.", "He’s not from Spain."]],
+  },
+  {
+    id: "pronouns", title: "Pronombres personales", lesson: "greetings",
+    rule: "El sujeto indica quién realiza la acción. Usá I para hablar de vos, you para la persona que escucha, he o she para otra persona, it para una cosa, we si te incluís en un grupo y they para hablar de otros.",
+    pattern: "Pronombre + verbo + complemento",
+    examples: [["We are classmates.", "Somos compañeros de clase."], ["They aren’t here.", "No están acá."], ["Is it new?", "¿Es nuevo?"]],
+    pitfall: "I siempre lleva mayúscula. En “Sam and I” también. Para incluirte en un grupo usás we.",
+    choice: ["Mia y yo somos amigas. “___ are friends.”", ["They", "It", "We"], "We", "Formás parte del grupo."],
+    order: ["Son mis vecinos.", ["They", "are", "my", "neighbors."]],
+    write: ["Reemplazá “Sam and Liz” por un pronombre en “Sam and Liz are here”.", ["They are here.", "They’re here."]],
+  },
+  {
+    id: "possessives", title: "Posesivos y pertenencia", lesson: "owners",
+    rule: "My, your, his, her, its, our y their van delante de lo que alguien posee. Elegí según el dueño. Con nombres propios agregá ’s. Si omitís el objeto, usá mine, yours, his, hers, ours o theirs.",
+    pattern: "Posesivo + objeto / Nombre + ’s + objeto",
+    examples: [["This is her phone.", "Este es su teléfono, el de ella."], ["It isn’t Tom’s bag.", "No es el bolso de Tom."], ["Is this yours?", "¿Esto es tuyo?"]],
+    pitfall: "Its indica pertenencia. It’s puede significar it is. “It’s a dog. Its name is Mo.”",
+    choice: ["El bolso es de Eva. “This is ___ bag.”", ["her", "she", "hers"], "her", "Her se coloca delante de bag. Hers reemplazaría a her bag."],
+    order: ["¿Son tus llaves?", ["Are", "these", "your", "keys?"]],
+    write: ["Cambiá “This is my book” por una oración con mine.", ["This book is mine.", "This is mine."]],
+  },
+  {
+    id: "articles", title: "Artículos a, an y the", lesson: "jobs",
+    rule: "Al mencionar algo contable singular por primera vez usá a o an. Elegí por el primer sonido de la palabra siguiente. Usá the cuando ya se sabe a qué te referís. Las profesiones en singular suelen llevar artículo.",
+    pattern: "a + sonido consonante / an + sonido vocal / the + algo identificado",
+    examples: [["She is a nurse.", "Ella es enfermera."], ["He isn’t an actor.", "Él no es actor."], ["Where is the doctor?", "¿Dónde está el médico?"]],
+    pitfall: "An hour empieza con sonido de vocal porque la h es muda. En a university la u suena como el comienzo de yes.",
+    choice: ["She’s ___ engineer.", ["a", "an", "are"], "an", "Engineer empieza con sonido de vocal."],
+    order: ["Soy artista.", ["I", "am", "an", "artist."]],
+    write: ["Presentá la profesión de Ben. Completá la oración entera “Ben is ___ teacher”.", ["Ben is a teacher."]],
+  },
+  {
+    id: "plurals", title: "Singular y plural", lesson: "furniture",
+    rule: "Para formar muchos plurales agregá -s. Después de s, sh, ch o x suele ir -es. Con consonante e y, cambiá la y por -ies. Algunos nombres tienen formas propias.",
+    pattern: "chair → chairs / box → boxes / city → cities",
+    examples: [["I have two chairs.", "Tengo dos sillas."], ["There aren’t any boxes.", "No hay cajas."], ["How many children are there?", "¿Cuántos niños hay?"]],
+    pitfall: "Child pasa a children y person a people en el uso cotidiano. La palabra que describe al objeto se mantiene igual, como en two red chairs.",
+    choice: ["There are three ___ in the room.", ["box", "boxs", "boxes"], "boxes", "Después de x agregá -es."],
+    order: ["Las mesas son grandes.", ["The", "tables", "are", "big."]],
+    write: ["Pasá “The chair is new” al plural.", ["The chairs are new."]],
+  },
+  {
+    id: "present", title: "Presente simple", lesson: "frequency",
+    rule: "Usá el presente simple para costumbres. Con I, you, we o they usá el verbo base. Con he, she o it agregá -s o -es. Para negar usá don’t o doesn’t y el verbo base.",
+    pattern: "She + verbo con -s / She + doesn’t + verbo base",
+    examples: [["She works in a hospital.", "Trabaja en un hospital."], ["She doesn’t work in a hospital.", "No trabaja en un hospital."], ["Does she work in a hospital?", "¿Trabaja en un hospital?"]],
+    pitfall: "La s de la tercera persona aparece una sola vez. Después de does o doesn’t, usá work.",
+    choice: ["He usually ___ at seven.", ["get up", "gets up", "getting up"], "gets up", "En una afirmación con he se agrega -s al verbo."],
+    order: ["Ella no trabaja los domingos.", ["She", "doesn’t", "work", "on Sundays."]],
+    write: ["Transformá “She works in a hospital” en pregunta.", ["Does she work in a hospital?"]],
+  },
+  {
+    id: "continuous", title: "Presente continuo", lesson: "home",
+    rule: "Para una acción que está ocurriendo ahora, elegí la forma de be según el sujeto y agregá -ing al verbo de la acción. Al preguntar, mové be al comienzo.",
+    pattern: "Sujeto + am/is/are + verbo en -ing",
+    examples: [["I’m cooking now.", "Estoy cocinando ahora."], ["He isn’t sleeping.", "Él no está durmiendo."], ["Are they running?", "¿Están corriendo?"]],
+    pitfall: "Make pierde la e en making. En run se duplica la n en running. Conservá be en la oración.",
+    choice: ["Look! The kids ___ playing.", ["are", "is", "do"], "are", "Kids es plural y playing necesita el auxiliar are."],
+    order: ["¿Ella está cocinando?", ["Is", "she", "cooking?"]],
+    write: ["Contá qué hacés ahora. Usá I, read y a book en presente continuo.", ["I am reading a book.", "I’m reading a book."]],
+  },
+  {
+    id: "auxiliary", title: "Preguntas con do y does", lesson: "hours",
+    rule: "En presente simple, preguntá con do para I, you, we y they. Elegí does para he, she o it. El verbo principal queda en su forma base. En la respuesta corta repetí el auxiliar.",
+    pattern: "Do/Does + sujeto + verbo base?",
+    examples: [["The shop opens at nine.", "El local abre a las nueve."], ["It doesn’t open on Sunday.", "No abre el domingo."], ["Does it open early?", "¿Abre temprano?"]],
+    pitfall: "Con be preguntá directamente “Are you ready?”. Reservá do y does para verbos como work, live y play.",
+    choice: ["What time ___ the train leave?", ["do", "is", "does"], "does", "The train es singular. Leave se mantiene en su forma base."],
+    order: ["¿Vivís acá?", ["Do", "you", "live", "here?"]],
+    write: ["Preguntá por el horario de él. Transformá “He starts at eight” en una pregunta de sí o no.", ["Does he start at eight?"]],
+  },
+  {
+    id: "there", title: "There is y there are", lesson: "rooms",
+    rule: "Para decir que hay una cosa usá there is. Para varias usá there are. Para preguntar, invertí el orden de there y el verbo. En singular se suele decir there’s.",
+    pattern: "There is + singular / There are + plural",
+    examples: [["There’s a sofa.", "Hay un sofá."], ["There aren’t any stairs.", "No hay escaleras."], ["Is there a bathroom?", "¿Hay un baño?"]],
+    pitfall: "There’s a table presenta una mesa. The table is here ubica una mesa que ya conocés.",
+    choice: ["___ two windows in my room.", ["There is", "There are", "It is"], "There are", "Two windows requiere plural."],
+    order: ["¿Hay un banco cerca?", ["Is", "there", "a bank", "nearby?"]],
+    write: ["Pasá “There are two beds” a pregunta.", ["Are there two beds?"]],
+  },
+  {
+    id: "can", title: "Can y can’t", lesson: "sports",
+    rule: "Can expresa habilidad, posibilidad o permiso. Es igual para todas las personas. Se combina con el verbo base. Para negar usá cannot o can’t.",
+    pattern: "Sujeto + can + verbo / Can + sujeto + verbo?",
+    examples: [["I can swim.", "Sé nadar."], ["She can’t drive.", "Ella no sabe manejar."], ["Can we play here?", "¿Podemos jugar acá?"]],
+    pitfall: "Después de can usá play. No agregues to ni la s de tercera persona.",
+    choice: ["She can ___ tennis.", ["plays", "to play", "play"], "play", "Can ya cumple la función de auxiliar."],
+    order: ["¿Podés ayudarme?", ["Can", "you", "help", "me?"]],
+    write: ["Negá “He can sing”.", ["He cannot sing.", "He can’t sing."]],
+  },
+
+  {
+    id: "prepositions", title: "Preposiciones de lugar y tiempo", lesson: "places",
+    rule: "In ubica algo dentro de un espacio, un mes o un año. On señala una superficie, un día o una fecha. At indica un punto de encuentro o una hora exacta.",
+    pattern: "in + ciudad o mes / on + superficie o día / at + punto u hora",
+    examples: [["I live in Lima.", "Vivo en Lima."], ["We don’t work on Fridays.", "No trabajamos los viernes."], ["Can we meet at noon?", "¿Podemos vernos al mediodía?"]],
+    pitfall: "Decí in the morning pero at night. Para un lugar concreto podés decir at the bus stop.",
+    choice: ["My phone is ___ the table, sobre la mesa.", ["on", "at", "in"], "on", "On indica contacto con la superficie."],
+    order: ["Nos vemos el lunes a las nueve.", ["See you", "on Monday", "at", "nine."]],
+    write: ["Completá las dos preposiciones y escribí la frase entera. “We meet ___ Friday ___ six.”", ["We meet on Friday at six."]],
+  },
+  {
+    id: "questions", title: "What, where, when, who, why y how", lesson: "contact",
+    rule: "Elegí la primera palabra según el dato que buscás. What pide información, where un lugar, when un momento, who una persona, why una razón y how una manera.",
+    pattern: "Palabra de pregunta + auxiliar + sujeto + verbo / Palabra de pregunta + be + sujeto",
+    examples: [["Where do you live?", "¿Dónde vivís?"], ["Who is she?", "¿Quién es ella?"], ["How do you spell it?", "¿Cómo se deletrea?"]],
+    pitfall: "How old pregunta la edad. What time pide la hora. Why suele recibir una respuesta que empieza con because.",
+    choice: ["___ is your birthday? — In July.", ["Where", "When", "Who"], "When", "La respuesta da un momento del año."],
+    order: ["¿Qué necesitás?", ["What", "do", "you", "need?"]],
+    write: ["Preguntá por el lugar en “You work in Denver”. Empezá con Where.", ["Where do you work?"]],
+  },
+  {
+    id: "countable", title: "Contables e incontables", lesson: "menu",
+    rule: "Podés contar objetos como apples. Con agua, arroz o pan, nombrá la cantidad o el recipiente para contar porciones. Al pasar al plural, cambia la unidad de medida.",
+    pattern: "a/an + unidad / número + recipientes + of + alimento",
+    examples: [["I’d like an apple.", "Quisiera una manzana."], ["We don’t have any rice.", "No tenemos arroz."], ["Can I have two glasses of water?", "¿Me das dos vasos de agua?"]],
+    pitfall: "Bread se trata como una masa. Para contar rebanadas decí slices of bread.",
+    choice: ["¿Cómo pedís dos rebanadas de pan?", ["Two slices of bread", "Two slice of bread", "Two breads of slice"], "Two slices of bread", "Se cuentan las rebanadas. Slices es plural."],
+    order: ["Una taza de té, por favor.", ["A cup", "of", "tea,", "please."]],
+    write: ["Escribí «tres vasos de agua» usando glasses.", ["Three glasses of water."]],
+  },
+  {
+    id: "quantities", title: "Some, any, much y many", lesson: "groceries",
+    rule: "En afirmaciones usá some para una cantidad indefinida. En negativas y preguntas generales es frecuente any. Para preguntar cuánto, elegí how many con plurales contables y how much con incontables.",
+    pattern: "How many + plural / How much + incontable",
+    examples: [["We have some eggs.", "Tenemos huevos."], ["There isn’t any milk.", "No hay leche."], ["How much rice do we need?", "¿Cuánto arroz necesitamos?"]],
+    pitfall: "Al ofrecer o pedir algo podés usar some en una pregunta, como “Would you like some tea?”. How much también pregunta precios.",
+    choice: ["How ___ oranges do you need?", ["much", "any", "many"], "many", "Oranges es un plural contable."],
+    order: ["¿Tenemos leche?", ["Do", "we", "have", "any milk?"]],
+    write: ["Negá “I have some coffee” usando any.", ["I don’t have any coffee.", "I do not have any coffee."]],
+  },
+  {
+    id: "adjectives", title: "Adjetivos y descripciones", lesson: "looks",
+    rule: "Un adjetivo puede ir antes del sustantivo o después de be. No cambia con el género ni con la cantidad. Usá have para decir qué rasgos tiene una persona.",
+    pattern: "Adjetivo + sustantivo / Sujeto + be + adjetivo",
+    examples: [["She has long hair.", "Tiene el pelo largo."], ["The shoes aren’t red.", "Los zapatos no son rojos."], ["Is he tall?", "¿Es alto?"]],
+    pitfall: "En inglés los adjetivos no llevan plural. Dos autos azules se dice two blue cars.",
+    choice: ["¿Cómo decís «ojos marrones»?", ["eyes brown", "brown eyes", "browns eyes"], "brown eyes", "Brown va delante de eyes y no lleva s."],
+    order: ["Ella tiene pelo corto.", ["She", "has", "short", "hair."]],
+    write: ["Poné en plural “The bag is small”.", ["The bags are small."]],
+  },
+  {
+    id: "pointing", title: "This, that, these y those", lesson: "colors",
+    rule: "Elegí según distancia y cantidad. Para algo cercano usá this en singular y these en plural. Si está más lejos, usá that y those.",
+    pattern: "This/That + is / These/Those + are",
+    examples: [["This is my coat.", "Este es mi abrigo."], ["Those aren’t my shoes.", "Aquellos no son mis zapatos."], ["How much are these?", "¿Cuánto cuestan estos?"]],
+    pitfall: "These se pronuncia con una vocal más larga que this. Escuchá también la diferencia entre is y are.",
+    choice: ["Señalás varias camisas a lo lejos. “___ shirts are nice.”", ["Those", "That", "This"], "Those", "Para varios objetos lejanos usá those."],
+    order: ["¿Este es tu bolso?", ["Is", "this", "your", "bag?"]],
+    write: ["Pasá al plural “This is my shoe”.", ["These are my shoes."]],
+  },
+  {
+    id: "requests", title: "Pedidos e instrucciones", lesson: "airport",
+    rule: "Para pedir ayuda usá Can you y el verbo. Para pedir permiso, empezá con Can I. Las instrucciones directas empiezan con el verbo. Agregá please para suavizarlas.",
+    pattern: "Can you + verbo? / Please + verbo / Don’t + verbo",
+    examples: [["Please wait here.", "Esperá acá, por favor."], ["Don’t open the door.", "No abras la puerta."], ["Can I sit here?", "¿Puedo sentarme acá?"]],
+    pitfall: "Usá me después de help si pedís ayuda para vos. Can you help me? significa ¿Me ayudás?",
+    choice: ["Pedí permiso para entrar.", ["Come in!", "Can I come in?", "I come in."], "Can I come in?", "Can I pide permiso para hacer algo."],
+    order: ["¿Podés repetir eso?", ["Can", "you", "repeat", "that?"]],
+    write: ["Pasá a negativo “Open the window”.", ["Don’t open the window.", "Do not open the window."]],
+  },
+];
+
+export const grammarKeys = topics.flatMap(topic => ["choose", "order", "write"].map(step => "book:" + topic.id + ":" + step));
+
+export function matchesSentence(input: string, answers: string[]) {
+  const clean = (s: string) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[.,?!]/g, "").trim().replace(/\s+/g, " ");
+  return !!clean(input) && answers.some(answer => clean(answer) === clean(input));
+}

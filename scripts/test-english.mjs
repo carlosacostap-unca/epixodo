@@ -12,6 +12,7 @@ import { lessons } from "../app/modules/english/course.ts";
 import { teachingFocus, unitFor } from "../app/modules/english/units.ts";
 import { blocks, checkpointKeys, courseProgress, levelsCEFR } from "../app/modules/english/syllabus.ts";
 import { vocabulary } from "../app/modules/english/vocabulary.ts";
+import { topics, matchesSentence, grammarKeys } from "../app/modules/english/grammar.ts";
 import { examReport, papers, validExam } from "../app/modules/english/exam.ts";
 import { cards, dueCards, introduce, recall, validSchedule } from "../app/modules/english/review.ts";
 import { sceneFor } from "../app/modules/english/scenes.ts";
@@ -85,8 +86,24 @@ assert.equal(examReport({...borderline,answers:borderline.answers.map((n,i)=>i==
 assert.deepEqual(readProgress(JSON.stringify({exam:perfect})).exam,perfect);
 assert.equal(readProgress(JSON.stringify({exam:{...perfect,raw:"sensitive"}})).exam,undefined);
 assert.deepEqual(levelsCEFR.map(([code]) => code), ["A1","A2","B1","B2","C1","C2"]);
-assert.equal(lessons.length,12);
-assert.equal(cards.length,48);
+assert.equal(lessons.length,30);
+assert.equal(new Set(lessons.map(lesson => unitFor(lesson).grammar.check.question)).size,30);
+assert.equal(cards.length,120);
+assert.equal(blocks.length,10);
+assert.ok(blocks.every(block => block.lessons.length === 3));
+assert.equal(topics.length,17);
+assert.equal(new Set(grammarKeys).size,51);
+for (const topic of topics) {
+  assert.ok(lessons.some(item => item.id === topic.lesson));
+  assert.ok(topic.rule && topic.pattern && topic.pitfall && topic.examples.length === 3);
+  const [question, choices, answer, why] = topic.choice;
+  assert.ok(question && choices.includes(answer) && why && new Set(choices).size === 3);
+  assert.ok(topic.order[0] && topic.order[1].length >= 3);
+  assert.ok(topic.write[0] && matchesSentence(topic.write[1][0].toUpperCase(), topic.write[1]));
+  assert.equal(matchesSentence("",topic.write[1]),false);
+}
+assert.ok(matchesSentence("  He  isn't from SPAIN ",topics[0].write[1]));
+assert.equal(matchesSentence("He's from Spain",topics[0].write[1]),false);
 const legacy = readProgress(JSON.stringify({ selected:"coffee",studied,results:{coffee:[true,null,false,true]} }));
 assert.equal(legacy.selected,"coffee");
 assert.deepEqual(legacy.results.coffee,[true,null,false,true]);
@@ -107,14 +124,17 @@ for (const [index, block] of blocks.entries()) {
   assert.equal(courseProgress(course).next.activity,"checkpoint");
   course.studied.push(...checkpointKeys(block.id));
 }
-assert.equal(courseProgress(course).completed,4);
-assert.equal(courseProgress(course).theory,24);
+assert.equal(courseProgress(course).completed,10);
+assert.equal(courseProgress(course).theory,60);
 assert.equal(courseProgress(course).next,undefined);
 assert.deepEqual(readProgress(JSON.stringify(course)),course);
 const full = {...course,attempts:Array.from({length:16},()=>({id:crypto.randomUUID(),lesson:"directions",turn:2,result:"intonation"})),
   reviews:Object.fromEntries(cards.map(card=>[card.key,{due:"2027-01-01",step:5}]))};
-assert.ok(Buffer.byteLength(JSON.stringify(full)) < 8192);
-assert.ok(Buffer.byteLength(JSON.stringify({...full,exam:{...perfect,tips:["á".repeat(200),"í".repeat(200)]}}))<8192);
+full.studied = [...course.studied,...grammarKeys];
+full.exam = {...perfect,tips:["á".repeat(200),"í".repeat(200)]};
+assert.equal(courseProgress(full).theory,60);
+assert.deepEqual(readProgress(JSON.stringify(full)).studied,full.studied);
+assert.equal(readProgress(JSON.stringify({studied:["book:be:invalid"]})).studied,undefined);
 assert.deepEqual(readProgress(JSON.stringify({studied})).studied,studied);
 for (const invalid of [["hello"],["hello-usage","hello-usage"],["unknown-grammar"],"hello-usage",{}]) {
   assert.equal(readProgress(JSON.stringify({studied:invalid})).studied,undefined);
@@ -279,6 +299,11 @@ mock.module("../app/lib/pocketbase-server.ts", { namedExports: {
   },
 } });
 const { GET, PUT, POST, PATCH } = await import("../app/api/english/route.ts");
+const { packProgress, unpackProgress } = await import("../app/modules/english/store.ts");
+assert.ok(Buffer.byteLength(JSON.stringify(full)) > 8192);
+assert.ok(Buffer.byteLength(JSON.stringify(packProgress(full))) < 8192);
+assert.deepEqual(unpackProgress(packProgress(full)),full);
+assert.deepEqual(unpackProgress(legacy),legacy);
 const url = "https://app.test/api/english?date=" + date;
 const write = (data, owner = "owner") => PUT(new Request(url, {
   method: "PUT", headers: { "X-Workspace-Owner": owner }, body: JSON.stringify(data),
@@ -671,5 +696,11 @@ assert.equal(fresh.day.active_seconds, 0);
 assert.equal(fresh.day.voice_turns, 0);
 assert.deepEqual(fresh.day.progress, progress);
 assert.equal(fresh.history[0].active_seconds, 80);
+record = undefined;
+assert.equal((await write({...draft,progress:{...full,studied:["book:be:fake"]}})).status,400);
+assert.equal((await write({...draft,progress:full})).status,200);
+assert.ok(record.progress.deflateV1);
+const resumed = await (await GET(new Request("https://app.test/api/english?date=" + getTodayDateOnly(tomorrow)))).json();
+assert.deepEqual(resumed.day.progress,full);
 mock.restoreAll();
 console.log("Inglés · permisos, API de voz, sincronización, pausa, reintentos y meta diaria verificados.");

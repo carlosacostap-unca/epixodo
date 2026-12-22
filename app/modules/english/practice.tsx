@@ -4,6 +4,8 @@ import { lessons, type Lesson } from "./course";
 import { nextLesson, retry, type Results } from "./progress";
 import Conversation from "./listening";
 import LessonBook from "./lesson";
+import GrammarBook from "./grammar-book";
+import { additional } from "./additional";
 import CoursePath from "./course-path";
 import ExamScreen from "./exam-screen";
 import { courseProgress } from "./syllabus";
@@ -65,6 +67,11 @@ function Review({ results, lesson, practice, level, apply }: {
 }
 
 const activities = ["Escucha", "Conversación con IA", "Pronunciación", "Repaso", "Lecciones"];
+const grammarByLesson: Record<string, string> = {
+  hello: "be", details: "questions", family: "possessives", home: "continuous", routine: "present",
+  coffee: "requests", directions: "there", plans: "prepositions", shop: "pointing", hotel: "questions",
+  likes: "can", help: "requests", ...Object.fromEntries(additional.map(item => [item.id, item.topic])),
+};
 
 export default function Practice({ owner, date, review }: { owner: string; date: string; review: boolean }) {
   const [session] = useState(() => createSession(owner, date));
@@ -73,6 +80,7 @@ export default function Practice({ owner, date, review }: { owner: string; date:
   const { progress, active_seconds: seconds, voice_turns: turns } = state.day;
   const [activity, setActivity] = useState(review ? 3 : 4);
   const [examOpen, setExamOpen] = useState(false);
+  const [grammar, setGrammar] = useState<string>();
   const [book, setBook] = useState({ visit: 0, checkpoint: false });
   const [daily, setDaily] = useState<DailyPlan>();
   const [handsFree, setHandsFree] = useState(false);
@@ -114,6 +122,17 @@ export default function Practice({ owner, date, review }: { owner: string; date:
   const course = courseProgress(progress);
 
   const save = session.save;
+  function passed(key: string) {
+    const current = session.snapshot().day.progress;
+    const keys = current.studied ?? [];
+    if (!keys.includes(key)) save({ ...current, studied: [...keys, key] });
+  }
+  function openGrammar(topic = "") {
+    if (preparing) return;
+    session.pause();
+    setGrammar(topic);
+    window.scrollTo(0, 0);
+  }
   async function begin(byVoice: boolean) {
     if (preparing) return;
     setPreparing(true);
@@ -174,7 +193,7 @@ export default function Practice({ owner, date, review }: { owner: string; date:
 
   function openUnit(id: string, destination: string) {
     voice.current?.pause();
-    changeActivity(destination === "listening" ? 0 : 4);
+    changeActivity(destination === "listening" ? 0 : destination === "pronunciation" ? 2 : 4);
     if (id !== progress.selected) save({ ...progress, selected: id });
     setBook(current => ({ ...current, checkpoint: destination === "checkpoint" }));
     requestAnimationFrame(() => heading.current?.scrollIntoView({ block: "start" }));
@@ -216,6 +235,10 @@ export default function Practice({ owner, date, review }: { owner: string; date:
   const voiceSummary = seconds >= goal && log.calls.some(call =>
     call.practice_date === date && call.summary.spokenResults !== undefined);
   const Class = handsFree ? VoiceClass : Guided;
+  if (grammar !== undefined) return <GrammarBook initial={grammar} studied={studied} passed={passed}
+    pending={state.pending} error={state.error} retry={session.retry}
+    leave={() => { setGrammar(undefined); window.scrollTo(0, 0); }}
+    open={(id, destination) => { setGrammar(undefined); openUnit(id, destination); }} />;
   if (examOpen) return <ExamScreen owner={owner} result={progress.exam} pending={state.pending} error={state.error}
     retry={session.retry} save={exam => save({ ...session.snapshot().day.progress, exam })}
     leave={id => {
@@ -248,7 +271,7 @@ export default function Practice({ owner, date, review }: { owner: string; date:
         </div>
       </header>
       {activity === 4 && <div inert={preparing}>
-        <CoursePath course={course} open={openUnit} result={progress.exam}
+        <CoursePath course={course} open={openUnit} result={progress.exam} grammar={() => openGrammar()}
           exam={() => { session.pause(); setExamOpen(true); }} />
       </div>}
       {(!review || activity !== 3) && (seconds < goal || progress.guided?.date === date) && <section className={styles.invite}>
@@ -303,7 +326,7 @@ export default function Practice({ owner, date, review }: { owner: string; date:
           <CallResult log={log} practice={practiceNote} review={() => changeActivity(3)} />
           {activity === 4 ? <LessonBook key={lesson.id + ":" + book.visit} checkpoint={book.checkpoint} lesson={lesson} level={level} studied={studied}
             start={session.start} select={select} listen={() => changeActivity(0)} talk={() => changeActivity(1)}
-            passed={key => { if (!studied.includes(key)) save({ ...progress, studied: [...studied, key] }); }} />
+            openGrammar={() => openGrammar(grammarByLesson[lesson.id])} passed={passed} />
             : activity === 1 || activity === 2 ? <Voice key={[lesson.id, activity, scene, personal?.call.call_key, personal?.index].join("-")} ref={voice} owner={owner} lesson={lesson}
             sceneIndex={scene} level={level} initialTurn={activity === 2 ? personal ? 0 : plan.suggested : undefined}
             ended={log.ended} starting={log.dismiss} card={personal} start={session.start} spoken={session.spoken} />

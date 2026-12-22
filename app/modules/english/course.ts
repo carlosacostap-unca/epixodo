@@ -1,4 +1,5 @@
 import { foundations } from "./foundations";
+import { additional } from "./additional";
 import { blocks } from "./syllabus";
 import type { Scene } from "./scenes";
 
@@ -186,7 +187,7 @@ const situations: Lesson[] = [
   },
 ];
 
-const catalog = [...situations, ...foundations];
+const catalog = [...situations, ...foundations, ...additional];
 export const lessons = blocks.flatMap(block => block.lessons.map(id => {
   const lesson = catalog.find(item => item.id === id);
   if (!lesson) throw new Error("Falta la lección " + id);

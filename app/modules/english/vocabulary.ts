@@ -1,7 +1,12 @@
+import { additional } from "./additional";
+
 type Word = [english: string, meaning: string];
 type Group = { topic: string; tip: string; words: Word[] };
 
 export const vocabulary: Record<string, Group[]> = {
+  ...Object.fromEntries(additional.map(item => [item.id, [
+    { topic: item.title, tip: item.unit.grammar.pitfall, words: item.words },
+  ]])),
   hello: [
     { topic: "Saludos y despedidas", tip: "Good evening es un saludo. Good night se usa al despedirse por la noche.", words: [
       ["Good morning", "Buen día"], ["Good afternoon", "Buenas tardes"], ["Good evening", "Buenas noches, al llegar"],

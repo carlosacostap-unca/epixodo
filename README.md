@@ -21,8 +21,9 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 Abrí **Inicio → Inglés** (`/ingles`) con acceso a Espacio personal. En
 **Lecciones** podés explorar los niveles A1 a C2. A1 es el curso activo y
 A2 a C2 muestran sus objetivos como vista previa. El programa de inglés
-americano A1 reúne doce lecciones en cuatro bloques sobre personas, rutinas,
-la ciudad y viajes. Podés elegir el orden o seguir la primera actividad pendiente.
+americano A1 reúne 30 lecciones en diez bloques de tres. Vas a practicar
+presentaciones, datos personales, familia, casa, rutinas, comida, ciudad,
+compras, tiempo libre y viajes. Podés elegir el orden o seguir la primera actividad pendiente.
 **Escena** permite explorar vocabulario con audio, escuchar el diálogo línea
 por línea y ver su traducción.
 **Gramática** explica la regla, cómo armar la frase y qué errores evitar.
@@ -35,6 +36,14 @@ respuestas de cada lección, más las tres actividades de **Cierre**. La lectura
 tiene corrección automática. En escritura y expresión oral marcás tu propia
 evaluación. Solo se guarda la marca de finalización, sin texto ni audio del cierre.
 Es un indicador de avance del curso y no otorga una certificación.
+
+En **Lecciones → Libro de gramática** podés elegir entre 17 temas o continuar
+con el primero pendiente. Podés escuchar los ejemplos a dos velocidades,
+elegir una opción, ordenar una oración y escribir una respuesta. El libro
+pausa el reloj diario y guarda sus 51 ejercicios aparte del avance de los
+bloques. Las respuestas escritas se comparan con variantes previstas. Solo
+se sincronizan las marcas de acierto. El servidor conserva la lectura de los
+registros anteriores y comprime el progreso grande en el campo JSON existente.
 
 En **Lecciones → Examen integral A1** podés rendir sin completar antes el
 programa. El reloj de la práctica diaria queda en pausa. Hay dos versiones

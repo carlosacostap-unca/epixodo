@@ -5,9 +5,9 @@ import { blocks, levelsCEFR, type courseProgress } from "./syllabus";
 import styles from "./english.module.css";
 
 type Roadmap = ReturnType<typeof courseProgress>;
-export default function CoursePath({ course, open, exam, result }: {
+export default function CoursePath({ course, open, grammar, exam, result }: {
   course: Roadmap; open: (id: string, activity: string) => void;
-  exam: () => void; result?: ExamResult;
+  grammar: () => void; exam: () => void; result?: ExamResult;
 }) {
   const [preview, setPreview] = useState(0);
   const [code, name, goal] = levelsCEFR[preview];
@@ -17,7 +17,7 @@ export default function CoursePath({ course, open, exam, result }: {
   return <section className={styles.path} aria-label="Niveles de inglés">
     <div className={styles.row}>
       <h2 className={styles.speaker}>Curso de inglés · A1 activo</h2>
-      <span className={styles.caption}>{course.completed} de {blocks.length} bloques completos</span>
+      <span className={styles.caption}>{lessons.length} lecciones · {course.completed} de {blocks.length} bloques completos</span>
     </div>
     <div className={styles.levels} role="group" aria-label="Explorar niveles del MCER">
       {levelsCEFR.map(([level, title], index) =>
@@ -52,6 +52,7 @@ export default function CoursePath({ course, open, exam, result }: {
       {next.activity === "checkpoint" ? "Seguir con el cierre de bloque" :
         (next.activity === "listening" ? "Practicar escucha" : "Seguir con la lección") + " · " + nextTitle} →
     </button>}
+    <button className={styles.examLink} onClick={grammar}>Libro de gramática →</button>
     <button className={styles.examLink} onClick={exam}>Examen integral A1{result && " · " + examReport(result).total + "/100"} →</button>
     </div>}
   </section>;

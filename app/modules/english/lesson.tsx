@@ -71,9 +71,10 @@ function Checkpoint({ block, studied, passed, start, select }: {
   </div>;
 }
 
-export default function LessonBook({ lesson, level, studied, select, start, passed, listen, talk, checkpoint }: {
+export default function LessonBook({ lesson, level, studied, select, start, passed, listen, talk, checkpoint, openGrammar }: {
   lesson: Lesson; level: Level; studied: string[]; select: (id: string) => void;
   checkpoint: boolean;
+  openGrammar: () => void;
   start: () => void; passed: (key: string) => void; listen: () => void; talk: () => void;
 }) {
   const unit = unitFor(lesson);
@@ -107,7 +108,10 @@ export default function LessonBook({ lesson, level, studied, select, start, pass
     <label className={styles.unitSelector}>
       <span className={styles.speaker}>A1 · {block.title}</span>
       <select className={ui.control} value={lesson.id} aria-label="Elegir lección" onChange={e => select(e.target.value)}>
-        {lessons.map((item, i) => <option value={item.id} key={item.id}>{i + 1}. {item.title}</option>)}
+        {blocks.map(group => <optgroup key={group.id} label={group.title}>
+          {lessons.map((item, i) => group.lessons.includes(item.id) &&
+            <option value={item.id} key={item.id}>{i + 1}. {item.title}</option>)}
+        </optgroup>)}
       </select>
     </label>
     <div className={styles.parts} role="group" aria-label="Partes de la lección">
@@ -161,6 +165,7 @@ export default function LessonBook({ lesson, level, studied, select, start, pass
           </div>)}
       </dl>
       <p className={styles.ruleNote}>{part === 1 ? grammar.pitfall : usage.context}</p>
+      {part === 1 && <button className={styles.link} onClick={openGrammar}>Practicar en el libro de gramática →</button>}
       <QuickCheck key={key} check={part === 1 ? grammar.check : usage.check} passed={completed}
         answer={right => { start(); if (right && !completed) passed(key); }} />
       {part === 1 ? <button className={primary} onClick={() => page(2)}>Frases y slang →</button>

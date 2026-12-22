@@ -1,4 +1,5 @@
 import { lessons, type Turn } from "./course";
+import { grammarKeys } from "./grammar";
 import { blocks, checkpointKeys } from "./syllabus";
 import { validExam, type ExamResult } from "./exam";
 import { historyLimit, validAttempt, type Attempt } from "./coach";
@@ -20,6 +21,7 @@ export function validGuide(value: unknown): value is GuidedResults {
 
 export type Results = (boolean | null)[];
 const studyKeys = new Set([
+  ...grammarKeys,
   ...lessons.flatMap(lesson => [lesson.id + "-grammar", lesson.id + "-usage"]),
   ...blocks.flatMap(block => checkpointKeys(block.id)),
 ]);

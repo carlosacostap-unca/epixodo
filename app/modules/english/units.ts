@@ -1,5 +1,6 @@
 import type { Lesson } from "./course";
 import { foundations } from "./foundations";
+import { additional } from "./additional";
 
 type Line = [english: string, spanish: string];
 export type Check = {
@@ -29,7 +30,7 @@ export type Unit = {
 };
 
 const units: Record<string, Unit> = {
-  ...Object.fromEntries(foundations.map(item => [item.id, item.unit])),
+  ...Object.fromEntries([...foundations, ...additional].map(item => [item.id, item.unit])),
   hello: {
     setting: "Llegás a tu primera clase de cocina en Chicago. Saludá a tu compañero y contale de dónde sos.",
     dialogue: [

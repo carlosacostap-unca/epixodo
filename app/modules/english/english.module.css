@@ -186,7 +186,30 @@
 }
 .examples dt { color: var(--accent); }
 .examples dd { grid-column: 1; }
-.examples .playLine { grid-area: 1 / 2 / 3 / 3; align-self: center; }
+.examples .playLine, .examples .exampleAudio { grid-area: 1 / 2 / 3 / 3; align-self: center; }
+.steps {
+  display: flex;
+  gap: .35rem;
+  border-bottom: 1px solid var(--workspace-border);
+}
+.steps button {
+  flex: 1;
+  min-height: 2.8rem;
+  font-size: clamp(.8rem, 3.5vw, .95rem);
+  font-weight: 600;
+  color: var(--workspace-muted);
+  border-bottom: 3px solid transparent;
+}
+.steps button[aria-pressed="true"] { color: var(--accent); border-color: currentColor; }
+.sentence {
+  min-height: 3.2rem;
+  padding: .75rem;
+  border: 1px dashed var(--workspace-control-border);
+  border-radius: .5rem;
+  color: var(--accent);
+}
+.sentence span { font: 500 1.25rem/1.3 Georgia, serif; }
+.examBody .book input { width: 100%; min-width: 0; padding: .75rem; }
 .ruleNote { border-left: 3px solid var(--accent); padding: .75rem 1rem; background: var(--workspace-inset); }
 .book .responses { margin-top: .45rem; }
 .book .option[aria-pressed="true"] { border-color: var(--warning); }
