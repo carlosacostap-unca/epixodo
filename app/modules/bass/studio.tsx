@@ -17,6 +17,7 @@ import { useSession } from "./use-session";
 import styles from "./bass.module.css";
 
 const Guides = dynamic(()=>import("./guides/room"),{loading:()=> <p role="status">Abriendo las guías…</p>});
+const GuitarPro = dynamic(()=>import("./guitar-pro/room"),{loading:()=> <p role="status">Abriendo Guitar Pro…</p>});
 const primary = ui.button + " " + ui.primary;
 const dateText = (date: string) => date.split("-").reverse().join("/");
 type Session = ReturnType<typeof useSession>;
@@ -125,7 +126,7 @@ export default function Studio({ date, owner }: { date: string; owner: string })
   const [selection, setSelection] = useState<string>();
   const [customTempo, setTempo] = useState<number>();
   const [page, setPage] = useState(1);
-  const [view, setView] = useState<"practice"|"free"|"history"|"songs"|"ear"|"youtube"|"guides">("practice");
+  const [view, setView] = useState<"practice"|"free"|"history"|"songs"|"ear"|"youtube"|"guides"|"gp">("practice");
   const [guideVideo, setGuideVideo] = useState<string|null>(null);
   const [preferredGuide, setPreferredGuide] = useState<string>();
   const [editorStart,setEditorStart] = useState<{owner:string;entry:EditorStart}>();
@@ -178,13 +179,13 @@ export default function Studio({ date, owner }: { date: string; owner: string })
   const { index, remaining } = position(offset + played);
   const today = (summary?.today ?? 0) + (draft?.data.practice_date === date && !draft.submitted ? played : 0);
 
-  function openRoom(next:"free"|"songs"|"ear"|"youtube"|"guides", reference:string|null=null, preferred?:string, entry?:EditorStart) {
+  function openRoom(next:"free"|"songs"|"ear"|"youtube"|"guides"|"gp", reference:string|null=null, preferred?:string, entry?:EditorStart) {
     if (view === next || canLeaveRef.current?.()===false) return;
     if (next==="ear") audio.capture.stop("Se abrió el entrenamiento auditivo.");
-    if (next==="youtube" || next==="guides") {
+    if (next==="youtube" || next==="guides" || next==="gp") {
       const { phase } = audio.capture.snapshot();
       if (phase==="recording" || phase==="finishing") {
-        setNotice("Terminá de grabar la toma antes de abrir "+(next==="youtube" ? "YouTube." : "las guías."));
+        setNotice("Terminá de grabar la toma antes de abrir "+(next==="youtube" ? "YouTube." : next==="gp" ? "Guitar Pro." : "las guías."));
         return;
       }
       session.pauseWithInput();
@@ -223,6 +224,7 @@ export default function Studio({ date, owner }: { date: string; owner: string })
             <button className={ui.tab} aria-pressed={view==="songs"} onClick={()=>openRoom("songs")}>Canciones</button>
             <button className={ui.tab} aria-pressed={view==="youtube"} onClick={()=>openRoom("youtube")}>YouTube</button>
             <button className={ui.tab} aria-pressed={view==="guides"} onClick={()=>openRoom("guides")}>Acordes</button>
+            <button className={ui.tab} aria-pressed={view==="gp"} onClick={()=>openRoom("gp")}>Guitar Pro</button>
             <button className={ui.tab} aria-pressed={view==="ear"} onClick={()=>openRoom("ear")}>Oído</button>
             {!draft && <button className={ui.tab} aria-pressed={history} onClick={() => {
               if (canLeaveRef.current?.()===false) return;
@@ -238,14 +240,15 @@ export default function Studio({ date, owner }: { date: string; owner: string })
           <progress max={goal} value={Math.min(today, goal)} aria-label="Tiempo de práctica de hoy" />
         </div>}
       </header>
-      {!history && view!=="ear" && !draft?.closing && <Connection input={audio.input} tuner={audio.tuner}
+      {!history && view!=="ear" && view!=="gp" && !draft?.closing && <Connection input={audio.input} tuner={audio.tuner}
         stopMusic={() => { video.current?.pause(); audio.stopMusic(); }} />}
-      <RecordingDesk key={owner} owner={owner} audio={audio} suspended={view==="ear" || view==="youtube" || view==="guides"} enabled={!history && !draft?.closing} />
+      <RecordingDesk key={owner} owner={owner} audio={audio} suspended={view==="ear" || view==="youtube" || view==="guides" || view==="gp"} enabled={!history && !draft?.closing} />
       {notice && <p role="status" className="mb-3 text-(--accent)">{notice}</p>}
       {session.storageError && <p role="alert">El navegador no pudo conservar el borrador. Guardá antes de salir.</p>}
       {!report && (loaded?.key !== key ? <p role="status">Cargando tu progreso…</p> :
         <p role="alert">No pudimos cargar tu progreso. <button className={ui.button} onClick={() => reload(n => n+1)}>Reintentar</button></p>)}
       {draft?.closing ? <Finish session={session} lesson={lesson} />
+        : view === "gp" ? <GuitarPro key={owner} owner={owner} />
         : view === "guides" ? <Guides key={owner} owner={owner} playerRef={video} stopMusic={audio.stopMusic}
             initial={editorStart?.owner===owner ? editorStart.entry : undefined} canLeaveRef={canLeaveRef}
             play={(ref,id)=>openRoom("youtube",ref,id)} />

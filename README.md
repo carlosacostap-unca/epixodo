@@ -465,6 +465,57 @@ Si falla una descarga se usa síntesis de respaldo. En **Mezcla de bajo,
 clic y batería** podés ajustar cada nivel o pulsar su nombre para silenciarlo.
 El control del clic independiente permite practicar sin el ejemplo.
 
+### Importar una partitura de Guitar Pro
+
+En **Bajo → Guitar Pro → Elegir archivo**, abrí una partitura propia o
+autorizada. La lectura ocurre en un trabajador del navegador. El archivo
+no se sube a Epixodo, PocketBase ni servicios externos. No se pide acceso
+al micrófono ni se reproduce audio. Podés cancelar la lectura o elegir
+otro archivo. Ante un error se mantiene la pieza que estabas revisando.
+
+| Archivo | Lectura y límites |
+| --- | --- |
+| GP3, GP4 y GP5 | Cabecera binaria de la versión correspondiente. El lector admite hasta 1.000 compases escritos. |
+| GPX de Guitar Pro 6 | Contenedor BCFS o BCFZ con partitura GPIF. Hasta 5.000 compases escritos. |
+| GP de Guitar Pro 7 y 8 | ZIP con partitura GPIF de la versión indicada. Hasta 5.000 compases escritos. Se omiten los adjuntos. |
+
+El límite es de 10 MiB de entrada, 64 MiB expandidos, 15 segundos de
+lectura, 64 pistas, 20.000 apariciones de compás y 250.000 eventos entre
+todas las pistas. La extensión debe coincidir con el contenido.
+
+Revisá el título, artista, tempo inicial, métrica y pistas. La vista previa
+muestra la entrada y hasta ocho ataques del primer compás con notas.
+La cuerda 1 es Sol y la 4 es Mi. Si hay un solo bajo compatible se sugiere
+por instrumento y afinación. Con varios, elegí uno. Pulsá **Confirmar pista
+de bajo** para fijar tu elección. Inspeccionar otra pista conserva la
+confirmación. Si faltan cuerdas, hay cinco, cambia la afinación o hace falta
+transponer, podés revisar la pieza en modo de lectura. Se conservan los
+trastes originales, incluso por encima del 12. **Sin acordes escritos**
+indica que esa pista carece de cifrado explícito.
+
+La lectura distingue compases escritos de apariciones, voces, ataques,
+ligaduras y silencios. Las técnicas se muestran como referencia. Si hay
+saltos de navegación o curvas de tempo sin resolver, se avisa y se omite
+el tiempo de entrada. Esta etapa incluye inspección y biblioteca. La
+reproducción y la sincronización con video corresponden a otras propuestas.
+
+La pieza es temporal hasta pulsar **Guardar en este navegador**. Al salir
+de la sección, cerrar sesión o reemplazar la pieza se descarta la vista
+temporal. IndexedDB conserva la partitura normalizada y la pista confirmada
+por cuenta en ese perfil del navegador. Se omiten archivo original, letras,
+comentarios y audio. Importar de nuevo crea una copia distinta aunque
+coincida el nombre. **Abrir** recupera la copia y **Guardar selección**
+actualiza su pista. Si otra pestaña la cambió, pulsá **Actualizar biblioteca**
+y volvé a abrirla. **Eliminar** pide confirmación y borra en una transacción
+la copia elegida junto con sus alineaciones, intentos y variantes. Borrar
+los datos del sitio elimina la biblioteca local. Conservá tus originales.
+
+Lectores locales [alphaTab 1.9.0 y fflate 0.8.2](public/bass/guitar-pro-licenses.txt).
+`npm run test:bass` incluye partituras sintéticas GP3 a GP8. En una prueba
+privada opcional se puede indicar la ruta del GP4 de referencia mediante
+`BASS_GP_TEST_FILE`. Los ejemplos del repositorio y la CI son independientes
+del archivo privado.
+
 ### Practicar con YouTube
 
 En **Bajo → YouTube**, pegá un enlace HTTPS de un video de YouTube
