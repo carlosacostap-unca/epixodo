@@ -32,6 +32,7 @@
     "test:normalized-workspace": "node scripts/smoke-normalized-workspace.mjs",
     "test:normalized-persistence": "node --experimental-strip-types --experimental-loader ./scripts/ts-extension-loader.mjs scripts/test-normalized-persistence.mjs",
     "test:phases": "node scripts/test-subject-phases.mjs",
+    "test:elita": "node --experimental-strip-types --experimental-loader ./scripts/ts-extension-loader.mjs scripts/test-elita.mjs",
     "test:pocket": "node --experimental-strip-types --experimental-loader ./scripts/ts-extension-loader.mjs scripts/test-pocket.mjs",
     "test:planning": "node --experimental-strip-types --experimental-loader ./scripts/ts-extension-loader.mjs scripts/test-planning-tasks.mjs",
     "test:task-push": "node --experimental-strip-types --experimental-test-module-mocks --experimental-loader ./scripts/ts-extension-loader.mjs scripts/test-task-push.mjs",

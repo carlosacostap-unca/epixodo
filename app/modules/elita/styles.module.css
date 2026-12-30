@@ -1,0 +1,78 @@
+.frame { width: 100%; max-width: 1180px; margin: auto; display: grid; gap: 26px; overflow-wrap: anywhere }
+.main h1, .login h1 { font-size: clamp(1.75rem, 4vw, 2.55rem); font-weight: 650; letter-spacing: -.045em; line-height: 1.1 }
+.main h2, .dialog h2 { font-size: 1.22rem; font-weight: 650; letter-spacing: -.025em }
+.main h3 { font-size: 1.02rem; font-weight: 650 }
+.main p, .login p { font-size: .91rem; white-space: pre-wrap }
+.main .kicker, .login .kicker { font-size: .69rem; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; color: var(--success); margin-bottom: 8px }
+.dim { color: var(--workspace-muted) }
+.good { color: var(--success) }
+.warning { color: var(--warning) }
+.line, .buttons, .installment { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; min-width: 0 }
+.buttons { justify-content: flex-start }
+.frame button, .dialog button { font-weight: 600; min-height: 38px; font-size: .88rem }
+.buttons button:not([class]), .card button:not([class]), .download { color: var(--accent); padding: 0 4px }
+.frame button:hover { filter: brightness(1.16) }
+.frame .remove { color: #ffb8b0; padding-inline: 5px }
+.columns { display: grid; grid-template-columns: minmax(210px, 26%) minmax(0,1fr); gap: 24px; align-items: start }
+.single { width: 100%; max-width: 860px; margin: auto }
+.login { display: grid; place-items: center; min-height: 100dvh }
+.welcome, .identity, .people, .card, .dialog { min-width: 0; padding: 20px; border-radius: 16px; background: var(--workspace-surface); border: 1px solid var(--workspace-border) }
+.welcome { width: min(100%, 460px); justify-self: center; display: grid; gap: 16px; margin-block: 6vh }
+.people { padding: 12px }
+.people h2 { display: flex; justify-content: space-between; padding: 5px 9px 12px; color: var(--workspace-muted); font-size: .9rem }
+.people button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 8px; text-align: left; border: 1px solid transparent }
+.people button b { font-size: .78rem; display: grid; place-content: center; border-radius: 50%; background: var(--workspace-inset); width: 38px; height: 38px; flex: none; color: var(--success) }
+.people small { display: block; color: var(--workspace-muted); font-weight: 400; font-size: .8rem }
+.people [aria-pressed=true] { border-color: #476479; background: var(--workspace-selection) }
+.detail, .identity, .card, .record, .fields { display: grid; gap: 14px; min-width: 0; align-content: start }
+.identity { background: linear-gradient(110deg,#1b3037,#19262d); gap: 12px }
+.identity h2 { font-size: 1.5rem }
+.month { display: flex; gap: 6px; align-items: center; padding-top: 12px; border-top: 1px solid var(--workspace-border) }
+.month button, .icon { padding: 0 12px; background: var(--workspace-inset); color: var(--accent) }
+.month button:first-child, .month button:nth-child(3), .icon { font-size: 1.4rem }
+.month input, .month select { min-width: 0; padding: 6px 8px; background: var(--workspace-inset); width: 82px; height: 38px }
+.month select { width: 142px; text-transform: capitalize }
+.tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--workspace-border) }
+.tabs button { border-radius: 0; padding: 10px 2px; border-bottom: 2px solid transparent; color: var(--workspace-muted) }
+.tabs button[aria-pressed=true] { color: var(--accent); border-color: currentColor }
+.stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,46%),1fr)); gap: 9px }
+.stats div { padding: 14px; display: grid; gap: 6px; background: var(--workspace-inset); border-radius: 12px; border: 1px solid var(--workspace-border) }
+.stats span { font-size: .8rem; color: var(--workspace-muted) }
+.stats strong { font-size: 1.1rem; font-variant-numeric: tabular-nums; align-self: end }
+.stats div:first-child strong { color: var(--success) }
+.card { gap: 8px; padding: 14px 18px }
+.record, .installment { padding-top: 10px; border-top: 1px solid var(--workspace-border); gap: 6px }
+.installment { padding: 10px; font-size: .9rem }
+.installment[data-current=true] { background: var(--workspace-selection); border-radius: 8px }
+.installment > div:last-child { text-align: right; margin-left: auto }
+.download { text-align: left; overflow-wrap: anywhere; min-width: 0; justify-self: start; max-width: 100% }
+.dialog { color: var(--workspace-ink); width: min(calc(100vw - 24px), 520px); margin: auto; max-height: 92dvh; overflow-y: auto }
+.dialog::backdrop { background: #060f16bf; backdrop-filter: blur(4px) }
+.dialog .fields { margin-top: 14px }
+.fields label { display: grid; gap: 6px; font-size: .85rem; color: var(--workspace-muted); min-width: 0 }
+.fields .inline { display: flex; align-items: center; gap: 10px }
+.fields input:not([type=checkbox]), .fields textarea, .fields select { display: block; width: 100%; min-width: 0; padding: 9px 10px; background: var(--workspace-inset); color: var(--workspace-ink); min-height: 44px; border: 1px solid var(--workspace-control-border); font-size: 1rem }
+.fields input[type=file] { font-size: .9rem }
+.fields input::file-selector-button { color: var(--accent); margin-right: 10px; cursor: pointer }
+.fields input:read-only:not([type=file]) { color: var(--workspace-muted) }
+.fields .buttons { justify-content: flex-end; margin-top: 4px }
+.two { display: grid; gap: 12px; grid-template-columns: repeat(2,minmax(0,1fr)) }
+@media(max-width: 740px) {
+  .columns { grid-template-columns: minmax(0,1fr); gap: 12px }
+  .frame { gap: 15px; grid-template-columns: minmax(0,1fr) }
+  .people { padding: 0; border: 0; background: transparent }
+  .people h2 { display: none }
+  .people > div { display: flex; overflow: auto; gap: 7px; scrollbar-width: thin }
+  .people button { flex: 0 0 auto; max-width: 205px; width: auto; padding: 8px; background: var(--workspace-surface) }
+  .people button b { width: 32px; height: 32px }
+  .tabs { gap: 4px; justify-content: space-between }
+  .tabs button { font-size: clamp(.72rem,3.4vw,.87rem); padding-inline: 0 }
+  .stats div { padding: 11px }
+  .stats strong { font-size: 1rem }
+  .identity, .card { padding: 13px }
+  .month select { flex: 1; padding: 3px }
+  .month input { width: 62px; padding: 3px; appearance: textfield }
+  .month input::-webkit-inner-spin-button { display: none }
+  .month button { padding-inline: 9px }
+}
+@media(max-width: 460px) { .two { grid-template-columns: minmax(0,1fr) } }

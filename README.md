@@ -465,6 +465,57 @@ POCKETBASE_LEGACY_FALLBACK=true
 Set `POCKETBASE_LEGACY_FALLBACK=false` after the stabilization period. Do not
 delete the legacy record until a separate archival change has been approved.
 
+## Personal al cuidado de Elita
+
+Desde **Inicio → Personal al cuidado de Elita** (`/elita`), cada titular del
+área Espacio personal administra sus propias fichas. Los registros y los
+archivos se guardan separados del resto del espacio y de las herramientas MCP.
+
+1. Agregá una persona y elegí **Mensual con recibo** o **Por hora**. La
+   tarifa habitual es opcional y sirve para completar jornadas nuevas.
+2. Elegí un mes. En **Comprobantes** podés adjuntar los recibos de sueldo y
+   los pagos de cargas sociales que generaste afuera. Registrá cada
+   transferencia por su importe, fecha real y mes al que corresponde. Podés
+   adjuntar el archivo más tarde desde **Editar**. Se admiten archivos PDF,
+   JPG, PNG y WebP de hasta 10 MB cada uno.
+3. En **Horas**, indicá fecha, horas, minutos y tarifa en pesos argentinos. Se
+   redondea cada jornada a centavos y se conserva su tarifa original. Para
+   personal por hora, el saldo mensual compara las jornadas con las
+   transferencias del período. Los importes de los recibos y cargas sociales
+   se muestran por separado para evitar contabilizar pagos dos veces.
+4. En **Licencias** se cuentan días corridos, incluidos ambos extremos,
+   separados por mes y año. Se impiden superposiciones. Los totales describen
+   lo registrado, sin calcular derechos ni saldos legales.
+5. En **Cuotas** ingresá el total de la compra y el primer mes. Los centavos
+   sobrantes se reparten entre las primeras cuotas. Registrá la fecha de
+   cada devolución o corregila. No se modifica el sueldo ni Finanzas.
+
+### Acceso personal de consulta
+
+En cada ficha, usá **Dar acceso**, ingresá el DNI y elegí **Generar enlace**.
+Copiá el enlace y compartilo en privado con su titular. Quien lo recibe abre
+`/mi-legajo` desde ese enlace y escribe únicamente el DNI. Puede consultar
+los datos y notas de su ficha, recorrer los meses y descargar sus archivos.
+No se crean cuentas de Epixodo ni se envían mensajes automáticamente.
+
+El enlace contiene un secreto en el fragmento de la URL. Evitá compartirlo
+en grupos o junto con el DNI. Si se pierde, **Gestionar acceso** permite
+renovarlo o revocarlo. Ambas acciones invalidan el enlace y las sesiones
+anteriores. Archivar una ficha revoca el acceso y conserva el historial.
+El cierre de sesión quita la cookie del dispositivo. La sesión vence a las
+ocho horas. La aplicación verifica el DNI mediante scrypt con sal individual
+y limita los intentos a cinco por enlace cada 15 minutos en cada proceso.
+
+La primera escritura crea la colección privada `elita_records` con las
+credenciales administrativas de PocketBase configuradas en el servidor.
+Todas sus reglas de acceso público quedan cerradas. El campo de archivos
+requiere token de PocketBase. Epixodo autoriza y transmite cada descarga
+sin entregar ese token al navegador. Incluí los archivos de PocketBase en
+las copias de seguridad y serví la aplicación por HTTPS.
+
+Ejecutá `npm run test:elita` para comprobar cálculos, validación y aislamiento
+de legajos con datos de prueba.
+
 ## Epi Pocket en la pantalla externa
 
 Abrí **Inicio → Epi Pocket** o `/pocket`. En Android también podés mantener

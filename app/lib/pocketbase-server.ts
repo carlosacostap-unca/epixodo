@@ -76,7 +76,8 @@ export async function pocketBaseRequest<T>(
   options: PocketBaseRequestOptions = {},
 ): Promise<T> {
   const url = new URL(apiPath, `${getPocketBaseUrl()}/`);
-  const headers: HeadersInit = options.body ? { "Content-Type": "application/json" } : {};
+  const multipart = options.body instanceof FormData ? options.body : undefined;
+  const headers: HeadersInit = options.body && !multipart ? { "Content-Type": "application/json" } : {};
 
   if (options.auth !== false) {
     const token = await getPocketBaseToken();
@@ -86,7 +87,7 @@ export async function pocketBaseRequest<T>(
   const response = await fetch(url, {
     method: options.method ?? "GET",
     headers,
-    body: options.body ? JSON.stringify(options.body) : undefined,
+    body: multipart ?? (options.body ? JSON.stringify(options.body) : undefined),
     cache: "no-store",
   });
   const text = await response.text();
@@ -103,6 +104,17 @@ export async function pocketBaseRequest<T>(
   }
 
   return payload as T;
+}
+
+// Keep the short-lived file token on the server. Callers must authorize the record first.
+export async function protectedPocketBaseFile(collection: string, id: string, filename: string) {
+  const { token } = await pocketBaseRequest<{ token: string }>("/api/files/token", { method: "POST" });
+  const path = [collection, id, filename].map(encodeURIComponent).join("/");
+  const url = new URL("/api/files/" + path, getPocketBaseUrl());
+  url.searchParams.set("token", token);
+  const response = await fetch(url, { cache: "no-store", redirect: "error" });
+  if (!response.ok || !response.body) throw new Error("No se pudo descargar el comprobante.");
+  return response.body;
 }
 
 async function getPocketBaseToken() {
