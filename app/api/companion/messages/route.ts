@@ -7,7 +7,8 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const user = await getAuthenticatedUser();
   if (!user) return Response.json({ error: "Necesitás iniciar sesión." }, { status: 401 });
-  if (!user.policy.areas.includes("companion")) return forbidden();
+  const owner = request.headers.get("X-Workspace-Owner");
+  if (!user.policy.areas.includes("companion") || (owner && owner !== user.id)) return forbidden();
   const payload = (await request.json().catch(() => null)) as { conversationId?: unknown; content?: unknown } | null;
   return sendCompanionMessage(user.id, payload);
 }

@@ -25,6 +25,8 @@ export default function WorkspaceNavigation({ areas, view, switchOwner }: { area
     if (active) memory.set(`navigation:${active.id}`, currentUrl);
   }, [active, currentUrl, memory]);
 
+  if (pathname === "/pocket") return null;
+
   return (
     <header className="sticky top-0 z-40 border-b border-[#294348] bg-[#101e23] text-[#e4f3ed]">
       <nav aria-label="Navegación de Epixodo" className="mx-auto grid min-h-16 max-w-[1500px] grid-cols-[minmax(0,1fr)_auto] items-center justify-between gap-x-3 px-4 sm:px-7 md:flex">

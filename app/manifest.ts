@@ -9,6 +9,10 @@ export default function manifest(): MetadataRoute.Manifest {
     lang: "es-AR",
     start_url: "/",
     scope: "/",
+    shortcuts: [{
+      name: "Epi Pocket", url: "/pocket", description: "Tus tareas en la pantalla externa",
+      icons: [{ src: "/icons/epixodo-192.png", sizes: "192x192", type: "image/png" }],
+    }],
     display: "standalone",
     background_color: "#121c21",
     theme_color: "#101e23",

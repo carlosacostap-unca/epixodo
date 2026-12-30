@@ -1,3 +1,4 @@
+import PocketEntry from "../modules/pocket/entry";
 import Link from "next/link";
 import { destinationArea, type AccessArea } from "../lib/access";
 import { modules, workspaceHref } from "../lib/module-navigation";
@@ -10,7 +11,10 @@ export default function ModuleLauncher({ areas, admin }: { areas: AccessArea[]; 
     <main className={`${ui.screen} ${styles.screen}`}>
       <div className={ui.frame}>
         <header className={`${ui.header} pb-4`}>
-          <div className={ui.heading}><h1 className={ui.title}>Inicio</h1></div>
+          <div className={ui.heading}>
+            <h1 className={ui.title}>Inicio</h1>
+            {areas.includes("workspace") && <PocketEntry />}
+          </div>
         </header>
         <div className="grid items-stretch gap-5 lg:grid-cols-[minmax(15rem,0.85fr)_minmax(0,2fr)]">
           {areas.includes("workspace") && <Link

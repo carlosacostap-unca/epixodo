@@ -423,6 +423,35 @@ POCKETBASE_LEGACY_FALLBACK=true
 Set `POCKETBASE_LEGACY_FALLBACK=false` after the stabilization period. Do not
 delete the legacy record until a separate archival change has been approved.
 
+## Epi Pocket en la pantalla externa
+
+Abrí **Inicio → Epi Pocket** o `/pocket`. En Android también podés mantener
+pulsado el ícono de la aplicación instalada y elegir **Epi Pocket** si el
+lanzador muestra los atajos. En el Razr, permití el uso de la aplicación
+o del navegador en la pantalla externa desde los ajustes de Motorola.
+
+Desde Inicio, la aplicación instalada cambia a Pocket en pantallas táctiles
+pequeñas casi cuadradas y vuelve a Inicio al desplegar el teléfono. Es una
+estimación por tamaño de ventana. Si entraste manualmente, tocá **Epixodo**
+para salir. La zona inferior derecha se reserva para las lentes y el flash.
+
+- Tocá a Epi o deslizá para recorrer las tarjetas. Tocá el título para ver
+  los detalles y **Hecha** o **Reabrir** para cambiar el estado de una tarea.
+- **Lista → Hoy** reúne tareas de hoy, atrasadas, con aviso hoy o terminadas
+  hoy, compromisos del calendario y prácticas iniciadas de Bajo e Inglés.
+  **Todas** incluye también el resto de las tareas. El contador mide tareas.
+- **Lista → Configurar avisos** abre los recordatorios existentes. Las
+  prácticas aparecen al abrir la vista y no generan notificaciones nuevas.
+- Mantené pulsado a Epi para dictar o tocá el micrófono para escribir, dictar
+  o escuchar la tarjeta. El navegador puede usar su servicio remoto de voz.
+  Revisá el texto y elegí **+ Tarea hoy** o **Compañía**. Esta última opción
+  requiere permiso, guarda la charla en Compañía y lee la respuesta en voz
+  alta cuando hay síntesis disponible. Solo se envía el texto que confirmás.
+- Si hay cambios pendientes, esperá la sincronización. Si falla, consultá
+  **Lista** y tocá la flecha circular para reintentar.
+
+`npm run test:pocket` prueba el orden, las fechas y las tarjetas de práctica.
+
 ## Instalación en Android y recordatorios de tareas
 
 En Chrome para Android, abrí Epixodo por HTTPS y elegí **⋮ → Instalar y crear acceso directo → Instalar**. Iniciá sesión y abrí **Módulos → Recordatorios** para activar o desactivar los avisos de ese dispositivo.
