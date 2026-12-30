@@ -291,6 +291,30 @@ Podés verificar el acceso, los permisos y la revocación con `npm run test:acce
 La prueba usa datos locales y ejecuta las mismas operaciones con los clientes
 oficiales v1 y v2. Para probar solo MCP `2026-07-28`, usá `npm run test:access:mcp`.
 
+#### Tareas interactivas con MCP Apps
+
+En un cliente compatible con MCP Apps, pedile al agente «Mostrame mis tareas»
+con la herramienta `list_tasks`. La vista permite filtrar por estado, desplegar
+las notas y actualizar la lista. Los clientes de texto siguen recibiendo el
+mismo arreglo JSON de tareas.
+
+En **Inicio → Mi agente MCP → Acciones de mi agente**, habilitá la consulta
+de tareas (`list_tasks`). Para completar y reabrir, habilitá también **Cambiar
+estado, completar y reabrir tareas** (`task_status`). La vista queda en modo
+de lectura cuando el cliente no permite llamar a herramientas o no entrega
+los metadatos de edición. Si cambiaste permisos, actualizá la lista o volvé
+a pedirla al agente.
+
+El recurso `ui://epixodo/tasks-v1.html` se entrega por MCP sin claves ni
+datos personales incrustados. La vista pide al cliente que ejecute
+`manage_workspace` con la versión leída de la tarea y vuelve a consultar
+`list_tasks` después de cada intento. Reabrir devuelve la tarea a Pendiente.
+El servidor comprueba los permisos en cada petición.
+
+`npm run dev`, `npm run build` y `npm run test:access:mcp` empaquetan la vista
+de `mcp-apps/tasks/` en `build/mcp-tasks.html`. Si editás la vista con el servidor
+ya iniciado, ejecutá `npm run build:tasks-app` y abrí una nueva vista en el cliente.
+
 Epixodo requires an authenticated PocketBase user before showing or synchronizing
 the workspace. Create the first account from the PocketBase administration UI.
 After granting it administration with `schema:access`, you can create subsequent

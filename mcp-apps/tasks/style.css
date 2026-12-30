@@ -1,0 +1,65 @@
+:root {
+  color-scheme: light;
+  --paper: #fff; --ink: #142338; --muted: #53667e; --line: #dde5ef;
+  --accent: #205ac2; --done: #087654; --warn: #ad421a; --soft: #eef4ff;
+  font: 15px/1.4 var(--font-sans, system-ui, sans-serif);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0b1624; --ink: #eaf1fb; --muted: #abbed6; --line: #283c55;
+  --accent: #82afff; --done: #63d3a5; --warn: #ffc185; --soft: #192d46;
+}
+* { box-sizing: border-box }
+body, h1, ul, p { margin: 0 }
+body { background: var(--paper); color: var(--ink) }
+main { padding: 18px clamp(12px, 4vw, 24px) 8px }
+header, nav, li { display: flex; align-items: center; gap: 10px }
+.brand { display: block; text-transform: uppercase; letter-spacing: .16em; color: var(--accent); font-size: 10px; font-weight: 800 }
+h1 { font-size: 23px; line-height: 1.15; letter-spacing: -.04em }
+svg { width: 18px; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+.progress { width: 44px; color: var(--done); stroke-width: 3 }
+circle { stroke: var(--line); stroke-width: 4 }
+#arc { stroke: currentColor; transform: rotate(-90deg); transform-origin: center }
+#count { margin-left: auto; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums }
+button, input, summary { cursor: pointer }
+button { background: none; border: none; padding: 0; color: var(--muted); font: inherit; font-weight: 600 }
+:disabled { cursor: default }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+#refresh { border-radius: 50%; padding: 9px; color: var(--accent); background: var(--soft) }
+#refresh:disabled { opacity: .5 }
+nav { margin-top: 12px; gap: 22px; border-bottom: 1px solid var(--line) }
+nav button { font-size: 14px; padding: 9px 1px; border-bottom: 2px solid transparent }
+nav button[aria-pressed=true] { color: var(--accent); border-color: currentColor }
+ul { list-style: none; padding: 0; max-height: 370px; overflow: auto }
+li { padding: 13px 3px; align-items: flex-start; overflow-wrap: anywhere }
+li + li { border-top: 1px solid var(--line) }
+li > div { flex: 1; min-width: 0 }
+input {
+  appearance: none; width: 20px; height: 20px; margin: 1px 2px 0 0; flex: none;
+  border: 1.5px solid var(--muted); border-radius: 6px;
+}
+input:checked { background: var(--done); border-color: var(--done) }
+input:checked::after {
+  content: ""; display: block; width: 5px; height: 10px; margin: 1px auto;
+  transform: rotate(45deg); border: solid var(--paper); border-width: 0 2px 2px 0;
+}
+input:disabled { opacity: .62 }
+input:hover:enabled { border-color: var(--accent); outline: 3px solid var(--soft) }
+@media (forced-colors: active) {
+  input { appearance: auto }
+  input:checked::after { display: none }
+}
+.title { font-weight: 600 }
+.completed .title { color: var(--muted); text-decoration: line-through }
+.meta, details p, #notice { color: var(--muted); font-size: 13px }
+.meta { display: flex; flex-wrap: wrap; gap: 3px 12px; margin-top: 4px }
+.warn { color: var(--warn); font-weight: 600 }
+.state { color: var(--accent) }
+summary::marker { color: var(--accent); font-size: 11px }
+details p { white-space: pre-wrap; margin-top: 5px }
+#notice:not(:empty) { padding: 10px 0 }
+@media (max-width: 350px) {
+  .progress { width: 34px }
+  header { gap: 7px }
+  #count { font-size: 12px; max-width: 74px; text-align: right }
+}

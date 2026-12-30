@@ -1,6 +1,9 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import {
   createMcpHandler, isLegacyRequest, McpServer, ProtocolError, ProtocolErrorCode,
-  WebStandardStreamableHTTPServerTransport,
+  ResourceNotFoundError, WebStandardStreamableHTTPServerTransport,
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { authenticateAgent } from "./access-store";
@@ -101,7 +104,15 @@ export async function handleMcp(request: Request) {
 }
 
 function createAgentServer(agent: NonNullable<Awaited<ReturnType<typeof authenticateAgent>>>) {
-  const server = new McpServer({ name: "epixodo", version: "1.0.0" }, { capabilities: { tools: { listChanged: false } } });
+  // Clients cache capabilities at discovery, but grants can change between requests.
+  const server = new McpServer({ name: "epixodo", version: "1.0.0" }, {
+    capabilities: { tools: { listChanged: false }, resources: { listChanged: false } },
+  });
+  if (!agent.tools.includes("list_tasks")) {
+    server.server.setRequestHandler("resources/list", () => ({ resources: [] }));
+    server.server.setRequestHandler("resources/templates/list", () => ({ resourceTemplates: [] }));
+    server.server.setRequestHandler("resources/read", ({ params }) => { throw new ResourceNotFoundError(params.uri); });
+  }
   const { owner } = agent;
   const workspace = () => getPocketBaseWorkspace(owner);
   if (agent.tools.length === 0) {
@@ -234,11 +245,31 @@ function createAgentServer(agent: NonNullable<Awaited<ReturnType<typeof authenti
         server.registerTool(id, { description, inputSchema: z.object({ conversationId: z.string().min(1).max(160) }) },
           ({ conversationId }) => toolResult(async () => ({ deleted: await deleteCompanionConversation(owner, conversationId) })));
         break;
-      case "list_tasks":
-        server.registerTool(id, { description }, () => toolResult(async () =>
-          (await workspace()).tasks.map(({ id, title, notes, status, hacerEl, venceEl, priority }) =>
-            ({ id, title, notes, status, hacerEl, venceEl, priority }))));
+      case "list_tasks": {
+        const resourceUri = "ui://epixodo/tasks-v1.html";
+        const ui = { csp: { connectDomains: [], resourceDomains: [] }, prefersBorder: true };
+        registerAppResource(server, "Tareas de Epixodo", resourceUri, { _meta: { ui } }, async () => ({
+          contents: [{
+            uri: resourceUri, mimeType: RESOURCE_MIME_TYPE, _meta: { ui },
+            text: await readFile(join(process.cwd(), "build/mcp-tasks.html"), "utf8"),
+          }],
+        }));
+        registerAppTool(server, id, {
+          title: "Tareas de Epixodo", description, annotations: { readOnlyHint: true },
+          _meta: { ui: { resourceUri } },
+        }, async () => {
+          // Keep the original text projection. Only editable views need concurrency tokens.
+          const versions: Record<string, string> = Object.create(null);
+          const canToggle = canEditField(agent.grants, "tasks", "status");
+          const result = await toolResult(async () =>
+            (await workspace()).tasks.map(({ id, title, notes, status, hacerEl, venceEl, priority, updatedAt }) => {
+              if (canToggle) versions[id] = updatedAt;
+              return { id, title, notes, status, hacerEl, venceEl, priority };
+            }));
+          return canToggle && !result.isError ? { ...result, _meta: { "epixodo/taskVersions": versions } } : result;
+        });
         break;
+      }
       case "create_task":
         server.registerTool(id, { description, inputSchema: z.object({ title: z.string().trim().min(1).max(200), hacerEl: date.optional(), venceEl: date.optional() }) },
           (input) => toolResult(async () => {

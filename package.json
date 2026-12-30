@@ -6,11 +6,12 @@
     "node": ">=20.9.0"
   },
   "scripts": {
-    "dev": "next dev",
+    "build:tasks-app": "node scripts/build-tasks-app.mjs",
+    "dev": "npm run build:tasks-app && next dev",
     "schema:access": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types --experimental-loader ./scripts/ts-extension-loader.mjs scripts/ensure-access-schema.mjs",
-    "test:access:mcp": "node --experimental-strip-types --experimental-loader ./scripts/ts-extension-loader.mjs scripts/test-access-mcp.mjs",
+    "test:access:mcp": "npm run build:tasks-app && node --experimental-strip-types --experimental-loader ./scripts/ts-extension-loader.mjs scripts/test-access-mcp.mjs",
     "test:access": "npm run test:access:mcp -- --legacy && npm run test:access:mcp && node --experimental-strip-types --experimental-test-module-mocks --experimental-loader ./scripts/ts-extension-loader.mjs scripts/test-access-routes.mjs",
-    "build": "next build",
+    "build": "npm run build:tasks-app && next build",
     "start": "next start",
     "openspec": "openspec",
     "schema:bass": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types --experimental-loader ./scripts/ts-extension-loader.mjs scripts/ensure-bass-schema.mjs",
@@ -47,6 +48,7 @@
   },
   "dependencies": {
     "@coderline/alphatab": "1.9.0",
+    "@modelcontextprotocol/ext-apps": "^2.2.0",
     "@modelcontextprotocol/server": "^2.6.0",
     "fflate": "0.8.2",
     "next": "16.2.10",
@@ -69,6 +71,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/web-push": "^3.6.4",
+    "esbuild": "^0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.2.10",
     "fake-indexeddb": "6.2.4",

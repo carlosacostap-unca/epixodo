@@ -153,6 +153,27 @@ for (const grant of grantIds) {
 user.block_companion = false;
 user.agent_tools = delegateAll(areaIds).tools;
 assert.deepEqual(await names(), [...toolIds].sort());
+
+// Only the task list is an MCP App. The HTML must be safe for hosts to cache across users.
+const toolsWithViews = (await client.listTools()).tools.filter(tool => tool._meta?.ui?.resourceUri);
+assert.deepEqual(toolsWithViews.map(tool => tool.name), ["list_tasks"]);
+const uri = toolsWithViews[0]._meta.ui.resourceUri;
+assert.match(uri, /^ui:\/\/epixodo\/tasks-/);
+assert.equal(toolsWithViews[0]._meta["ui/resourceUri"], uri);
+const { resources: views } = await client.listResources();
+assert.deepEqual(views.map(view => view.uri), [uri]);
+const [view] = (await client.readResource({ uri })).contents;
+assert.equal(view.mimeType, "text/html;profile=mcp-app");
+assert.deepEqual(view._meta.ui.csp, { connectDomains: [], resourceDomains: [] });
+assert.ok(view.text.includes("ui/initialize") && view.text.includes("manage_workspace"));
+assert.ok(!view.text.includes(first) && !view.text.includes("Tarea MCP") && !view.text.includes(owner));
+const listForApp = () => client.callTool({ name: "list_tasks", arguments: {} });
+const initialList = await listForApp();
+const [listedTask] = JSON.parse(initialList.content[0].text);
+assert.equal(listedTask.id, tasks[0].client_id);
+assert.deepEqual(Object.keys(listedTask).sort(), ["hacerEl", "id", "notes", "priority", "status", "title", "venceEl"]);
+const version = initialList._meta["epixodo/taskVersions"][listedTask.id];
+assert.ok(version);
 async function operate(action, section, args = {}) {
   const result = await client.callTool({ name: "manage_workspace", arguments: { action, section, ...args } });
   assert.ok(!result.isError, result.content[0].text);
@@ -163,6 +184,7 @@ for (const section of Object.keys(emptyWorkspace())) {
 }
 const pending = await operate("get", "tasks", { id: tasks[0].client_id });
 assert.equal(pending.status, "pending");
+assert.equal(version, pending.updatedAt);
 const completion = await client.callTool({ name: "manage_workspace", arguments: {
   section: "tasks", action: "update", id: pending.id,
   fields: { status: "completed", completedAt: "2026-12-14T14:48:00Z" },
@@ -174,6 +196,9 @@ assert.notEqual(persisted.updatedAt, pending.updatedAt);
 assert.ok(!completion.isError, completion.content[0].text);
 assert.equal(completion.content.length, 1);
 assert.deepEqual(JSON.parse(completion.content[0].text), persisted);
+await denied("manage_workspace", { section: "tasks", action: "update", id: pending.id,
+  fields: { status: "pending" }, expectedUpdatedAt: version });
+assert.equal((await operate("get", "tasks", { id: pending.id })).status, "completed");
 const normal = await operate("update", "tasks", { id: pending.id, fields: { priority: "normal" } });
 assert.equal(normal.completedAt, persisted.completedAt);
 assert.equal(normal.id, pending.id);
@@ -312,9 +337,21 @@ assert.equal((await call("reminder_subscription", { input: { action: "status" } 
 const deniedArea = await client.callTool({ name: "manage_workspace", arguments: { section: "users", action: "list" } }).catch(() => null);
 assert.ok(deniedArea === null || deniedArea.isError);
 user.agent_selection = grantIds.filter(isReadOnly);
+const readOnlyList = await listForApp();
+assert.equal(readOnlyList._meta?.["epixodo/taskVersions"], undefined);
+assert.equal(JSON.parse(readOnlyList.content[0].text)[0].id, pending.id);
 await denied("copy_meal", { itemId: meal.id, date });
 await denied("manage_workspace", { action: "update", section: "tasks", id: tasks[0].client_id, fields: {status:"completed"} });
+user.agent_selection = ["list_tasks", "task_status"];
+const editableList = await listForApp();
+const reopen = { action: "update", section: "tasks", id: pending.id, fields: { status: "pending" },
+  expectedUpdatedAt: editableList._meta["epixodo/taskVersions"][pending.id] };
+assert.deepEqual(await operate("update", "tasks", reopen), { id: pending.id, updated: true });
+assert.equal(JSON.parse((await listForApp()).content[0].text)[0].status, "pending");
 user.agent_selection = ["task_status", "financeEntries_read"];
+assert.deepEqual((await client.listResources()).resources, []);
+await assert.rejects(client.readResource({ uri }), /Resource not found/i);
+await denied("list_tasks", {});
 assert.deepEqual(await names(), ["manage_workspace"]);
 await denied("read_finances", {});
 await denied("manage_workspace", { action: "list", section: "financeAccounts" });

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tareas de Epixodo</title>
+  <style>/* styles */</style>
+</head>
+<body>
+  <main>
+    <header>
+      <svg class="progress" viewBox="0 0 48 48" aria-hidden="true">
+        <circle cx="24" cy="24" r="20"/>
+        <circle id="arc" cx="24" cy="24" r="20" pathLength="100" stroke-dasharray="0 100"/>
+        <path d="m16 24 5 5 11-11"/>
+      </svg>
+      <div><span class="brand">Epixodo</span><h1>Tareas</h1></div>
+      <span id="count"></span>
+      <button id="refresh" aria-label="Actualizar tareas" title="Actualizar tareas" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>
+      </button>
+    </header>
+    <nav aria-label="Filtrar tareas">
+      <button aria-pressed="true" data-filter="all">Todas</button>
+      <button aria-pressed="false" data-filter="open">Activas</button>
+      <button aria-pressed="false" data-filter="done">Hechas</button>
+    </nav>
+    <ul aria-label="Tareas" id="list"></ul>
+    <p id="notice" role="status">Cargando tareas…</p>
+  </main>
+  <script>/* script */</script>
+</body>
+</html>
