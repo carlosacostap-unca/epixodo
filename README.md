@@ -280,8 +280,16 @@ cliente MCP configurá el transporte **Streamable HTTP**, la URL
 revocarla invalida la anterior. El servidor consulta los permisos actuales en
 cada petición y ejecuta las herramientas sobre los datos del titular.
 
-Podés verificar el acceso y la revocación con `npm run test:access`, que usa un
-cliente MCP del SDK oficial y datos de prueba locales.
+El servidor usa el SDK oficial v2 (`@modelcontextprotocol/server`). El mismo
+endpoint acepta MCP `2026-07-28` mediante `server/discover` y conserva
+`initialize` con respuestas JSON sin sesión para las revisiones `2025-11-25`,
+`2025-06-18`, `2025-03-26`, `2024-11-05` y `2024-10-07`. Los clientes existentes
+pueden seguir usando la misma URL y clave. En el cliente TypeScript v2, configurá
+`versionNegotiation: { mode: "auto" }` para negociar la revisión nueva.
+
+Podés verificar el acceso, los permisos y la revocación con `npm run test:access`.
+La prueba usa datos locales y ejecuta las mismas operaciones con los clientes
+oficiales v1 y v2. Para probar solo MCP `2026-07-28`, usá `npm run test:access:mcp`.
 
 Epixodo requires an authenticated PocketBase user before showing or synchronizing
 the workspace. Create the first account from the PocketBase administration UI.

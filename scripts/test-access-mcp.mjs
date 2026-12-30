@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { handleMcp } from "../app/lib/mcp-server.ts";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { Client as LegacyClient } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport as LegacyTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { POST as handleMcp } from "../app/api/mcp/route.ts";
 import { ownerKey, revokeKey, rotateKey } from "../app/lib/access-store.ts";
 import { areaIds, delegateAll, operationGrants, policyFromRecord, toolIds, validPolicy, selectedGrants, grantIds, registeredTools, isReadOnly, resources, fieldActions, fieldIds, editGrant } from "../app/lib/access.ts";
 import { recordSchemas } from "../app/lib/mcp-workspace-model.ts";
@@ -76,12 +77,56 @@ assert.equal((await handleMcp(post({origin: "https://another.test"}))).status, 4
 const first = await rotateKey(owner);
 assert.notEqual(key.digest, first);
 assert.equal((await ownerKey(owner)).owner, owner);
-const transport = new StreamableHTTPClientTransport(endpoint, {
+const legacy = process.argv.includes("--legacy");
+const Transport = legacy ? LegacyTransport : StreamableHTTPClientTransport;
+const clientInfo = { name: "access-test", version: "1.0.0" };
+if (legacy) {
+  // The v1 client always offers its newest revision. Exercise older handshakes explicitly.
+  for (const protocolVersion of ["2024-10-07", "2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"]) {
+    const rpc = async (method, params) => {
+      const response = await handleMcp(new Request(endpoint, {
+        method: "POST",
+        headers: {
+          authorization: "Bearer " + first,
+          accept: "application/json, text/event-stream",
+          "content-type": "application/json",
+          ...(method === "initialize" ? {} : { "mcp-protocol-version": protocolVersion }),
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      }));
+      assert.equal(response.status, 200, protocolVersion);
+      assert.match(response.headers.get("content-type"), /^application\/json/);
+      assert.equal(response.headers.has("mcp-session-id"), false);
+      const message = await response.json();
+      assert.equal(message.error, undefined);
+      return message.result;
+    };
+    const init = await rpc("initialize", { protocolVersion, clientInfo, capabilities: {} });
+    assert.equal(init.protocolVersion, protocolVersion);
+    const { tools } = await rpc("tools/list", {});
+    assert.deepEqual(tools.map(tool => tool.name).sort(), ["create_task", "read_review"]);
+    const result = await rpc("tools/call", { name: "read_review", arguments: { date: "2026-12-08" } });
+    assert.equal(result.isError, undefined);
+    assert.equal(result.content[0].type, "text");
+  }
+}
+const transportOptions = {
   requestInit: { headers: { Authorization: "Bearer " + first } },
   fetch: (url, init) => handleMcp(new Request(url, init)),
+};
+if (!legacy) {
+  const auto = new Client(clientInfo, { versionNegotiation: { mode: "auto" } });
+  await auto.connect(new StreamableHTTPClientTransport(endpoint, transportOptions));
+  assert.equal(auto.getNegotiatedProtocolVersion(), "2026-07-28");
+  assert.equal(auto.getProtocolEra(), "modern");
+  await auto.close();
+}
+const transport = new Transport(endpoint, transportOptions);
+const client = legacy ? new LegacyClient(clientInfo) : new Client(clientInfo, {
+  versionNegotiation: { mode: { pin: "2026-07-28" } },
 });
-const client = new Client({ name: "access-test", version: "1.0.0" });
 await client.connect(transport);
+assert.equal(transport.protocolVersion, legacy ? "2025-11-25" : "2026-07-28");
 const names = async () => (await client.listTools()).tools.map((tool) => tool.name).sort();
 assert.deepEqual(await names(), ["create_task", "read_review"]);
 await client.callTool({ name: "create_task", arguments: { title: "Tarea MCP", owner: "other-user" } });
@@ -328,4 +373,4 @@ assert.equal((await handleMcp(post({ authorization: "Bearer " + first }))).statu
 await revokeKey(owner);
 assert.equal((await handleMcp(post({ authorization: "Bearer " + second }))).status, 401);
 await client.close();
-console.log("Cliente MCP verificado: permisos efectivos, propietario, revocación y rotación.");
+console.log(`Cliente MCP ${legacy ? "v1" : "v2"} verificado: permisos efectivos, propietario, revocación y rotación.`);

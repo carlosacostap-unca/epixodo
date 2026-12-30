@@ -1,6 +1,7 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { ListToolsRequestSchema, CallToolRequestSchema, ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
+import {
+  createMcpHandler, isLegacyRequest, McpServer, ProtocolError, ProtocolErrorCode,
+  WebStandardStreamableHTTPServerTransport,
+} from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { authenticateAgent } from "./access-store";
 import { agentTools, canEditField, operations, reminderIds, shoppingActions, type AgentGrant, type AgentTool } from "./access";
@@ -65,18 +66,47 @@ async function runTool(id: AgentTool, action: () => Promise<unknown>) {
   }
 }
 
+// Allow the largest base64 audio capture plus space for the JSON-RPC envelope.
+const maxRequestBodySize = 4 * Math.ceil(MAX_CAPTURE_AUDIO_BYTES / 3) + 64 * 1024;
+
 export async function handleMcp(request: Request) {
   const origin = request.headers.get("origin");
   if (origin && origin !== new URL(request.url).origin) return new Response(null, { status: 403 });
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
   const agent = await authenticateAgent(request.headers.get("authorization"));
   if (!agent) return new Response(null, { status: 401, headers: { "WWW-Authenticate": 'Bearer realm="Epixodo"' } });
-  const server = new McpServer({ name: "epixodo", version: "1.0.0" }, { capabilities: { tools: {} } });
+
+  // The SDK's default legacy fallback streams SSE. Keep JSON for existing clients.
+  if (await isLegacyRequest(request, undefined, { maxRequestBodySize })) {
+    const server = createAgentServer(agent);
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: undefined, enableJsonResponse: true, maxRequestBodySize,
+    });
+    try {
+      await server.connect(transport);
+      return await transport.handleRequest(request);
+    } finally {
+      await server.close();
+    }
+  }
+
+  const handler = createMcpHandler(() => createAgentServer(agent), {
+    legacy: "reject", maxRequestBodySize, maxSubscriptions: 0,
+  });
+  try {
+    return await handler.fetch(request);
+  } finally {
+    await handler.close();
+  }
+}
+
+function createAgentServer(agent: NonNullable<Awaited<ReturnType<typeof authenticateAgent>>>) {
+  const server = new McpServer({ name: "epixodo", version: "1.0.0" }, { capabilities: { tools: { listChanged: false } } });
   const { owner } = agent;
   const workspace = () => getPocketBaseWorkspace(owner);
   if (agent.tools.length === 0) {
-    server.server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [] }));
-    server.server.setRequestHandler(CallToolRequestSchema, () => { throw new McpError(ErrorCode.InvalidParams, "Unknown tool"); });
+    server.server.setRequestHandler("tools/list", () => ({ tools: [] }));
+    server.server.setRequestHandler("tools/call", () => { throw new ProtocolError(ProtocolErrorCode.InvalidParams, "Unknown tool"); });
   }
 
   // The server and its tool registry are rebuilt from current grants for every request.
@@ -86,8 +116,8 @@ export async function handleMcp(request: Request) {
     switch (id) {
       case "convert_capture":
         server.registerTool(id, { description: description + ". Requiere permiso para crear en el destino. Para revisar una tarea usá update en tasks.",
-          inputSchema: { captureId: z.string().min(1).max(160), section: z.enum(["subjectEvents", "locationEntries", "expectations", "financeEntries", "financeDuePayments", "nutritionHydrationEntries", "nutritionIntakeEntries"]),
-            fields: z.record(z.string(), z.json()) } },
+          inputSchema: z.object({ captureId: z.string().min(1).max(160), section: z.enum(["subjectEvents", "locationEntries", "expectations", "financeEntries", "financeDuePayments", "nutritionHydrationEntries", "nutritionIntakeEntries"]),
+            fields: z.record(z.string(), z.json()) }) },
           (input) => toolResult(async () => {
             if (!agent.grants.includes(`${input.section}_create`)) throw new WorkspaceInputError("No se autorizó crear registros en el destino.");
             return runWorkspaceAction(owner, { action: id, ...input });
@@ -95,36 +125,36 @@ export async function handleMcp(request: Request) {
         break;
       case "payment_expense":
         server.registerTool(id, { description: description + ". Usá los campos de financeEntries para registrar el gasto.",
-          inputSchema: { paymentId: z.string().min(1).max(130), fields: recordSchemas.financeEntries.extend({ kind: z.literal("expense") }) } },
+          inputSchema: z.object({ paymentId: z.string().min(1).max(130), fields: recordSchemas.financeEntries.extend({ kind: z.literal("expense") }) }) },
           (input) => toolResult(() => runWorkspaceAction(owner, { action: id, ...input })));
         break;
       case "finance_summary":
-        server.registerTool(id, { description, inputSchema: { month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) } },
+        server.registerTool(id, { description, inputSchema: z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }) },
           ({ month }) => toolResult(async () => {
             const data = await workspace();
             return getFinanceCurrencySummaries(data.financeAccounts, data.financeEntries, month);
           }));
         break;
       case "nutrition_summary":
-        server.registerTool(id, { description, inputSchema: { date } }, ({ date }) => toolResult(async () => {
+        server.registerTool(id, { description, inputSchema: z.object({ date }) }, ({ date }) => toolResult(async () => {
           const data = await workspace();
           return getNutritionDailySummary(date, data.nutritionPlanItems, data.nutritionIntakeEntries, data.nutritionHydrationEntries, data.nutritionFoods, data.nutritionRecipes);
         }));
         break;
       case "copy_goals":
-        server.registerTool(id, { description, inputSchema: { date, goalIds: z.array(z.string().min(1).max(160)).min(1).max(200) } },
+        server.registerTool(id, { description, inputSchema: z.object({ date, goalIds: z.array(z.string().min(1).max(160)).min(1).max(200) }) },
           (input) => toolResult(() => runWorkspaceAction(owner, { action: id, ...input })));
         break;
       case "copy_meal":
-        server.registerTool(id, { description, inputSchema: { date, itemId: z.string().min(1).max(160) } },
+        server.registerTool(id, { description, inputSchema: z.object({ date, itemId: z.string().min(1).max(160) }) },
           (input) => toolResult(() => runWorkspaceAction(owner, { action: id, ...input })));
         break;
       case "consume_meal":
-        server.registerTool(id, { description, inputSchema: { itemId: z.string().min(1).max(160) } },
+        server.registerTool(id, { description, inputSchema: z.object({ itemId: z.string().min(1).max(160) }) },
           (input) => toolResult(() => runWorkspaceAction(owner, { action: id, ...input })));
         break;
       case "generate_shopping":
-        server.registerTool(id, { description, inputSchema: { startDate: date, endDate: date } },
+        server.registerTool(id, { description, inputSchema: z.object({ startDate: date, endDate: date }) },
           (input) => toolResult(() => runWorkspaceAction(owner, { action: id, ...input })));
         break;
       case "manage_workspace": {
@@ -149,7 +179,7 @@ export async function handleMcp(request: Request) {
         const audioInput = z.strictObject({ base64: z.base64().min(4).max(Math.ceil(MAX_CAPTURE_AUDIO_BYTES / 3) * 4), mimeType: z.enum(["audio/webm", "audio/mpeg", "audio/mp4", "audio/wav", "audio/ogg"]) });
         const input = !agent.grants.includes("capture_text") ? audioInput : !agent.grants.includes("capture_audio") ? textInput : z.union([textInput, audioInput]);
         server.registerTool(id, { description: "Procesar una captura con IA. Devuelve el título, notas y sugerencia.",
-          inputSchema: { input } }, ({ input }) => toolResult(async () => {
+          inputSchema: z.object({ input }) }, ({ input }) => toolResult(async () => {
             if ("text" in input) return processCaptureText(input.text);
             const bytes = Buffer.from(input.base64, "base64");
             if (bytes.byteLength > MAX_CAPTURE_AUDIO_BYTES) throw new WorkspaceInputError("El audio supera el límite de 15 MB.");
@@ -165,7 +195,7 @@ export async function handleMcp(request: Request) {
         const permitted = reminderIds.filter((op) => agent.grants.includes(`reminder_${op}`));
         const [first, ...rest] = permitted.map((op) => reminderInputs[op]);
         server.registerTool(id, { description: description + ". Acciones permitidas: " + permitted.join(", "),
-          inputSchema: { input: z.discriminatedUnion("action", [first, ...rest]) } }, ({ input }) => toolResult(async () => {
+          inputSchema: z.object({ input: z.discriminatedUnion("action", [first, ...rest]) }) }, ({ input }) => toolResult(async () => {
             if (input.action === "unregister") {
               await removePushDevice(input.deviceKey, owner);
               return { enabled: false };
@@ -185,10 +215,10 @@ export async function handleMcp(request: Request) {
         break;
       }
       case "delete_review":
-        server.registerTool(id, { description, inputSchema: { date } }, ({ date }) => toolResult(async () => ({ deleted: await deleteReview(owner, date) })));
+        server.registerTool(id, { description, inputSchema: z.object({ date }) }, ({ date }) => toolResult(async () => ({ deleted: await deleteReview(owner, date) })));
         break;
       case "send_message":
-        server.registerTool(id, { description, inputSchema: { content: z.string().trim().min(1).max(MAX_COMPANION_MESSAGE_LENGTH), conversationId: z.string().min(1).max(160).optional() } },
+        server.registerTool(id, { description, inputSchema: z.object({ content: z.string().trim().min(1).max(MAX_COMPANION_MESSAGE_LENGTH), conversationId: z.string().min(1).max(160).optional() }) },
           (input) => toolResult(async () => {
             if (!agent.grants.includes(input.conversationId ? "conversation_reply" : "conversation_start")) throw new WorkspaceInputError("No tenés permiso para enviar este mensaje.");
             const response = await sendCompanionMessage(owner, input);
@@ -197,11 +227,11 @@ export async function handleMcp(request: Request) {
           }));
         break;
       case "rename_conversation":
-        server.registerTool(id, { description, inputSchema: { conversationId: z.string().min(1).max(160), title: z.string().trim().min(1).max(MAX_COMPANION_TITLE_LENGTH) } },
+        server.registerTool(id, { description, inputSchema: z.object({ conversationId: z.string().min(1).max(160), title: z.string().trim().min(1).max(MAX_COMPANION_TITLE_LENGTH) }) },
           ({ conversationId, title }) => toolResult(() => renameCompanionConversation(owner, conversationId, normalizeCompanionTitle(title))));
         break;
       case "delete_conversation":
-        server.registerTool(id, { description, inputSchema: { conversationId: z.string().min(1).max(160) } },
+        server.registerTool(id, { description, inputSchema: z.object({ conversationId: z.string().min(1).max(160) }) },
           ({ conversationId }) => toolResult(async () => ({ deleted: await deleteCompanionConversation(owner, conversationId) })));
         break;
       case "list_tasks":
@@ -210,7 +240,7 @@ export async function handleMcp(request: Request) {
             ({ id, title, notes, status, hacerEl, venceEl, priority }))));
         break;
       case "create_task":
-        server.registerTool(id, { description, inputSchema: { title: z.string().trim().min(1).max(200), hacerEl: date.optional(), venceEl: date.optional() } },
+        server.registerTool(id, { description, inputSchema: z.object({ title: z.string().trim().min(1).max(200), hacerEl: date.optional(), venceEl: date.optional() }) },
           (input) => toolResult(async () => {
             if (process.env.POCKETBASE_NORMALIZED_WRITES === "false" || process.env.POCKETBASE_NORMALIZED_READS === "false") throw new Error("Se requiere almacenamiento normalizado.");
             const task = normalizeTaskDraft(input);
@@ -243,13 +273,13 @@ export async function handleMcp(request: Request) {
         server.registerTool(id, { description }, () => toolResult(async () => (await workspace()).expectations));
         break;
       case "read_review":
-        server.registerTool(id, { description, inputSchema: { date } }, (input) => toolResult(async () => {
+        server.registerTool(id, { description, inputSchema: z.object({ date }) }, (input) => toolResult(async () => {
           const review = await readReview(owner, input.date);
           return review && { strength: review.strength, mistake: review.mistake, next_step: review.next_step };
         }));
         break;
       case "save_review":
-        server.registerTool(id, { description, inputSchema: { date, strength: z.string().max(answerLimit), mistake: z.string().max(answerLimit), next_step: z.string().max(answerLimit) } },
+        server.registerTool(id, { description, inputSchema: z.object({ date, strength: z.string().max(answerLimit), mistake: z.string().max(answerLimit), next_step: z.string().max(answerLimit) }) },
           (input) => toolResult(async () => {
             const answers = parseReviewAnswers(input);
             if (!answers) throw new Error("Se requiere una respuesta.");
@@ -260,7 +290,7 @@ export async function handleMcp(request: Request) {
           }));
         break;
       case "list_conversations":
-        server.registerTool(id, { description: description + ". Indicá conversationId para leer los mensajes.", inputSchema: { conversationId: z.string().min(1).max(160).optional() } },
+        server.registerTool(id, { description: description + ". Indicá conversationId para leer los mensajes.", inputSchema: z.object({ conversationId: z.string().min(1).max(160).optional() }) },
           ({ conversationId }) => toolResult(async () => {
             if (!agent.grants.includes(conversationId ? "conversation_read" : "conversation_list")) throw new WorkspaceInputError("Consulta no autorizada.");
             return conversationId ? listCompanionMessages(owner, conversationId) : listCompanionConversations(owner);
@@ -269,11 +299,5 @@ export async function handleMcp(request: Request) {
     }
   }
 
-  const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-  try {
-    await server.connect(transport);
-    return await transport.handleRequest(request);
-  } finally {
-    await server.close();
-  }
+  return server;
 }
