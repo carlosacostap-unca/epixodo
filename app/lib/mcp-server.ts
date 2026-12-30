@@ -24,6 +24,8 @@ import { answerLimit, parseReviewAnswers } from "./daily-review";
 import { deleteReview, listReviewDates, readReview, saveReview } from "./daily-review-store";
 import { getPocketBaseWorkspace, pocketBaseRequest } from "./pocketbase-server";
 import { isValidDateOnly, normalizeTaskDraft } from "./tasks";
+import { selectTasks } from "./task-view";
+import { changeView, loadView, todayForTasks, viewInput } from "./mcp-task-view";
 import { logMcpError } from "./mcp-log";
 
 const date = z.string().refine(isValidDateOnly, "Usá una fecha válida AAAA-MM-DD.");
@@ -248,12 +250,20 @@ function createAgentServer(agent: NonNullable<Awaited<ReturnType<typeof authenti
         server.registerTool(id, { description, inputSchema: z.object({ conversationId: z.string().min(1).max(160) }) },
           ({ conversationId }) => toolResult(async () => ({ deleted: await deleteCompanionConversation(owner, conversationId) })));
         break;
+      case "task_view_preferences":
+        server.registerTool(id, {
+          description: "Preferencias de tareas de esta cuenta. get consulta. Solo si el usuario pide recordar o usar siempre, usá save con las opciones a guardar. Conserva las demás. reset restaura los valores iniciales. Después llamá list_tasks sin parámetros para mostrar la vista.",
+          inputSchema: viewInput.extend({ action: z.enum(["get", "save", "reset"]) }),
+          annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+        }, ({ action, ...input }) => toolResult(() => changeView(owner, action, input, agent.grants.includes("subjects_read"))));
+        break;
       case "list_tasks": {
-        const resourceUri = "ui://epixodo/tasks-v2.html";
+        const resourceUri = "ui://epixodo/tasks-v3.html";
         const ui = { csp: { connectDomains: [], resourceDomains: [] }, prefersBorder: true };
         // Hosts may cache both the HTML by URI and the previous tool definition.
-        for (const uri of [resourceUri, "ui://epixodo/tasks-v1.html"]) {
-          registerAppResource(server, uri === resourceUri ? "Tareas de Epixodo" : "Tareas de Epixodo (compatibilidad)", uri, { _meta: { ui } }, async () => ({
+        for (const uri of [resourceUri, "ui://epixodo/tasks-v2.html", "ui://epixodo/tasks-v1.html"]) {
+          const label = uri === resourceUri ? "Tareas de Epixodo" : "Tareas de Epixodo (compatibilidad)";
+          registerAppResource(server, label, uri, { _meta: { ui } }, async () => ({
             contents: [{
               uri, mimeType: RESOURCE_MIME_TYPE, _meta: { ui },
               text: await readFile(join(process.cwd(), "build/mcp-tasks.html"), "utf8"),
@@ -261,18 +271,26 @@ function createAgentServer(agent: NonNullable<Awaited<ReturnType<typeof authenti
           }));
         }
         registerAppTool(server, id, {
-          title: "Tareas de Epixodo", description, annotations: { readOnlyHint: true },
+          title: "Tareas de Epixodo",
+          description: "Mostrá las tareas en la vista interactiva solicitada. Sin argumentos aplica las preferencias guardadas. Los parámetros las reemplazan solo en esta consulta. Para ver todas usá status, priority y period en all. Para recordar cambios usá task_view_preferences si está disponible.",
+          inputSchema: viewInput, annotations: { readOnlyHint: true },
           _meta: { ui: { resourceUri } },
-        }, async () => {
-          // Keep the original text projection. Only editable views need concurrency tokens.
+        }, async input => {
           const versions: Record<string, string> = Object.create(null);
           const canToggle = canEditField(agent.grants, "tasks", "status");
-          const result = await toolResult(async () =>
-            (await workspace()).tasks.map(({ id, title, notes, status, hacerEl, venceEl, priority, updatedAt }) => {
-              if (canToggle) versions[id] = updatedAt;
-              return { id, title, notes, status, hacerEl, venceEl, priority };
-            }));
-          return canToggle && !result.isError ? { ...result, _meta: { "epixodo/taskVersions": versions } } : result;
+          const subjects = agent.grants.includes("subjects_read");
+          const meta: Record<string, unknown> = {};
+          const result = await toolResult(async () => {
+            const [data, settings] = await Promise.all([workspace(), loadView(owner, input, subjects)]);
+            const today = todayForTasks();
+            meta["epixodo/taskView"] = { settings, today, subjects, canSave: agent.tools.includes("task_view_preferences") };
+            return selectTasks(data, settings, today).map(({ row, updatedAt }) => {
+              if (canToggle) versions[row.id] = updatedAt;
+              return row;
+            });
+          });
+          if (canToggle) meta["epixodo/taskVersions"] = versions;
+          return result.isError ? result : { ...result, _meta: meta };
         });
         break;
       }

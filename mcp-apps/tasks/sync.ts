@@ -1,7 +1,8 @@
 import type { CallToolResult } from "@modelcontextprotocol/client";
 import type { Task } from "../../app/lib/tasks";
+import type { TaskRow } from "../../app/lib/task-view";
 
-export type Row = Pick<Task, "id" | "title" | "notes" | "status" | "hacerEl" | "venceEl" | "priority">;
+export type Row = TaskRow;
 type Toggle = "completed" | "pending";
 type Write = { id: string; status: Toggle; expectedUpdatedAt: string };
 type Tools = {
@@ -43,7 +44,9 @@ export class TaskSync {
       throw new Error();
     }
     // Sort only on load. Rows must not jump under the pointer between clicks.
-    this.rows = rows.sort((a, b) => Number(a.status === "completed") - Number(b.status === "completed"));
+    const meta = result._meta?.["epixodo/taskView"] as { settings?: { sortBy?: string } } | undefined;
+    const order = meta?.settings?.sortBy;
+    this.rows = order && order !== "default" ? rows : rows.sort((a, b) => Number(a.status === "completed") - Number(b.status === "completed"));
     const tokens = canCall && result._meta?.["epixodo/taskVersions"];
     this.versions.clear();
     if (tokens && typeof tokens === "object") {

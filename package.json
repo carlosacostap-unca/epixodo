@@ -10,7 +10,7 @@
     "dev": "npm run build:tasks-app && next dev",
     "schema:access": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types --experimental-loader ./scripts/ts-extension-loader.mjs scripts/ensure-access-schema.mjs",
     "test:access:mcp": "npm run build:tasks-app && node --experimental-strip-types --experimental-loader ./scripts/ts-extension-loader.mjs scripts/test-access-mcp.mjs",
-    "test:access": "node --experimental-strip-types scripts/test-mcp-task-sync.mjs && npm run test:access:mcp -- --legacy && npm run test:access:mcp && node --experimental-strip-types --experimental-test-module-mocks --experimental-loader ./scripts/ts-extension-loader.mjs scripts/test-access-routes.mjs",
+    "test:access": "node --experimental-strip-types --test scripts/test-mcp-task-sync.mjs scripts/test-task-view.mjs && npm run test:access:mcp -- --legacy && npm run test:access:mcp && node --experimental-strip-types --experimental-test-module-mocks --experimental-loader ./scripts/ts-extension-loader.mjs scripts/test-access-routes.mjs",
     "build": "npm run build:tasks-app && next build",
     "start": "next start",
     "openspec": "openspec",

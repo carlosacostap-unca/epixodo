@@ -22,10 +22,26 @@
     </header>
     <nav aria-label="Filtrar tareas">
       <button aria-pressed="true" data-filter="all">Todas</button>
-      <button aria-pressed="false" data-filter="open">Activas</button>
-      <button aria-pressed="false" data-filter="done">Hechas</button>
+      <button aria-pressed="false" data-filter="pending">Activas</button>
+      <button aria-pressed="false" data-filter="completed">Hechas</button>
+      <button id="configure" aria-expanded="false" aria-controls="options">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
+        Vista
+      </button>
     </nav>
-    <ul aria-label="Tareas" id="list"></ul>
+    <section id="options" hidden aria-label="Personalizar tareas">
+      <div id="fields"></div>
+      <div class="actions">
+        <button id="reset">Restablecer</button>
+        <button id="apply">Aplicar</button>
+        <button id="remember">Recordar</button>
+      </div>
+      <p id="help"></p>
+    </section>
+    <div id="summary"></div>
+    <div id="calendar" hidden></div>
+    <div id="list" aria-label="Tareas"></div>
+    <p id="empty" hidden></p>
     <p id="notice" role="status">Cargando tareas…</p>
   </main>
   <script>/* script */</script>

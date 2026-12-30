@@ -17,6 +17,7 @@ export const agentTools = {
   generate_shopping: { area: "workspace", label: "Generar una lista de compras desde el plan" },
   finance_summary: { area: "workspace", label: "Consultar saldos y totales mensuales por moneda" },
   nutrition_summary: { area: "workspace", label: "Consultar el resumen nutricional diario" },
+  task_view_preferences: { area: "workspace", label: "Preferencias de la vista de tareas" },
   list_tasks: { area: "workspace", label: "Consultar tareas" },
   create_task: { area: "workspace", label: "Crear tareas" },
   read_finances: { area: "workspace", label: "Consultar finanzas" },
@@ -76,7 +77,7 @@ export type Operation = typeof operations[number];
 
 // These fields have their own permissions when editing an existing record.
 export const fieldActions = {
-  task_status: ["tasks", "Cambiar estado, completar y reabrir tareas", ["status", "completedAt"]],
+  task_status: ["tasks", "Completar, reabrir y cambiar el estado de tareas. Con consulta, también recordar la vista", ["status", "completedAt"]],
   task_priority: ["tasks", "Cambiar la prioridad", ["priority"]],
   task_schedule: ["tasks", "Programar tareas y cambiar vencimientos", ["hacerEl", "venceEl"]],
   task_assignment: ["tasks", "Vincular tareas con asuntos, fases y entregables", ["subjectIds", "phaseId", "deliverableId"]],
@@ -172,6 +173,7 @@ export const aggregateReads = {
 export function registeredTools(grants: AgentGrant[]) {
   const enabled = new Set(grants);
   return toolIds.filter((id) => {
+    if (id === "task_view_preferences") return enabled.has("list_tasks") && enabled.has("task_status");
     if (id === "manage_workspace") return [...workspaceGrants, ...fieldIds, ...shoppingActions].some((grant) => enabled.has(grant));
     if (id in combinedTools) return combinedTools[id as keyof typeof combinedTools].some((grant) => enabled.has(grant));
     if (id in aggregateReads) {

@@ -294,20 +294,51 @@ oficiales v1 y v2. Para probar solo MCP `2026-07-28`, usá `npm run test:access:
 #### Tareas interactivas con MCP Apps
 
 En un cliente compatible con MCP Apps, pedile al agente «Mostrame mis tareas»
-con la herramienta `list_tasks`. La vista permite filtrar por estado, desplegar
-las notas y actualizar la lista. Los clientes de texto siguen recibiendo el
-mismo arreglo JSON de tareas.
+con la herramienta `list_tasks`. Para personalizarla podés decirle, por ejemplo,
+«Mostrame esta semana en calendario» o «De ahora en más, mostrame las activas
+por fecha, agrupadas por materia, en formato compacto».
 
-En **Inicio → Mi agente MCP → Acciones de mi agente**, habilitá la consulta
-de tareas (`list_tasks`). Para completar y reabrir, habilitá también **Cambiar
-estado, completar y reabrir tareas** (`task_status`). La vista queda en modo
-de lectura cuando el cliente no permite llamar a herramientas o no entrega
-los metadatos de edición. Si cambiaste permisos, actualizá la lista o volvé
-a pedirla al agente.
+- **Vista → Aplicar** cambia la consulta actual. **Recordar** guarda la vista en
+  tu cuenta de Epixodo. **Restablecer** elimina la preferencia.
+- En **Inicio → Mi agente MCP → Acciones de mi agente**, habilitá la consulta
+  de tareas (`list_tasks`). Para recordar la vista, completar y reabrir, habilitá
+  también el cambio de estado (`task_status`). Para agrupar por materia, activá
+  la consulta de Asuntos en Planificación (`subjects_read`). Si una tarea tiene
+  varias materias aparece en cada grupo y se cuenta una sola vez.
+- En el calendario, tocá un día para ver sus tareas y usá **Sin fecha** para
+  las que no tienen programación ni vencimiento. En Kanban, deslizá el tablero
+  horizontalmente para ver las cuatro columnas de estado.
 
-El recurso `ui://epixodo/tasks-v2.html` se entrega por MCP sin claves ni
-datos personales incrustados. La URI anterior sigue disponible para clientes
-que conservan la definición previa. Abrí una vista nueva para cargar los cambios.
+`list_tasks` acepta parámetros opcionales. Las opciones explícitas se aplican
+solo a esa consulta y se combinan con las preferencias anteriores.
+
+| Parámetro | Valores |
+| --- | --- |
+| `view` | `list`, `compact`, `kanban`, `calendar` |
+| `status` | `all`, `pending` (todas las activas), `unstarted`, `in_progress`, `waiting`, `completed` |
+| `period` | `all`, `today`, `tomorrow`, `this_week`, `next_week`, `this_month`, `overdue`, `undated` |
+| `priority` | `all`, `high`, `normal`, `low` |
+| `sortBy` | `default`, `date`, `priority`, `title` |
+| `groupBy` | `none`, `subject`, `priority`, `status`, `date` |
+
+La fecha es «Hacer el» o, en su defecto, el vencimiento. Para atrasadas
+se prioriza el vencimiento. Las semanas van de lunes a domingo según
+`APP_TIMEZONE` (por defecto, `America/Argentina/Buenos_Aires`). Los períodos
+relativos se recalculan en cada consulta. La respuesta de texto conserva el
+arreglo JSON de tareas filtradas y ordenadas. Solo la agrupación por materia
+agrega el campo `subjects` con los nombres autorizados.
+
+La herramienta `task_view_preferences` acepta `action` con `get`, `save` o
+`reset`. Con `save`, indicá las opciones que querés cambiar. Después llamá
+`list_tasks` sin argumentos para mostrar el resultado. Al guardar por primera
+vez, el servidor crea la colección privada `mcp_task_views` en PocketBase con
+una configuración por titular. Usa las credenciales de administración ya
+configuradas. La preferencia se conserva al cambiar la clave MCP.
+
+El recurso `ui://epixodo/tasks-v3.html` se entrega por MCP sin claves ni
+datos personales incrustados. Las URI anteriores siguen disponibles. Abrí
+una vista nueva para cargar los cambios. Si el cliente conserva el esquema
+anterior, actualizá las herramientas de la conexión MCP.
 
 El tilde y el contador cambian al instante. Podés seguir marcando tareas
 mientras se muestra «Guardando…». Esperá a que termine antes de cerrar la
