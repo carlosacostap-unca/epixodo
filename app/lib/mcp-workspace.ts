@@ -19,6 +19,17 @@ export const workspaceInput = z.strictObject({
 });
 type Input = z.output<typeof workspaceInput>;
 export class WorkspaceInputError extends Error {}
+// Keep the tool's text response unchanged. Only list_tasks clients can receive
+// the saved status and version needed for another edit in the interactive view.
+export class TaskStatusUpdate {
+  readonly value: unknown;
+  readonly receipt: { id: string; status: string; updatedAt: string };
+  constructor(value: unknown, { id, status, updatedAt }: WorkspaceData["tasks"][number]) {
+    this.value = value;
+    this.receipt = { id, status, updatedAt };
+  }
+}
+
 export class SavedWithWarning {
   readonly value: unknown;
   readonly verified: boolean;
@@ -208,8 +219,13 @@ export async function operateWorkspace(owner: string, input: Input, grants: Agen
     const target = { ...input, id };
     return saveAgentWorkspace(owner, workspace, (saved) => {
       if (input.action === "delete") return { deleted: true };
-      if (input.action === "update" && !grants.includes(`${input.section}_read`)) return { updated: true, id };
-      return findRow(saved, target);
+      const value = input.action === "update" && !grants.includes(`${input.section}_read`)
+        ? { updated: true, id } : findRow(saved, target);
+      if (input.section === "tasks" && input.action === "update" && input.fields?.status && grants.includes("list_tasks")) {
+        const task = saved.tasks.find(row => row.id === id);
+        if (task) return new TaskStatusUpdate(value, task);
+      }
+      return value;
     }, target);
   });
 }

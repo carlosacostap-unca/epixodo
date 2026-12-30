@@ -32,7 +32,8 @@ nav button { font-size: 14px; padding: 9px 1px; border-bottom: 2px solid transpa
 nav button[aria-pressed=true] { color: var(--accent); border-color: currentColor }
 ul { list-style: none; padding: 0; max-height: 370px; overflow: auto }
 li { padding: 13px 3px; align-items: flex-start; overflow-wrap: anywhere }
-li + li { border-top: 1px solid var(--line) }
+[hidden] { display: none }
+li:not([hidden]) ~ li { border-top: 1px solid var(--line) }
 li > div { flex: 1; min-width: 0 }
 input {
   appearance: none; width: 20px; height: 20px; margin: 1px 2px 0 0; flex: none;

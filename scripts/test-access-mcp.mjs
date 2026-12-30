@@ -158,12 +158,14 @@ assert.deepEqual(await names(), [...toolIds].sort());
 const toolsWithViews = (await client.listTools()).tools.filter(tool => tool._meta?.ui?.resourceUri);
 assert.deepEqual(toolsWithViews.map(tool => tool.name), ["list_tasks"]);
 const uri = toolsWithViews[0]._meta.ui.resourceUri;
-assert.match(uri, /^ui:\/\/epixodo\/tasks-/);
+assert.equal(uri, "ui://epixodo/tasks-v2.html");
 assert.equal(toolsWithViews[0]._meta["ui/resourceUri"], uri);
 const { resources: views } = await client.listResources();
-assert.deepEqual(views.map(view => view.uri), [uri]);
+const previousUri = "ui://epixodo/tasks-v1.html";
+assert.deepEqual(views.map(view => view.uri), [uri, previousUri]);
 const [view] = (await client.readResource({ uri })).contents;
 assert.equal(view.mimeType, "text/html;profile=mcp-app");
+assert.equal((await client.readResource({ uri: previousUri })).contents[0].text, view.text);
 assert.deepEqual(view._meta.ui.csp, { connectDomains: [], resourceDomains: [] });
 assert.ok(view.text.includes("ui/initialize") && view.text.includes("manage_workspace"));
 assert.ok(!view.text.includes(first) && !view.text.includes("Tarea MCP") && !view.text.includes(owner));
@@ -195,6 +197,9 @@ assert.equal(persisted.completedAt, "2026-12-14T14:48:00.000Z");
 assert.notEqual(persisted.updatedAt, pending.updatedAt);
 assert.ok(!completion.isError, completion.content[0].text);
 assert.equal(completion.content.length, 1);
+assert.deepEqual(completion._meta["epixodo/taskUpdate"], {
+  id: pending.id, status: "completed", updatedAt: persisted.updatedAt,
+});
 assert.deepEqual(JSON.parse(completion.content[0].text), persisted);
 await denied("manage_workspace", { section: "tasks", action: "update", id: pending.id,
   fields: { status: "pending" }, expectedUpdatedAt: version });
@@ -236,10 +241,12 @@ async function simulateSaveFault(fault) {
 }
 const rejected = await simulateSaveFault("reject");
 assert.equal(rejected.result.isError, true);
+assert.equal(rejected.result._meta?.["epixodo/taskUpdate"], undefined);
 assert.match(rejected.logs, /Injected write rejection/);
 assert.equal((await operate("get", "tasks", { id: pending.id })).status, "pending");
 const recovered = await simulateSaveFault("transient");
 assert.ok(!recovered.result.isError);
+assert.equal(recovered.result._meta?.["epixodo/taskUpdate"], undefined);
 assert.match(recovered.logs, /Injected readback failure/);
 assert.deepEqual(JSON.parse(recovered.result.content[0].text), await operate("get", "tasks", { id: pending.id }));
 const notice = JSON.parse(recovered.result.content[1].text);
@@ -346,8 +353,16 @@ user.agent_selection = ["list_tasks", "task_status"];
 const editableList = await listForApp();
 const reopen = { action: "update", section: "tasks", id: pending.id, fields: { status: "pending" },
   expectedUpdatedAt: editableList._meta["epixodo/taskVersions"][pending.id] };
-assert.deepEqual(await operate("update", "tasks", reopen), { id: pending.id, updated: true });
-assert.equal(JSON.parse((await listForApp()).content[0].text)[0].status, "pending");
+const reopened = await client.callTool({ name: "manage_workspace", arguments: reopen });
+assert.deepEqual(JSON.parse(reopened.content[0].text), { id: pending.id, updated: true });
+const afterReopen = await listForApp();
+assert.equal(JSON.parse(afterReopen.content[0].text)[0].status, "pending");
+const receipt = reopened._meta["epixodo/taskUpdate"];
+assert.deepEqual(receipt, { id: pending.id, status: "pending", updatedAt: afterReopen._meta["epixodo/taskVersions"][pending.id] });
+const toggleAgain = { ...reopen, fields: { status: "completed" }, expectedUpdatedAt: receipt.updatedAt };
+const toggled = await client.callTool({ name: "manage_workspace", arguments: toggleAgain });
+assert.equal(toggled._meta["epixodo/taskUpdate"].status, "completed");
+await denied("manage_workspace", toggleAgain);
 user.agent_selection = ["task_status", "financeEntries_read"];
 assert.deepEqual((await client.listResources()).resources, []);
 await assert.rejects(client.readResource({ uri }), /Resource not found/i);
@@ -358,7 +373,11 @@ await denied("manage_workspace", { action: "list", section: "financeAccounts" })
 assert.deepEqual((await operate("describe", "tasks")).editableFields.sort(), ["completedAt", "status"]);
 const taskId = tasks[0].client_id;
 await denied("manage_workspace", { action: "update", section: "tasks", id: taskId, fields: {status:"completed", title:"No"} });
-assert.equal((await operate("update", "tasks", {id:taskId, fields:{status:"completed"}})).updated, true);
+const writeOnly = await client.callTool({ name: "manage_workspace", arguments: {
+  action: "update", section: "tasks", id: taskId, fields: { status: "completed" },
+} });
+assert.deepEqual(JSON.parse(writeOnly.content[0].text), { updated: true, id: taskId });
+assert.equal(writeOnly._meta?.["epixodo/taskUpdate"], undefined);
 user.agent_selection = ["tasks_edit", "tasks_read"];
 await denied("manage_workspace", { action: "update", section: "tasks", id:taskId, fields: {priority:"high"} });
 assert.equal((await operate("update","tasks",{id:taskId, fields:{title:"Cambio"}})).status, "completed");

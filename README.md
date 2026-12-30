@@ -305,11 +305,22 @@ de lectura cuando el cliente no permite llamar a herramientas o no entrega
 los metadatos de edición. Si cambiaste permisos, actualizá la lista o volvé
 a pedirla al agente.
 
-El recurso `ui://epixodo/tasks-v1.html` se entrega por MCP sin claves ni
-datos personales incrustados. La vista pide al cliente que ejecute
-`manage_workspace` con la versión leída de la tarea y vuelve a consultar
-`list_tasks` después de cada intento. Reabrir devuelve la tarea a Pendiente.
-El servidor comprueba los permisos en cada petición.
+El recurso `ui://epixodo/tasks-v2.html` se entrega por MCP sin claves ni
+datos personales incrustados. La URI anterior sigue disponible para clientes
+que conservan la definición previa. Abrí una vista nueva para cargar los cambios.
+
+El tilde y el contador cambian al instante. Podés seguir marcando tareas
+mientras se muestra «Guardando…». Esperá a que termine antes de cerrar la
+vista. Los cambios se envían en orden y se agrupan los toques repetidos
+sobre una misma tarea. Reabrir devuelve la tarea a Pendiente.
+
+La vista llama a `manage_workspace` con la versión leída de la tarea. El
+servidor comprueba los permisos en cada petición y confirma el estado y la
+versión guardados en `_meta["epixodo/taskUpdate"]` para clientes con acceso a
+`list_tasks`. El resultado de texto se mantiene. Ante un rechazo se revierte
+el cambio visual. Si hay errores, advertencias o falta la confirmación,
+la vista consulta `list_tasks` para reconciliar los datos sin repetir a ciegas
+la escritura. El botón de actualizar permite ver cambios de otros dispositivos.
 
 `npm run dev`, `npm run build` y `npm run test:access:mcp` empaquetan la vista
 de `mcp-apps/tasks/` en `build/mcp-tasks.html`. Si editás la vista con el servidor

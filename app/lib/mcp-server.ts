@@ -16,7 +16,7 @@ import { deleteCompanionConversation, listCompanionConversations, listCompanionM
 import { MAX_COMPANION_MESSAGE_LENGTH, MAX_COMPANION_TITLE_LENGTH, normalizeCompanionTitle } from "./companion";
 import { sendCompanionMessage } from "./companion-message-service";
 import { MAX_CAPTURE_AUDIO_BYTES, MAX_CAPTURE_TEXT_LENGTH, processCaptureText, transcribeCaptureAudio } from "./ai-capture";
-import { operateWorkspace, SavedWithWarning, workspaceInput, WorkspaceInputError } from "./mcp-workspace";
+import { operateWorkspace, SavedWithWarning, TaskStatusUpdate, workspaceInput, WorkspaceInputError } from "./mcp-workspace";
 import { withWorkspaceWrite } from "./workspace-write";
 import { getPushDevice, removePushDevice, savePushDevice } from "./push-reminder-store";
 import { getSubscriptionVapidDetails, parseBrowserSubscription, parseReminderZone } from "./task-push";
@@ -55,7 +55,10 @@ function workspaceAccess(grants: AgentGrant[]) {
 async function runTool(id: AgentTool, action: () => Promise<unknown>) {
   try {
     const result = await action();
-    const content = [{ type: "text" as const, text: JSON.stringify(result instanceof SavedWithWarning ? result.value : result) }];
+    const value = result instanceof SavedWithWarning ? result.value : result;
+    const content = [{ type: "text" as const, text: JSON.stringify(value instanceof TaskStatusUpdate ? value.value : value) }];
+    // A warning still requires reconciliation. Never issue a receipt for an uncertain write.
+    if (result instanceof TaskStatusUpdate) return { content, _meta: { "epixodo/taskUpdate": result.receipt } };
     if (result instanceof SavedWithWarning) {
       const warning = result.verified
         ? "El cambio quedó guardado y se confirmó al volver a leerlo. Hubo un problema al sincronizar el espacio."
@@ -246,14 +249,17 @@ function createAgentServer(agent: NonNullable<Awaited<ReturnType<typeof authenti
           ({ conversationId }) => toolResult(async () => ({ deleted: await deleteCompanionConversation(owner, conversationId) })));
         break;
       case "list_tasks": {
-        const resourceUri = "ui://epixodo/tasks-v1.html";
+        const resourceUri = "ui://epixodo/tasks-v2.html";
         const ui = { csp: { connectDomains: [], resourceDomains: [] }, prefersBorder: true };
-        registerAppResource(server, "Tareas de Epixodo", resourceUri, { _meta: { ui } }, async () => ({
-          contents: [{
-            uri: resourceUri, mimeType: RESOURCE_MIME_TYPE, _meta: { ui },
-            text: await readFile(join(process.cwd(), "build/mcp-tasks.html"), "utf8"),
-          }],
-        }));
+        // Hosts may cache both the HTML by URI and the previous tool definition.
+        for (const uri of [resourceUri, "ui://epixodo/tasks-v1.html"]) {
+          registerAppResource(server, uri === resourceUri ? "Tareas de Epixodo" : "Tareas de Epixodo (compatibilidad)", uri, { _meta: { ui } }, async () => ({
+            contents: [{
+              uri, mimeType: RESOURCE_MIME_TYPE, _meta: { ui },
+              text: await readFile(join(process.cwd(), "build/mcp-tasks.html"), "utf8"),
+            }],
+          }));
+        }
         registerAppTool(server, id, {
           title: "Tareas de Epixodo", description, annotations: { readOnlyHint: true },
           _meta: { ui: { resourceUri } },
