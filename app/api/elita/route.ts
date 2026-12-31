@@ -34,7 +34,7 @@ async function handle(request: Request) {
     return Response.json(await changeCare(user.id, parsed.data, file instanceof File ? file : undefined), { headers });
   } catch (error) {
     const known = error instanceof CareError;
-    return Response.json({ error: known ? error.message : "No se pudo completar la operación. Actualizá antes de reintentar." },
+    return Response.json({ error: known ? error.ownerMessage ?? error.message : "No se pudo completar la operación. Actualizá antes de reintentar." },
       { status: known ? error.status : 502, headers: { "Cache-Control": "no-store" } });
   }
 }

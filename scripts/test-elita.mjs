@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { daysIn, commandSchema, installments, monthly, parseMoney, validateChange } from "../app/modules/elita/model.ts";
 import { newAccess, openSession, checkSession, sessionLifetime, loginSchema } from "../app/modules/elita/portal.ts";
 import { changeCare, listCare, viewer, download } from "../app/modules/elita/store.ts";
-import { checkedKey, storageMode } from "../app/modules/elita/storage.ts";
+import { checkedKey, putObject, storageMode } from "../app/modules/elita/storage.ts";
 
 const id = "abcdefghijklmno";
 const second = "123456789012345";
@@ -138,6 +138,45 @@ test("IDrive requiere HTTPS, configuración completa y claves privadas del legaj
   assert.equal(storageMode(), "invalid");
   for (const key of Object.keys(settings)) if (key.startsWith("ELITA_S3_")) delete process.env[key];
   assert.equal(storageMode(), "pocketbase");
+});
+
+test("la subida declara los bytes del PDF incluso si Next.js reconstruye el cuerpo como stream", async t => {
+  configure(t);
+  const file = new File(["%PDF-1.7\n", new Uint8Array([0, 255, 128]), "áé"], "Ejemplo.pdf");
+  let sent;
+  globalThis.fetch = async request => {
+    sent = new Request(request.url, {
+      method: request.method, headers: request.headers, body: request.body, duplex: "half",
+    });
+    return new Response();
+  };
+  await putObject(second, payment, "pdf", file, false);
+  assert.equal(sent.method, "PUT");
+  assert.equal(sent.headers.get("content-length"), String(file.size));
+  assert.equal(sent.headers.get("content-type"), "application/pdf");
+  assert.deepEqual(await sent.arrayBuffer(), await file.arrayBuffer());
+});
+
+test("el diagnóstico de la subida solo expone motivos conocidos al titular", async t => {
+  configure(t);
+  const file = new File(["%PDF-test"], "Ejemplo.pdf");
+  const upload = () => putObject(second, payment, "pdf", file, false);
+  for (const [status, code] of [[403, "AccessDenied"], [400, "AuthorizationHeaderMalformed"],
+    [411, "MissingContentLength"], [403, "SignatureDoesNotMatch"], [403, "UnexpectedSensitiveCode"]]) {
+    globalThis.fetch = async () => new Response(
+      `<Error><Code>${code}</Code><Message>private-example</Message></Error>`, { status },
+    );
+    await assert.rejects(upload, e => {
+      assert.equal(e.status, 502);
+      assert.ok(e.ownerMessage.includes("PUT " + status));
+      assert.equal(e.ownerMessage.includes(code), code !== "UnexpectedSensitiveCode");
+      assert.ok(!e.message.includes(code));
+      assert.ok(!JSON.stringify(e).includes("private-example"));
+      return true;
+    });
+  }
+  globalThis.fetch = async () => { throw new TypeError("private-example", { cause: { code: "ENOTFOUND" } }); };
+  await assert.rejects(upload, e => e.ownerMessage.includes("DNS") && !e.message.includes("DNS"));
 });
 
 test("la migración solo cambia la referencia después de verificar la copia y conserva el original", async t => {
