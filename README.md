@@ -490,6 +490,42 @@ archivos se guardan separados del resto del espacio y de las herramientas MCP.
    sobrantes se reparten entre las primeras cuotas. Registrá la fecha de
    cada devolución o corregila. No se modifica el sueldo ni Finanzas.
 
+### Comprobantes en IDrive e2
+
+En Dokploy, agregá estas variables de ejecución en **Environment** del
+servicio Next.js de Epixodo y volvé a desplegarlo. Usá el endpoint regional
+HTTPS de IDrive, sin el nombre del bucket ni rutas adicionales. Guardá las
+credenciales como secretos del servidor, sin prefijo `NEXT_PUBLIC_`.
+
+```dotenv
+ELITA_S3_ENDPOINT=https://<endpoint-regional>
+ELITA_S3_REGION=<region-de-firma>
+ELITA_S3_BUCKET=epixodo-elita
+ELITA_S3_ACCESS_KEY_ID=<clave-de-acceso>
+ELITA_S3_SECRET_ACCESS_KEY=<clave-secreta>
+```
+
+Mantené el bucket privado. La clave necesita permisos de lectura, escritura
+y eliminación de objetos bajo `personal/` en ese bucket. El servidor firma
+las solicitudes y controla el acceso a las descargas. Los nombres de los
+objetos incluyen identificadores internos del titular y de la persona, el
+período y la categoría al subirlos, y un identificador aleatorio. El nombre
+del archivo y la referencia privada se guardan en PocketBase.
+
+En **Comprobantes** podés comprobar el destino de los adjuntos nuevos.
+Sin las cinco variables el módulo mantiene el almacenamiento original en
+PocketBase. Una configuración parcial bloquea las subidas. Los comprobantes
+ya vinculados a IDrive requieren su configuración para descargarlos.
+Probá subir y volver a descargar un PDF ficticio para confirmar el acceso.
+
+Si hay archivos anteriores, **Copiar a IDrive e2** procesa todas tus fichas
+una a una. Se verifica cada copia byte a byte antes de cambiar la referencia
+de descarga. Los originales siguen en PocketBase hasta que se reemplace o
+elimine el documento. Si el proceso se interrumpe, actualizá la pantalla
+y repetí la operación para los pendientes. Incluí el bucket en tu plan de
+respaldo. Si habilitás versionado, revisá también la retención de versiones
+anteriores y los marcadores de eliminación.
+
 ### Acceso personal de consulta
 
 En cada ficha, usá **Dar acceso**, ingresá el DNI y elegí **Generar enlace**.

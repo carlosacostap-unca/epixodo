@@ -1,7 +1,9 @@
 import { getAuthenticatedUser } from "../../lib/auth";
-import { commandSchema, maxFile } from "../../modules/elita/model";
+import { commandSchema, copyCommand, maxFile } from "../../modules/elita/model";
 import { accessCommand } from "../../modules/elita/portal";
 import { changeCare, download, listCare, CareError } from "../../modules/elita/store";
+
+import { storageMode } from "../../modules/elita/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +19,7 @@ async function handle(request: Request) {
     if (request.method === "GET") {
       const id = new URL(request.url).searchParams.get("file");
       if (id) return await download(grant, id);
-      return Response.json({ rows: await listCare(grant) }, { headers });
+      return Response.json({ rows: await listCare(grant), storage: storageMode() }, { headers });
     }
     if (Number(request.headers.get("content-length")) > maxFile + 65536) throw new CareError("El archivo supera los 10 MB.", 413);
     if (!request.headers.get("content-type")?.startsWith("multipart/form-data")) throw new CareError("Formato inválido.", 415);
@@ -27,7 +29,7 @@ async function handle(request: Request) {
     if (typeof raw !== "string" || raw.length > 16000) throw new CareError("Revisá los datos del formulario.");
     let input: unknown;
     try { input = JSON.parse(raw); } catch { throw new CareError("Datos inválidos."); }
-    const parsed = commandSchema.or(accessCommand).safeParse(input);
+    const parsed = commandSchema.or(accessCommand).or(copyCommand).safeParse(input);
     if (!parsed.success) throw new CareError("Revisá los campos obligatorios, las fechas y los importes.");
     return Response.json(await changeCare(user.id, parsed.data, file instanceof File ? file : undefined), { headers });
   } catch (error) {

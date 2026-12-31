@@ -1,7 +1,10 @@
-import { pocketBaseRequest as request, protectedPocketBaseFile } from "../../lib/pocketbase-server";
+import { pocketBaseRequest as request, protectedPocketBaseFile, PocketBaseValidationError } from "../../lib/pocketbase-server";
 import { withWorkspaceWrite } from "../../lib/workspace-write";
-import { type Command, type Entry, maxFile, validateChange, valueSchema } from "./model";
+import { type Command, type CopyCommand, type Entry, maxFile, validateChange, valueSchema } from "./model";
 import { checkSession, newAccess, openSession, portalSchema, type Access } from "./portal";
+
+import { CareError, checkedKey, discardObject, putObject, readObject, storageMode } from "./storage";
+export { CareError };
 
 const name = "elita_records";
 const base = "/api/collections/" + name;
@@ -11,10 +14,6 @@ const rules = ["listRule", "viewRule", "createRule", "updateRule", "deleteRule"]
 type Schema = { fields: { name: string; type: string; protected?: boolean }[] } & Record<string, unknown>;
 type Stored = { id: string; owner: string; person: string; revision: string; data: unknown; attachment: string; filename: string; portal?: unknown };
 type Grant = { owner: string; person?: string };
-export class CareError extends Error {
-  status: number;
-  constructor(message: string, status = 400) { super(message); this.status = status; }
-}
 const missing = (error: unknown) => error instanceof Error && error.message.startsWith("PocketBase 404:");
 
 async function schema(create: boolean) {
@@ -48,10 +47,20 @@ async function schema(create: boolean) {
   return true;
 }
 
-function expose(row: Stored): Entry {
-  const value = valueSchema.parse(row.data);
+// Only the server may attach an object key to the private JSON record.
+function unpack(row: Stored) {
+  if (!row.data || typeof row.data !== "object") throw new Error("Registro inválido.");
+  const { objectKey, ...data } = row.data as Record<string, unknown>;
+  const key = objectKey === undefined ? undefined : checkedKey(row.owner, row.person, objectKey);
+  return { value: valueSchema.parse(data), key };
+}
+
+function expose(row: Stored, manager = true): Entry {
+  const { value, key } = unpack(row);
   if ((value.kind === "person" ? "" : value.person) !== row.person) throw new Error("Registro inconsistente.");
-  return { ...value, id: row.id, revision: row.revision, filename: row.filename || "", shared: !!row.portal };
+  const entry: Entry = { ...value, id: row.id, revision: row.revision, filename: row.filename || "", shared: !!row.portal };
+  if (manager && (key || row.attachment)) entry.storage = key ? "s3" : "pocketbase";
+  return entry;
 }
 
 async function find(grant: Grant, id?: string) {
@@ -76,7 +85,7 @@ async function find(grant: Grant, id?: string) {
 }
 
 export async function listCare(grant: Grant) {
-  return await schema(false) ? (await find(grant)).map(expose) : [];
+  return await schema(false) ? (await find(grant)).map(row => expose(row, !grant.person)) : [];
 }
 
 async function personAccess(id: string) {
@@ -106,8 +115,10 @@ export async function viewer(session: string, expected: string) {
 export async function download(grant: Grant, id: string) {
   if (!/^[a-zA-Z0-9]{15}$/.test(id) || !await schema(false)) throw new CareError("Archivo no encontrado.", 404);
   const [row] = await find(grant, id);
-  if (!row?.attachment || expose(row).kind !== "document") throw new CareError("Archivo no encontrado.", 404);
-  const body = await protectedPocketBaseFile(name, id, row.attachment);
+  if (!row || expose(row).kind !== "document") throw new CareError("Archivo no encontrado.", 404);
+  const { key } = unpack(row);
+  if (!key && !row.attachment) throw new CareError("Archivo no encontrado.", 404);
+  const body = key ? await readObject(key) : await protectedPocketBaseFile(name, id, row.attachment);
   return new Response(body, { headers: {
     "Content-Type": "application/octet-stream", "X-Content-Type-Options": "nosniff",
     "Cache-Control": "private, no-store", "Content-Security-Policy": "sandbox",
@@ -119,20 +130,22 @@ async function safeFile(file: File) {
   if (file.size > maxFile || !file.size) throw new CareError("El archivo debe tener contenido y pesar hasta 10 MB.");
   const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
   const signature = String.fromCharCode(...bytes);
-  const extension = signature.startsWith("%PDF-") ? "pdf" : signature.startsWith("\xff\xd8\xff") ? "jpg" :
+  const extension: "pdf" | "jpg" | "png" | "webp" | "" = signature.startsWith("%PDF-") ? "pdf" : signature.startsWith("\xff\xd8\xff") ? "jpg" :
     signature.startsWith("\x89PNG\r\n\x1a\n") ? "png" :
     signature.startsWith("RIFF") && signature.slice(8) === "WEBP" ? "webp" : "";
   if (!extension) throw new CareError("Usá un PDF o una imagen JPG, PNG o WebP.");
   const filename = file.name.replace(/\.[^.]+$/, "").replace(/[^\p{L}\p{N} _.-]/gu, "_").slice(0, 140) || "comprobante";
-  return { filename: filename + "." + extension, extension };
+  return { filename: filename + "." + extension, extension } as const;
 }
 
 type AccessChange = { action: "access"; id: string; revision: string; dni: string | null };
-export async function changeCare(owner: string, cmd: Command | AccessChange, file?: File) {
+export async function changeCare(owner: string, cmd: Command | AccessChange | CopyCommand, file?: File) {
   return withWorkspaceWrite("elita:" + owner, async () => {
     await schema(true);
-    const rows = (await find({ owner })).map(expose);
-    const current = cmd.action === "create" ? undefined : rows.find(row => row.id === cmd.id);
+    const stored = await find({ owner });
+    const rows = stored.map(row => expose(row));
+    const record = cmd.action === "create" ? undefined : stored.find(row => row.id === cmd.id);
+    const current = record && expose(record);
     if (cmd.action !== "create" && current?.revision !== cmd.revision) {
       throw new CareError("El registro cambió. Actualizá la vista antes de reintentar.", 409);
     }
@@ -143,28 +156,58 @@ export async function changeCare(owner: string, cmd: Command | AccessChange, fil
       const updated = await request<Stored>(records + "/" + cmd.id, { method: "PATCH", body: { portal, revision } });
       return { entry: expose(updated), link: portal ? cmd.id + "." + portal.token : null };
     }
-    const error = validateChange(rows, cmd, !!file);
-    if (error) throw new CareError(error);
-    if (cmd.action === "delete") {
-      await request(records + "/" + cmd.id, { method: "DELETE" });
-      return { removed: cmd.id };
+    const previous = record && unpack(record);
+    const oldKey = previous?.key;
+    if (cmd.action === "copy") {
+      if (!record?.attachment || oldKey || file || previous?.value.kind !== "document" || storageMode() !== "s3") {
+        throw new CareError("Este archivo no está disponible para copiar a IDrive e2.");
+      }
+      const original = await protectedPocketBaseFile(name, record.id, record.attachment);
+      file = new File([await new Response(original).arrayBuffer()], record.filename);
+    } else {
+      const error = validateChange(rows, cmd, !!file);
+      if (error) throw new CareError(error);
     }
-    const { value } = cmd;
-    const payload = { revision, owner, data: value, person: value.kind === "person" ? "" : value.person,
+    if (cmd.action === "delete") {
+      if (oldKey && storageMode() !== "s3") throw new CareError("Revisá la configuración de IDrive e2 antes de eliminar.", 503);
+      await request(records + "/" + cmd.id, { method: "DELETE" });
+      return { removed: cmd.id, warning: oldKey ? await cleanup(oldKey) : undefined };
+    }
+    const value = cmd.action === "copy" ? previous!.value : cmd.value;
+    const payload = { revision, owner, data: oldKey ? { ...value, objectKey: oldKey } : value,
+      person: value.kind === "person" ? "" : value.person,
       ...(value.kind === "person" && value.archived ? { portal: null } : {}) };
     let body: unknown = payload;
-    if (file) {
+    let newKey: string | undefined;
+    if (file && value.kind === "document") {
       const { filename, extension } = await safeFile(file);
-      const form = new FormData();
-      form.set("owner", owner);
-      form.set("revision", revision);
-      form.set("person", payload.person);
-      form.set("data", JSON.stringify(value));
-      form.set("filename", filename);
-      form.set("attachment", file, "documento." + extension);
-      body = form;
+      if (storageMode() !== "pocketbase" || oldKey) {
+        newKey = await putObject(owner, value, extension, file, cmd.action === "copy");
+        body = { ...payload, data: { ...value, objectKey: newKey }, filename,
+          ...(record?.attachment && cmd.action !== "copy" ? { attachment: null } : {}) };
+      } else {
+        const form = new FormData();
+        form.set("owner", owner);
+        form.set("revision", revision);
+        form.set("person", payload.person);
+        form.set("data", JSON.stringify(value));
+        form.set("filename", filename);
+        form.set("attachment", file, "documento." + extension);
+        body = form;
+      }
     }
-    const updated = await request<Stored>(current ? records + "/" + current.id : records, { method: current ? "PATCH" : "POST", body });
-    return { entry: expose(updated) };
+    const updated = await request<Stored>(current ? records + "/" + current.id : records, {
+      method: current ? "PATCH" : "POST", body,
+    }).catch(async error => {
+      // A lost response can mean the write succeeded. Only roll back a known rejection.
+      if (newKey && (error instanceof PocketBaseValidationError || missing(error))) await discardObject(newKey);
+      throw error;
+    });
+    if (newKey && unpack(updated).key !== newKey) throw new CareError("Verificá el comprobante guardado.", 502);
+    return { entry: expose(updated), warning: newKey && oldKey ? await cleanup(oldKey) : undefined };
   });
+}
+
+async function cleanup(key: string) {
+  if (!await discardObject(key)) return "El registro se actualizó, pero quedó una copia privada en IDrive e2. Revisá los permisos de eliminación.";
 }

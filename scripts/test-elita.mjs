@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { daysIn, commandSchema, installments, monthly, parseMoney, validateChange } from "../app/modules/elita/model.ts";
 import { newAccess, openSession, checkSession, sessionLifetime, loginSchema } from "../app/modules/elita/portal.ts";
-import { listCare, viewer, download } from "../app/modules/elita/store.ts";
+import { changeCare, listCare, viewer, download } from "../app/modules/elita/store.ts";
+import { checkedKey, storageMode } from "../app/modules/elita/storage.ts";
 
 const id = "abcdefghijklmno";
 const second = "123456789012345";
@@ -100,4 +101,101 @@ test("solo se entrega el legajo habilitado y se vuelven a verificar las descarga
     row.portal = null;
     assert.equal(await viewer(session,id),null);
   } finally { globalThis.fetch = original; }
+});
+
+const settings = {
+  ELITA_S3_ENDPOINT: "e2.test", ELITA_S3_REGION: "us-east-1", ELITA_S3_BUCKET: "elita-test",
+  ELITA_S3_ACCESS_KEY_ID: "test-id", ELITA_S3_SECRET_ACCESS_KEY: "test-secret",
+  POCKETBASE_URL: "https://pb.test", POCKETBASE_ADMIN_TOKEN: "test-only",
+};
+function configure(t) {
+  const previous = { ...process.env };
+  const original = globalThis.fetch;
+  t.after(() => {
+    for (const key of Object.keys(settings)) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+    globalThis.fetch = original;
+  });
+  Object.assign(process.env, settings);
+}
+
+test("IDrive requiere HTTPS, configuración completa y claves privadas del legajo", t => {
+  configure(t);
+  assert.equal(storageMode(), "s3");
+  const key = `personal/${second}/${id}/2026/10/recibos/${crypto.randomUUID()}.pdf`;
+  assert.equal(checkedKey(second, id, key), key);
+  assert.throws(() => checkedKey(id, id, key));
+  assert.throws(() => checkedKey(second, second, key));
+  assert.throws(() => checkedKey(second, id, key + "/../otro.pdf"));
+  assert.equal(commandSchema.safeParse(create({ ...payment, objectKey: key })).success, false);
+  for (const url of ["http://e2.test", "https://e2.test/otro", "https://user@e2.test", "https://e2.test/?key=a"]) {
+    process.env.ELITA_S3_ENDPOINT = url;
+    assert.equal(storageMode(), "invalid");
+  }
+  delete process.env.ELITA_S3_ENDPOINT;
+  assert.equal(storageMode(), "invalid");
+  for (const key of Object.keys(settings)) if (key.startsWith("ELITA_S3_")) delete process.env[key];
+  assert.equal(storageMode(), "pocketbase");
+});
+
+test("la migración solo cambia la referencia después de verificar la copia y conserva el original", async t => {
+  configure(t);
+  const owner = "owner0000000001";
+  const grant = { owner, person: id };
+  const pdf = "%PDF-1.4\nEjemplo";
+  const doc = { id: second, owner, person: id, revision: crypto.randomUUID(), data: payment,
+    attachment: "archivo.pdf", filename: "Privado.pdf" };
+  const objects = new Map();
+  let corrupt = true, rejectWrite = false, denyAccess = false;
+  globalThis.fetch = async (url, options) => {
+    if (url instanceof Request) {
+      const path = new URL(url.url);
+      assert.equal(path.origin, "https://e2.test");
+      assert.ok(path.pathname.startsWith(`/elita-test/personal/${owner}/${id}/2026/12/transferencias/`));
+      assert.ok(!path.pathname.includes("Privado"));
+      assert.match(url.headers.get("authorization"), /^AWS4-HMAC-SHA256 Credential=test-id\//);
+      assert.equal(url.redirect, "error");
+      if (denyAccess) return new Response("provider detail", { status: 403 });
+      if (url.method === "PUT") objects.set(path.pathname, await url.text());
+      if (url.method === "DELETE") objects.delete(path.pathname);
+      if (url.method === "GET") return new Response(corrupt ? "corrupt" : objects.get(path.pathname));
+      return new Response();
+    }
+    assert.equal(url.origin, "https://pb.test");
+    if (url.pathname.endsWith("/elita_records")) return Response.json({
+      fields:[{name:"attachment",type:"file",protected:true}],listRule:null,viewRule:null,createRule:null,updateRule:null,deleteRule:null,
+    });
+    if (url.pathname.endsWith("/files/token")) return Response.json({ token: "test" });
+    if (url.pathname.endsWith("/archivo.pdf")) return new Response(pdf);
+    if (options.method === "PATCH") {
+      if (rejectWrite) return Response.json({ data: {} }, { status: 400 });
+      Object.assign(doc, JSON.parse(options.body));
+      return Response.json(doc);
+    }
+    return Response.json({ items: [doc], totalPages: 1 });
+  };
+  const command = { action: "copy", id: second, revision: doc.revision };
+  assert.equal(await (await download(grant, second)).text(), pdf);
+  await assert.rejects(changeCare(owner, command), e => e.status === 502);
+  assert.equal(objects.size, 0);
+  assert.equal(doc.data.objectKey, undefined);
+  corrupt = false;
+  rejectWrite = true;
+  await assert.rejects(changeCare(owner, command), /PocketBase 400/);
+  assert.equal(objects.size, 0);
+  rejectWrite = false;
+  const result = await changeCare(owner, command);
+  assert.equal(result.entry.storage, "s3");
+  assert.equal(objects.size, 1);
+  assert.equal(doc.attachment, "archivo.pdf");
+  assert.ok(!JSON.stringify(result).includes(doc.data.objectKey));
+  assert.equal((await listCare(grant))[0].storage, undefined);
+  assert.equal(await (await download(grant, second)).text(), pdf);
+  await assert.rejects(changeCare(owner, command), e => e.status === 409);
+  denyAccess = true;
+  await assert.rejects(download(grant, second), e => e.status === 502 && !e.message.includes("provider detail"));
+  delete process.env.ELITA_S3_REGION;
+  await assert.rejects(download(grant, second), e => e.status === 503);
 });

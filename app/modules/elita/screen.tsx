@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import ui from "../../components/workspace-screen.module.css";
 import { getTodayDateOnly } from "../../lib/tasks";
-import { categories, changeMonth, daysIn, installments, monthly, shiftAmount, type Entry } from "./model";
+import { categories, changeMonth, daysIn, installments, monthly, shiftAmount, type CopyCommand, type Entry } from "./model";
 import { dateLabel, Editor, hours, money, periodLabel, primary, type Edit, type Save } from "./editor";
 import s from "./styles.module.css";
 
@@ -24,6 +24,8 @@ function message(error: unknown) {
 
 export default function ElitaScreen({ owner }: { owner?: string }) {
   const [rows, setRows] = useState<Entry[]>([]);
+  const [storage, setStorage] = useState<"s3" | "pocketbase" | "invalid">();
+  const [copying, setCopying] = useState(false);
   const [selected, select] = useState("");
   const [today, setToday] = useState("");
   const [month, setMonth] = useState("");
@@ -46,6 +48,7 @@ export default function ElitaScreen({ owner }: { owner?: string }) {
       if (!owner && !response.ok) { setLoaded(false); setRows([]); }
       const data = await result(response);
       setRows(data.rows);
+      if (owner) setStorage(data.storage);
       setLoaded(true);
     } catch (reason) { setError(message(reason)); }
     finally { setBusy(false); }
@@ -107,14 +110,15 @@ export default function ElitaScreen({ owner }: { owner?: string }) {
     finally { setRows([]); setLoaded(false); setBusy(false); }
   }
 
-  async function save(command: Save, file?: File) {
+  async function save(command: Save | CopyCommand, file?: File) {
     const body = new FormData();
     body.set("command", JSON.stringify(command));
     if (file) body.set("file", file);
     const data = await result(await fetch(endpoint, { method: "POST", headers: headers(), body }));
     const next: Entry | undefined = data.entry;
     setRows(previous => next ? [...previous.filter(r => r.id !== next.id), next] : previous.filter(r => r.id !== data.removed));
-    setError("");
+    setError(data.warning || "");
+    if (command.action === "copy") return;
     if (next?.kind === "person") select(next.id);
     if (next?.kind === "document") { setMonth(next.month); setTab("Comprobantes"); }
     if (next?.kind === "shift") setMonth(next.date.slice(0,7));
@@ -153,6 +157,16 @@ export default function ElitaScreen({ owner }: { owner?: string }) {
     </form>
   </main>;
 
+  const pending = rows.filter(r => r.kind === "document" && r.storage === "pocketbase");
+  async function copyFiles() {
+    if (busy || copying || !owner || !window.confirm("¿Copiar los comprobantes de todas tus fichas a IDrive e2? Los originales se conservarán en PocketBase.")) return;
+    setCopying(true);
+    try {
+      for (const { id, revision } of pending) await save({ action: "copy", id, revision });
+    } catch (reason) { setError(message(reason)); }
+    finally { setCopying(false); }
+  }
+
   const people = rows.filter((r): r is Entry<"person"> => r.kind === "person")
     .sort((a,b) => Number(a.archived) - Number(b.archived) || a.name.localeCompare(b.name, "es"));
   const worker = people.find(p => p.id === selected) ?? people[0];
@@ -186,12 +200,19 @@ export default function ElitaScreen({ owner }: { owner?: string }) {
       <div><p className={s.kicker}>{owner ? "Epixodo · Personal" : "Personal al cuidado de Elita"}</p>
         <h1>{owner ? "Personal al cuidado de Elita" : "Mi legajo"}</h1></div>
       <div className={s.buttons}>
-        <button className={ui.button} disabled={busy} onClick={() => void load(invite?.id)}>{busy ? "Cargando…" : "Actualizar"}</button>
+        <button className={ui.button} disabled={busy || copying} onClick={() => void load(invite?.id)}>{busy ? "Cargando…" : "Actualizar"}</button>
         {owner ? loaded && <button className={primary} onClick={() => setEdit({kind:"person"})}>+ Agregar persona</button> :
           <button className={ui.button} onClick={logout}>Salir</button>}
       </div>
     </header>
     {error && <p className={s.warning} role="alert">{error}</p>}
+    {owner && loaded && storage === "invalid" && <p role="alert" className={s.warning}>
+      Revisá las variables de IDrive e2 en el servidor para poder subir archivos.</p>}
+    {owner && loaded && storage === "s3" && pending.length > 0 && <section className={s.line}>
+      <p className={s.dim}>Comprobantes anteriores en PocketBase · {pending.length} por copiar entre todas tus fichas</p>
+      <button className={ui.button} disabled={busy || copying} onClick={copyFiles}>
+        {copying ? "Copiando y verificando…" : "Copiar a IDrive e2"}</button>
+    </section>}
     {loaded && !worker && owner && <section className={s.welcome}>
       <h2>Empezá por una persona</h2>
       <p className={s.dim}>Elegí la modalidad mensual o por hora. Desde cada ficha podés guardar los comprobantes y crear un acceso personal de consulta.</p>
@@ -249,6 +270,8 @@ export default function ElitaScreen({ owner }: { owner?: string }) {
             <div><span>Cuotas del mes sin devolver</span><strong>{money(sum(outstanding.filter(i=>i.month===month)))}</strong></div>
           </div>}
           <div className={s.line}><h2>Comprobantes del mes</h2>{canEdit && newTransfer}</div>
+          {owner && storage && storage !== "invalid" && <p className={s.dim}>
+            Los adjuntos nuevos se guardan en {storage === "s3" ? "IDrive e2" : "PocketBase"}.</p>}
           {(Object.keys(categories) as (keyof typeof categories)[]).sort((a,b) => hourly ? Number(b==="transfer") - Number(a==="transfer") : 0).map(category => {
             const docs = documents.filter(d => d.category === category).sort((a,b)=>b.date.localeCompare(a.date));
             if (hourly && category !== "transfer" && !docs.length) return null;
@@ -262,6 +285,7 @@ export default function ElitaScreen({ owner }: { owner?: string }) {
                 {d.note && <p>{d.note}</p>}
                 {d.filename ? <button className={s.download} onClick={()=>void download(d)}>↓ Descargar · {d.filename}</button> :
                   <p className={s.warning}>Falta adjuntar el archivo.</p>}
+                {owner && d.storage && <small className={s.dim}>{d.storage === "s3" ? "IDrive e2" : "PocketBase"}</small>}
                 {controls(d)}
               </div>)}
             </section>;

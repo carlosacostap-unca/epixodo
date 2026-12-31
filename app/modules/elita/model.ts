@@ -33,8 +33,10 @@ export const valueSchema = z.discriminatedUnion("kind", [person, shift, document
 export type Value = z.infer<typeof valueSchema>;
 export type Kind = Value["kind"];
 export type Entry<K extends Kind = Kind> = Extract<Value, { kind: K }> & {
-  id: string; revision: string; filename: string; shared: boolean;
+  id: string; revision: string; filename: string; shared: boolean; storage?: "pocketbase" | "s3";
 };
+export const copyCommand = z.strictObject({ action: z.literal("copy"), id, revision: z.uuid() });
+export type CopyCommand = z.infer<typeof copyCommand>;
 export const commandSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("create"), value: valueSchema }),
   z.strictObject({ action: z.literal("edit"), id, revision: z.uuid(), value: valueSchema }),
@@ -48,6 +50,7 @@ export function values(entry: Entry): Value {
   delete copy.revision;
   delete copy.filename;
   delete copy.shared;
+  delete copy.storage;
   return copy as Value;
 }
 
